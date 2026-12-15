@@ -21,15 +21,15 @@ if ! command -v nix >/dev/null 2>&1; then
   exit 0
 fi
 
-# Pure evaluation on purpose: no --impure. Untracked files are invisible to a
-# git+file flake ref, so evaluate the working tree as a path.
-output="$( { nix flake show "path:$PWD"; } 2>&1 )"
+# Pure evaluation on purpose: no --impure. The git+file ref copies only tracked
+# and staged files into the store, so untracked machine files never land there.
+output="$( { nix flake show; } 2>&1 )"
 status=$?
 
 if [ "$status" -ne 0 ]; then
   {
     echo "Verification failed (exit $status). Fix the failures, then re-run:"
-    echo "  nix flake show path:\$PWD"
+    echo "  nix flake show"
     echo "----"
     echo "$output" | tail -n 60
   } >&2

@@ -3,7 +3,8 @@
 
 ## Commands
 
-- Fast verify (also run by the Stop hook): `nix flake show path:$PWD`. Pure evaluation: never add `--impure`. Skipped until `flake.nix` exists.
+- Fast verify (also run by the Stop hook): `nix flake show`. Pure evaluation: never add `--impure`. Skipped until `flake.nix` exists.
+- Evaluation reads the git tree, so untracked and gitignored files stay out of the world-readable Nix store. Stage a new file (`git add -N <file>`) before evaluating it.
 - Build, test and preflight commands land with the skeleton; add each here when it exists.
 
 ## Repository
@@ -15,7 +16,7 @@
 ## Constraints
 
 - Hardware-agnostic: machine-specific files (`hardware-configuration.nix`, host settings, keys, password hashes) stay on the machine and out of git.
-- Each rule here names the CI check that enforces it; a rule with no check yet is a candidate for one.
+- Each rule here names its enforcing check once one exists; a rule with none is a candidate for one.
 - A new role, desktop environment, flake input or service category needs a decision record first.
 - Comments describe the code as it is now; history belongs in commit messages and decision records.
 - `system.stateVersion` stays at the value first set for a role.
@@ -39,7 +40,7 @@ For Tier 2 and 3, and whenever a workflow skill runs, load the `land` skill befo
 
 The git guard hook is for accidents: add no rules or parsing to it for contrived bypasses.
 
-Merge policy: ask before merging, then merge when the `land` skill's merge rules hold. To make a human click merge instead, change this line to "Merge policy: stop at an open pull request."
+Merge policy: ask before merging, then merge when the `land` skill's merge rules hold. Until `.github/workflows/` exists, stop at an open pull request: the user merges. To make a human click merge instead, change this line to "Merge policy: stop at an open pull request."
 
 ## Agent skills
 
