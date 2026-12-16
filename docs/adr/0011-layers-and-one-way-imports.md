@@ -26,4 +26,4 @@ Each feature module, and each profile, evaluates alone with `core/`.
 
 ## Enforced by
 
-`scripts/ci/lint.sh` (CI static job) fails when a profile references a path in another profile, or uses `mkForce` on an option outside `vexos.<role>.*`; `scripts/ci/test-lints.sh` proves both rules reject broken trees. The `isolation-profile-<role>` checks, evaluated by `scripts/ci/eval-systems.sh`, build each profile alone with `core/`. Feature modules join the isolation checks when `features/` exists.
+`scripts/ci/lint.sh` (CI static job) fails when a profile references a path in another profile, or uses `mkForce` on an option outside `vexos.<role>.*`; `scripts/ci/test-lints.sh` proves both rules reject broken trees. The `isolation-profile-<role>` checks, evaluated by `scripts/ci/eval-systems.sh`, evaluate each profile alone with `core/`. Feature modules join the isolation checks when `features/` exists.

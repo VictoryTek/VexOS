@@ -17,6 +17,7 @@ Tailscale is a setting, off by default; the owner's machines turn it on in their
 ## Consequences
 
 - Installing VexOS grants no one access but the person installing it.
+- With mutable users, NixOS sets root's locked password only when the account is created. The installer must therefore run `nixos-install --no-root-passwd`, and machines move to VexOS by reinstalling, never by switching an existing system over.
 - Each host needs its sops keys set up before its first secret. `vexctl` handles that at install.
 - The existing plaintext secrets on current servers are moved into sops at cutover.
 
