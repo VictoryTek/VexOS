@@ -4,7 +4,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 
 ## Index
 
-None yet.
+- [0001. Podman is the only container runtime](0001-podman-only-container-runtime.md) (proposed)
 
 ## Template
 
