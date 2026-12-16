@@ -8,7 +8,7 @@ vexos-nix built systems three ways: `mkHost` for the repo's outputs, `mkBaseModu
 
 ## Decision
 
-The flake exports one function, `lib.mkVexosSystem { hardware; settings; }`, and it is the only way a VexOS system is built. Everything that builds a system calls it: the installed wrapper, CI and the VM tests.
+The flake exports one function, `lib.mkVexosSystem { hardware; settings; }`, and it is the only way a VexOS system is built. Everything that builds a system calls it: the installed wrapper and CI. The VM tests call `vexosModules`, the module list `mkVexosSystem` is built from, with the same arguments, because the NixOS test driver takes modules rather than a finished system and sets the platform itself.
 
 The installed wrapper (`/etc/nixos/flake.nix`) holds no logic. It imports the machine's `hardware-configuration.nix` and its state file (ADR 0003), and passes both to `mkVexosSystem`. Its template ships in the repo, and CI evaluates that template exactly as shipped, pointed at the local checkout.
 
