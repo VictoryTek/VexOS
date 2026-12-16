@@ -5,17 +5,17 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 ## Index
 
 - [0001. Podman is the only container runtime](0001-podman-only-container-runtime.md) (proposed)
-- [0002. One build path](0002-one-build-path.md) (proposed)
+- [0002. One build path](0002-one-build-path.md) (accepted)
 - [0003. Host state lives in one typed JSON file](0003-host-state-in-one-json-file.md) (proposed)
 - [0004. Composable settings instead of an output matrix](0004-composable-settings.md) (proposed)
-- [0005. Declarative configuration over imperative fix-ups](0005-declarative-over-imperative.md) (proposed)
+- [0005. Declarative configuration over imperative fix-ups](0005-declarative-over-imperative.md) (accepted)
 - [0006. One choice per category by default](0006-one-choice-per-category.md) (proposed)
 - [0007. No personal data in the distro; secrets through sops-nix](0007-no-personal-data-and-sops-secrets.md) (proposed)
 - [0008. vexctl: one typed CLI in Rust](0008-vexctl-typed-cli.md) (proposed)
 - [0009. CI builds and tests, not only evaluates](0009-ci-builds-and-tests.md) (proposed)
 - [0010. Decision records are the history; docs describe the present](0010-decision-records-and-present-tense-docs.md) (proposed)
-- [0011. Layers with one-way imports](0011-layers-and-one-way-imports.md) (proposed)
-- [0012. Blast-radius check on every pull request](0012-blast-radius-check.md) (proposed)
+- [0011. Layers with one-way imports](0011-layers-and-one-way-imports.md) (accepted)
+- [0012. Blast-radius check on every pull request](0012-blast-radius-check.md) (accepted)
 - [0013. Hosts follow releases; a private fleet repo tests real machines](0013-releases-and-fleet.md) (proposed)
 
 ## Template

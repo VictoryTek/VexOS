@@ -1,6 +1,6 @@
 # 0011. Layers with one-way imports
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -26,4 +26,4 @@ Each feature module, and each profile, evaluates alone with `core/`.
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): a lint that fails on an import from one profile into another, and on a cross-profile `mkForce`; and a CI job that evaluates each feature module and profile alone with `core/`.
+`scripts/ci/lint.sh` (CI static job) fails when a profile references a path in another profile, or uses `mkForce` on an option outside `vexos.<role>.*`; `scripts/ci/test-lints.sh` proves both rules reject broken trees. The `isolation-profile-<role>` checks, evaluated by `scripts/ci/eval-systems.sh`, build each profile alone with `core/`. Feature modules join the isolation checks when `features/` exists.

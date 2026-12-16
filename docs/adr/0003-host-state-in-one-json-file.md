@@ -23,4 +23,4 @@ Evaluation is pure: nothing reads the filesystem outside the flake and its input
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): CI evaluates without `--impure` (an impure read fails the build); CI regenerates the schema from the options and fails if it differs from the committed one. Lands with `vexctl` (step 4): a migration test for every schema version.
+Partly enforced. `scripts/ci/check-schema.sh` (CI static job) fails when `schema/vexos.schema.json` differs from the schema generated from `core/options.nix`, when a fixture fails the schema, or when a file in `tests/schema-invalid/` passes it. CI evaluates every system without `--impure` (`scripts/ci/eval-systems.sh`), so an impure read fails the build. `lib/default.nix` rejects a state file whose `version` it does not read. Not yet enforced: the migration test for every schema version, which lands with `vexctl` (step 4).

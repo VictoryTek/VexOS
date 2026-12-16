@@ -1,6 +1,6 @@
 # 0002. One build path
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -20,4 +20,4 @@ The installed wrapper (`/etc/nixos/flake.nix`) holds no logic. It imports the ma
 
 ## Enforced by
 
-Not yet enforced. Both checks land with the skeleton (step 3): CI evaluates the shipped wrapper template against the checkout, and fails if the template grows beyond a fixed line count or contains anything except the call to `mkVexosSystem`.
+`scripts/ci/check-template.sh`, in CI's eval job: it fails if `template/flake.nix` grows past 12 lines, contains logic (`let`, `if`, `import`, `builtins` and similar), or calls `mkVexosSystem` other than once; and it evaluates the template with every fixture and fails unless the result is the same derivation as the fixture's own system.

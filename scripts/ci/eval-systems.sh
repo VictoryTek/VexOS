@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Evaluate every fixture system and every isolation check, purely.
+#
+#   scripts/ci/eval-systems.sh [FLAKE]   prints "<name> <drvPath>" per system
+set -euo pipefail
+
+flake="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
+
+nix eval --json "$flake#nixosConfigurations" --apply 'cs: builtins.mapAttrs (_: c: { role = c.config.vexos.role; drv = c.config.system.build.toplevel.drvPath; }) cs' |
+  jq -r 'to_entries[] | "\(.key) \(.value.role) \(.value.drv)"'
+
+nix eval --json "$flake#checks.x86_64-linux" --apply 'cs: builtins.mapAttrs (_: c: c.drvPath) (removeAttrs cs [ "vm-desktop" ])' |
+  jq -r 'to_entries[] | "\(.key) - \(.value)"'

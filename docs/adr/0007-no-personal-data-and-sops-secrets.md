@@ -22,4 +22,4 @@ Tailscale is a setting, off by default; the owner's machines turn it on in their
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): a VM test asserts no empty passwords, a locked root, password SSH off, no `authorized_keys` baked into the build, and only the expected open ports. A lint fails on a plaintext secret path in a module.
+Partly enforced. The desktop VM test (`tests/vm/desktop.nix`) asserts root is locked, no account has an empty password, SSH refuses passwords and root, no SSH keys are baked into the build, and only SSH listens on TCP beyond loopback. Each new role's VM test repeats these assertions. Not yet enforced: a lint for plaintext secret paths, which lands with sops-nix in step 4.

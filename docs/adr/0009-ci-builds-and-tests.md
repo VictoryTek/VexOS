@@ -20,4 +20,4 @@ Each role has a VM test. A feature lands with a VM test that exercises it. The i
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): the build job, and the desktop role's VM test. The installer and upgrade tests land with `vexctl` (step 4). The rule that a feature lands with a test is checked in review until a coverage check exists.
+Partly enforced. CI's vm-test job builds the desktop system and runs its VM test. No binary cache yet (deferred to step 4). Not yet enforced: the installer and upgrade tests, which land with `vexctl` (step 4), and a check that each feature lands with a test (review only for now).

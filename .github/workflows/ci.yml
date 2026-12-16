@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NIX_CONFIG: |
+    system-features = nixos-test benchmark big-parallel kvm
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Format (nixfmt)
+        run: nix shell --inputs-from . nixpkgs#nixfmt -c nixfmt --check $(git ls-files '*.nix')
+      - name: Shellcheck
+        run: nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck $(git ls-files 'scripts/*.sh')
+      - name: Structural lints
+        run: scripts/ci/lint.sh
+      - name: Lints reject broken trees
+        run: scripts/ci/test-lints.sh
+      - name: Documentation links
+        run: scripts/ci/check-doc-refs.sh
+      - name: State-file schema
+        run: scripts/ci/check-schema.sh
+
+  eval:
+    name: Evaluate systems and template
+    needs: static
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Fixtures and isolation checks (pure)
+        run: scripts/ci/eval-systems.sh
+      - name: Shipped wrapper template
+        run: scripts/ci/check-template.sh
+
+  vm-test:
+    name: VM test (desktop)
+    needs: eval
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: KVM available
+        run: test -w /dev/kvm && ls -l /dev/kvm
+      - name: Desktop VM test
+        run: nix build --print-build-logs .#checks.x86_64-linux.vm-desktop
+
+  blast-radius:
+    name: Blast radius
+    if: github.event_name == 'pull_request'
+    needs: static
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v32
+      - name: Roles changed by this pull request
+        run: scripts/ci/blast-radius.sh "origin/${{ github.base_ref }}"

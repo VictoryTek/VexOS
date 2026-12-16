@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "boot": {
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "description": "Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios."
+        },
+        "firmware": {
+          "description": "Firmware the machine boots with.",
+          "enum": [
+            "uefi",
+            "bios"
+          ]
+        },
+        "loader": {
+          "description": "Boot loader. GRUB is a fallback for BIOS machines only.",
+          "enum": [
+            "limine",
+            "grub"
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "gpu": {
+      "description": "Graphics driver family.",
+      "enum": [
+        "none"
+      ]
+    },
+    "hostName": {
+      "description": "Network host name.",
+      "pattern": "^(?:[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$",
+      "type": "string"
+    },
+    "kernel": {
+      "description": "Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default.",
+      "enum": [
+        "latest",
+        "lts"
+      ]
+    },
+    "platform": {
+      "description": "What the system runs on: real hardware or a QEMU/KVM guest.",
+      "enum": [
+        "metal",
+        "qemu"
+      ]
+    },
+    "role": {
+      "description": "What the machine is for. Changing it means a reinstall.",
+      "enum": [
+        "desktop"
+      ]
+    },
+    "stateVersion": {
+      "description": "NixOS release this machine was first installed with. Set once by the installer and never changed.",
+      "pattern": "^(?:[0-9]{2}\\.[0-9]{2})$",
+      "type": "string"
+    },
+    "user": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Login name of the machine's primary user. Its password is set at install, not here.",
+          "pattern": "^(?:[a-z_][a-z0-9_-]{0,31})$",
+          "type": "string"
+        },
+        "sshKeys": {
+          "description": "SSH public keys allowed to log in as the primary user.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "version": {
+      "const": 1,
+      "description": "Format version of this file. vexctl migrates older versions."
+    }
+  },
+  "required": [
+    "version",
+    "hostName",
+    "role",
+    "stateVersion",
+    "user"
+  ],
+  "title": "VexOS host state (vexos.json)",
+  "type": "object"
+}

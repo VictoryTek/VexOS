@@ -1,6 +1,6 @@
 # 0012. Blast-radius check on every pull request
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -20,4 +20,4 @@ A pull request that touches only one profile and changes another role's derivati
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3) as a CI job that posts the changed-roles list on the pull request and fails on a single-profile change that alters another role.
+CI's blast-radius job (`scripts/ci/blast-radius.sh`) on every pull request: it writes the changed fixtures to the job summary, and fails when every changed file is in one profile but a fixture of another role changed. The description rule for `core/` changes is checked in review.

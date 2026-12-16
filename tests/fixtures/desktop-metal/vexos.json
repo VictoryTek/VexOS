@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 1,
+  "stateVersion": "26.11",
+  "hostName": "vexos-desktop",
+  "role": "desktop",
+  "platform": "metal",
+  "kernel": "lts",
+  "boot": { "loader": "grub", "firmware": "bios", "device": "/dev/sda" },
+  "user": { "name": "vex", "sshKeys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureKeyNotARealKeyxxxxxxxxxxxxxxxxxxxxxx fixture"] }
+}
