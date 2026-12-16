@@ -42,7 +42,7 @@ for fixture in "$repo"/tests/fixtures/*/; do
   cp "$fixture/vexos.json" "$host/vexos.json"
   cp "$fixture/hardware.nix" "$host/hardware-configuration.nix"
   drv="$(nix eval --raw --no-write-lock-file --quiet \
-    --override-input vexos "git+file://$repo" \
+    --override-input vexos "git+file://$repo?shallow=1" \
     "path:$host#nixosConfigurations.vexos.config.system.build.toplevel.drvPath")"
   want="$(nix eval --raw "$repo#nixosConfigurations.$name.config.system.build.toplevel.drvPath")"
   if [[ "$drv" != "$want" ]]; then
