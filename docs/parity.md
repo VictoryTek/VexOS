@@ -7,9 +7,7 @@ How to read it:
 - **Keep**: ported with the same behaviour. Every item starts here.
 - **Change**: kept, but its shape changes because of the redesign. The reason column says how.
 - **Drop**: not ported.
-- **Decide**: flagged for you. The reason column says why. Answer each one with keep, change or drop.
-
-Paths are relative to the vexos-nix repo. Source: vexos-nix at `fc866e0` (2026-12-14).
+Paths are relative to the vexos-nix repo. Source: vexos-nix at `fc866e0` (2026-12-14). Every item flagged for a decision was settled on 2026-12-15; those rows say what you decided.
 
 ## 1. Architecture
 
@@ -17,7 +15,7 @@ These follow from the redesign itself. Details go in the decision records.
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| 30 outputs (6 roles × 5 GPU options) | `flake.nix` `hostList`, `hosts/*.nix` | Change | Becomes settings: role, GPU, platform (metal/qemu/virtualbox), NVIDIA branch. One system per machine. |
+| 30 outputs (6 roles × 5 GPU options) | `flake.nix` `hostList`, `hosts/*.nix` | Change | Becomes settings: role, GPU, platform (metal/qemu), NVIDIA branch, kernel. One system per machine. |
 | Three ways to build a system (`mkHost`, `mkBaseModule`, the wrapper's 6 builders) | `flake.nix`, `template/etc-nixos-flake.nix` | Change | One exported function, used by the wrapper and CI alike. |
 | Per-machine side-files (`features.nix`, `server-services.nix`, `hostname.nix`, `bootloader.nix`, `host.nix`, `vm-platform.nix`, `user-override.nix`, `stateless-user-override.nix`, `kernel-install-override.nix`, `storage-pool.nix`, `storage-remote.nix`, `zfs-pools.nix`) | `/etc/nixos/*`, `template/features.nix`, `template/server-services.nix` | Change | One typed JSON state file. `local.nix` stays as the free-form escape hatch. |
 | Impure reads of `/etc/nixos` during evaluation | `flake.nix` (`pathExists`) | Drop | Evaluation becomes pure. |
@@ -35,8 +33,8 @@ These follow from the redesign itself. Details go in the decision records.
 | HTPC (VexTheater theater mode, Fire TV remote map, CEC) | `configuration-htpc.nix`, `home-htpc.nix`, `htpc-theater.nix`, `system-htpc.nix`, `packages-htpc.nix`, `gnome-htpc.nix` | Keep | |
 | Server (GUI) | `configuration-server.nix`, `home-server.nix`, `gnome-server.nix` | Change | One server role with a `display` setting instead of two roles. |
 | Headless server | `configuration-headless-server.nix`, `home-headless-server.nix` | Change | Merged into server (`display = false`). |
-| Stateless | `configuration-stateless.nix`, `home-stateless.nix`, `impermanence.nix`, `stateless-disk.nix`, `nix-stateless.nix`, `vpn-stateless.nix`, `gnome-stateless.nix` | Decide | Described as security-focused, but has no disk encryption and an empty root password. Add LUKS (+TPM unlock) and keep "secure", or call it "ephemeral" and keep it as is? |
-| Vanilla (stock NixOS baseline for restore) | `configuration-vanilla.nix`, `home-vanilla.nix`, `gpu/vanilla-vm.nix` | Decide | A plain NixOS install already serves as a restore baseline. It also differs between repo and installed builds (see section 11). Propose drop. |
+| Stateless | `configuration-stateless.nix`, `home-stateless.nix`, `impermanence.nix`, `stateless-disk.nix`, `nix-stateless.nix`, `vpn-stateless.nix`, `gnome-stateless.nix` | Change | Renamed **Ephemeral**: root wiped on boot, no security promise beyond that, no disk encryption. The empty root password goes: root is locked, sudo through the user. |
+| Vanilla (stock NixOS baseline for restore) | `configuration-vanilla.nix`, `home-vanilla.nix`, `gpu/vanilla-vm.nix` | Drop | A plain NixOS install already serves as a restore baseline. It also differs between repo and installed builds (see section 11). |
 
 ## 3. Hardware and platform
 
@@ -49,27 +47,27 @@ These follow from the redesign itself. Details go in the decision records.
 | Headless GPU variants | `gpu/amd-headless.nix`, `gpu/nvidia-headless.nix`, `gpu/intel-headless.nix` | Change | One module per GPU, switched by the `display` setting. |
 | Common graphics base (VA-API, Vulkan, ffmpeg-full) | `gpu.nix` | Keep | |
 | QEMU/KVM guest (agent, SPICE, virtio, render-node warning) | `gpu/vm.nix` | Change | Becomes `platform = qemu`; the unrelated overrides (Steam, OpenRazer, ZFS off) move to the features they belong to. |
-| VirtualBox guest additions + 6.18 kernel pin | `gpu/vm-guest-additions.nix` | Decide | Do you still run VirtualBox guests? The pin holds a guest on an older kernel. |
+| VirtualBox guest additions + 6.18 kernel pin | `gpu/vm-guest-additions.nix` | Drop | No VirtualBox guests; QEMU is the VM platform. |
 | ASUS ROG/TUF laptop support | `asus-opt.nix` | Keep | |
 | Razer peripherals (OpenRazer, Polychromatic) | `razer.nix` | Keep | |
 | Firmware boot-menu entries for other disks | `boot-discovery.nix` | Keep | |
-| Bootloader: systemd-boot | `system.nix` | Keep | |
-| Bootloader: GRUB for BIOS machines | `system.nix` | Keep | |
-| Bootloader: Limine | `system.nix`, `just bootloader` | Decide | A third bootloader with its own migration recipe. In use anywhere? |
+| Bootloader: systemd-boot | `system.nix` | Drop | Limine replaces it on UEFI. |
+| Bootloader: GRUB for BIOS machines | `system.nix` | Change | Kept as a BIOS fallback choice; Limine is the default. |
+| Bootloader: Limine | `system.nix`, `just bootloader` | Change | The default bootloader for UEFI and BIOS (`boot.loader.limine.biosSupport`). Some machines boot with it today. |
 
 ## 4. Base system
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| Kernel: latest | `system-latest-kernel.nix` | Keep | |
-| Kernel: 6.12 LTS for server/htpc | `system-lts-kernel.nix` | Keep | |
-| Kernel: custom OGC build, nightly bump, builder service, cache guard | `system-custom-kernel.nix`, `pkgs/kernels/`, `server/kernel-builder.nix`, `update-kernels-nightly.yml`, `just kernel` | Decide | Large moving part: a self-built kernel, a build server and update heuristics. Keep, or use a kernel someone else builds and caches? |
+| Kernel: latest | `system-latest-kernel.nix` | Change | A `kernel` setting, `latest` or `lts`. Desktop defaults to `latest`. More values can be added later, for example a custom kernel. |
+| Kernel: 6.12 LTS for server/htpc | `system-lts-kernel.nix` | Change | `lts` follows nixpkgs' default LTS kernel (`linuxPackages`, 6.18 today) instead of a 6.12 pin. Server and HTPC default to it. |
+| Kernel: custom OGC build, nightly bump, builder service, cache guard | `system-custom-kernel.nix`, `pkgs/kernels/`, `server/kernel-builder.nix`, `update-kernels-nightly.yml`, `just kernel` | Drop | For now. The `kernel` setting is where a custom kernel comes back. |
 | Tuning: zram, sysctls, kyber scheduler, tmpfs `/tmp`, 8 GiB swapfile, btrfs scrub | `system.nix` | Keep | |
 | No sleep/suspend on every role | `system-nosleep.nix` | Keep | |
 | Gaming kernel tuning (SCX LAVD, THP, map count) | `system-gaming.nix` | Keep | |
 | Nix settings, GC per role, post-GC cleanup | `nix.nix`, `nix-desktop.nix`, `nix-server.nix`, `nix-gc-cleanup.nix` | Keep | |
 | Extra binary caches (Proxmox, Noctalia) | `nix-proxmox-cache.nix`, `nix-noctalia-cache.nix`, `flake.nix` `nixConfig` | Keep | Each follows its feature. |
-| Attic and Harmonia cache client options | `nix.nix` (`vexos.attic`, `vexos.harmonia`) | Change | One cache choice (see section 7). |
+| Attic and Harmonia cache client options | `nix.nix` (`vexos.attic`, `vexos.harmonia`) | Change | Harmonia only (see section 8). |
 | Primary user (`nimda`, uid 1000) | `users.nix` | Change | User name and password are collected by the installer, not hard-coded. |
 | Locale and timezone | `locale.nix` | Change | Set by the installer. |
 | Branding (Plymouth, logos, wallpapers, distro name) | `branding.nix`, `branding-display.nix`, `files/`, `wallpapers/` | Keep | |
@@ -100,9 +98,9 @@ These follow from the redesign itself. Details go in the decision records.
 |---|---|---|---|
 | GNOME + 11 shell extensions, per-role accent and dock | `gnome.nix`, `gnome-desktop.nix`, `home/gnome-common.nix` | Keep | |
 | Desktop common (fonts, printing, Bluetooth, portals) | `desktop-common.nix` | Keep | |
-| Desktop environment choice (gnome/cosmic/hyprland) | `desktop-environment.nix` | Change | Its choices follow the COSMIC and Hyprland decisions below; drops to GNOME only if both go. |
-| COSMIC | `cosmic-desktop.nix` | Decide | Each extra desktop multiplies testing. Do you use it? |
-| Hyprland + Noctalia shell + GDM greeter | `hyprland-desktop.nix`, `hyprland-greeter.nix`, `home/noctalia.nix`, `noctalia` input | Decide | Same question. |
+| Desktop environment choice (gnome/cosmic/hyprland) | `desktop-environment.nix` | Drop | COSMIC and Hyprland are dropped, so GNOME is the only desktop and there is nothing to choose. |
+| COSMIC | `cosmic-desktop.nix` | Drop | Not used; each extra desktop multiplies testing. |
+| Hyprland + Noctalia shell + GDM greeter | `hyprland-desktop.nix`, `hyprland-greeter.nix`, `home/noctalia.nix`, `noctalia` input | Drop | Not used. |
 | DankMaterialShell (installed but disabled) | `home/dank-material-shell.nix`, `dms` input | Drop | Kept only as a revert path; git already provides one. |
 | Audio (PipeWire low-latency, Bluetooth codecs) | `audio.nix` | Keep | |
 | Flatpak + Flathub + default app set | `flatpak.nix`, `flatpak-desktop.nix`, `gnome-flatpak-install.nix` | Change | Declarative Flatpak management (nix-flatpak) instead of hand-rolled install services. |
@@ -110,7 +108,7 @@ These follow from the redesign itself. Details go in the decision records.
 | GUI packages (GParted, LocalSend, Mission Center, mpv, JDK 21) | `packages-desktop.nix` | Keep | |
 | CLI packages (just, btop, git, rsync, ghostty terminfo) | `packages-common.nix` | Keep | |
 | Browsers: Brave Origin + extensions, LibreWolf, Tor Browser (stateless) | `pkgs/brave-origin`, `home/browser-extensions.nix`, `home/gnome-common-browser.nix`, `update-brave-origin-weekly-thursday.yml` | Keep | |
-| PhotoGIMP | `home/photogimp.nix` | Decide | GIMP itself is excluded on most roles. Still used on desktop? |
+| PhotoGIMP | `home/photogimp.nix` | Drop | Not used. |
 | Shell setup (bash, direnv, CLI tools) | `home/bash-common.nix`, `home-*.nix` | Keep | |
 | Desktop extras: GNOME Boxes, Popsicle, MarkText | `configuration-desktop.nix` | Keep | |
 
@@ -119,7 +117,7 @@ These follow from the redesign itself. Details go in the decision records.
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
 | Gaming (Steam, Proton-GE, GameMode, Gamescope, MangoHud, Wine, Lutris, ProtonPlus, PrismLauncher, RetroArch, Ryubing, CurseForge, WowUp, Discord/Vesktop) | `gaming.nix`, `gpu-gaming.nix`, `pkgs/curseforge` | Keep | |
-| Development (VSCodium, Docker, Python/uv/ruff, Rust, Go, Node/bun/pnpm, TypeScript, gh, nil, AI CLIs, T3 Code, ChatGPT desktop, Craft CLIs) | `development.nix`, `pkgs/t3code`, `pkgs/chatgpt-desktop`, `pkgs/photocraft-cli`, `pkgs/solidcraft-cli`, `update-t3code-weekly-saturday.yml`, `update-chatgpt-desktop-weekly-sunday.yml` | Keep | |
+| Development (VSCodium, Podman with `docker` alias, Python/uv/ruff, Rust, Go, Node/bun/pnpm, TypeScript, gh, nil, AI CLIs, T3 Code, ChatGPT desktop, Craft CLIs) | `development.nix`, `pkgs/t3code`, `pkgs/chatgpt-desktop`, `pkgs/photocraft-cli`, `pkgs/solidcraft-cli`, `update-t3code-weekly-saturday.yml`, `update-chatgpt-desktop-weekly-sunday.yml` | Keep | |
 | AI assistant (Claude Code taught VexOS, deny policy, diagnose) | `ai.nix`, `vexos-ai` input, `just agent`, `just diagnose`, `just ai-pick`, `just ai-crash-mute` | Keep | |
 | Agent skills install | `agent-skills.nix`, `skills` input | Keep | See section 1 for where the skills live. |
 | 3D printing (Blender, OrcaSlicer, SolidCraft) | `3d-print.nix` | Keep | |
@@ -129,53 +127,53 @@ These follow from the redesign itself. Details go in the decision records.
 
 ## 8. Server services
 
-Every module is opt-in (`vexos.server.<name>.enable`). Duplicates are grouped so you can pick one per category.
+Every module is opt-in (`vexos.server.<name>.enable`). Overlapping services are grouped by category.
 
-### Reverse proxy (pick one)
-
-| Item | Where | Proposal | Reason |
-|---|---|---|---|
-| Caddy + `<service>.<host>.local` proxy layer | `server/caddy.nix`, `server/proxy.nix` | Keep | Proposed survivor: automatic HTTPS, already drives the proxy layer. |
-| nginx | `server/nginx.nix` | Decide | Duplicate of Caddy. |
-| Traefik | `server/traefik.nix` | Decide | Duplicate of Caddy. |
-| Nginx Proxy Manager | `server/nginx-proxy-manager.nix` | Decide | Duplicate of Caddy. |
-
-### DNS and ad blocking (pick one)
+### Reverse proxy
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| AdGuard Home | `server/adguard.nix` | Decide | Pick AdGuard or Pi-hole. |
-| Pi-hole | `server/pihole.nix` | Decide | Pick AdGuard or Pi-hole. |
-| Unbound | `server/unbound.nix` | Keep | Upstream resolver for whichever one stays. |
+| Caddy + `<service>.<host>.local` proxy layer | `server/caddy.nix`, `server/proxy.nix` | Drop | Not used. The generated `.local` names go with it; proxy hosts are set in the NPM web UI. |
+| nginx | `server/nginx.nix` | Drop | Not used. |
+| Traefik | `server/traefik.nix` | Drop | Not used. |
+| Nginx Proxy Manager | `server/nginx-proxy-manager.nix` | Keep | The only reverse proxy in use. |
 
-### Container runtime and UI (pick one each)
+### DNS and ad blocking
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| Docker | `server/docker.nix` | Decide | Pick Docker or Podman for all containers. |
-| Podman | `server/podman.nix` | Decide | Same. |
-| Portainer | `server/portainer.nix` | Decide | Four container UIs; pick one. |
-| Dockhand | `server/dockhand.nix` | Decide | Same. |
-| Arcane | `server/arcane.nix` | Decide | Same. |
+| AdGuard Home | `server/adguard.nix` | Keep | Both stay. |
+| Pi-hole | `server/pihole.nix` | Keep | Both stay. |
+| Unbound | `server/unbound.nix` | Keep | Upstream resolver for either. |
+
+### Container runtime and UI
+
+| Item | Where | Proposal | Reason |
+|---|---|---|---|
+| Docker | `server/docker.nix`, `development.nix` | Drop | Podman replaces it on every role ([ADR 0001](adr/0001-podman-only-container-runtime.md), proposed). The move of running containers gets its own discussion before the first server cutover. |
+| Podman | `server/podman.nix` | Change | The only container runtime, every role, with its Docker-compatible socket and `docker` alias on. All 26 OCI container modules switch backend. |
+| Portainer | `server/portainer.nix` | Drop | Not used. |
+| Dockhand | `server/dockhand.nix` | Keep | The one container UI; uses Podman's Docker-compatible socket. |
+| Arcane | `server/arcane.nix` | Drop | Not used. |
 | Cockpit + plugins (Navigator, File Sharing, Identities) | `server/cockpit.nix`, `pkgs/cockpit-navigator`, `pkgs/cockpit-file-sharing`, `pkgs/cockpit-identities` | Keep | Full server admin UI; more than a container UI. |
 
 ### Monitoring and logs
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| Prometheus + Alertmanager | `server/prometheus.nix`, `server/alertmanager.nix` | Decide | Five monitoring tools overlap. Proposed: Beszel + Uptime Kuma + Scrutiny. |
-| Netdata | `server/netdata.nix` | Decide | Same. |
+| Prometheus + Alertmanager | `server/prometheus.nix`, `server/alertmanager.nix` | Drop | Beszel, Uptime Kuma and Scrutiny cover monitoring. |
+| Netdata | `server/netdata.nix` | Drop | Same. |
 | Beszel | `server/beszel.nix`, `just beszel` | Keep | |
 | Uptime Kuma | `server/uptime-kuma.nix` | Keep | |
 | Scrutiny (disk health) | `server/scrutiny.nix` | Keep | |
 | Fluent Bit | `server/fluent-bit.nix` | Drop | Broken: it requires Loki, which was removed on 2026-09-25. |
 
-### Binary cache (pick one)
+### Binary cache
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| Harmonia | `server/harmonia.nix`, `just cache` | Keep | Serves the kernel builder. |
-| Attic | `server/attic.nix`, `just cache` | Decide | Duplicate of Harmonia. |
+| Harmonia | `server/harmonia.nix`, `just cache` | Keep | LAN cache other hosts pull from. |
+| Attic | `server/attic.nix`, `just cache` | Drop | Duplicate of Harmonia. |
 
 ### Media
 
@@ -187,10 +185,11 @@ Every module is opt-in (`vexos.server.<name>.enable`). Duplicates are grouped so
 | Audiobookshelf | `server/audiobookshelf.nix` | Keep | |
 | Seerr | `server/seerr.nix` | Keep | |
 | Arr stack (SABnzbd, Sonarr, Radarr, Lidarr, Prowlarr) | `server/arr.nix` | Keep | |
-| MediaManager | `server/mediamanager.nix` | Decide | Overlaps with the Arr stack + Seerr. |
+| MediaManager | `server/mediamanager.nix` | Drop | Overlaps with the Arr stack + Seerr. |
 | Sportarr | `server/sportarr.nix` | Keep | |
 | Tdarr | `server/tdarr.nix` | Keep | |
-| Bookshelf, Chaptarr, Listenarr | `server/bookshelf.nix`, `server/chaptarr.nix`, `server/listenarr.nix` | Decide | Three book/audiobook managers overlap each other and Audiobookshelf. |
+| Bookshelf | `server/bookshelf.nix` | Keep | |
+| Chaptarr, Listenarr | `server/chaptarr.nix`, `server/listenarr.nix` | Drop | Overlap Bookshelf and Audiobookshelf. |
 | Grimmory | `server/grimmory.nix` | Keep | |
 
 ### Photos, files and documents
@@ -198,7 +197,7 @@ Every module is opt-in (`vexos.server.<name>.enable`). Duplicates are grouped so
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
 | Immich | `server/immich.nix` | Keep | |
-| PhotoPrism | `server/photoprism.nix` | Decide | Duplicate of Immich. |
+| PhotoPrism | `server/photoprism.nix` | Drop | Duplicate of Immich. |
 | Nextcloud | `server/nextcloud.nix` | Keep | |
 | Syncthing | `server/syncthing.nix` | Keep | |
 | Joplin Server | `server/joplin.nix` | Keep | |
@@ -209,7 +208,7 @@ Every module is opt-in (`vexos.server.<name>.enable`). Duplicates are grouped so
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
 | Dashboards: VexBoard | `server/vexboard.nix`, `vexboard` input | Keep | |
-| Dashboards: Homepage | `server/homepage.nix` | Decide | Duplicate of VexBoard. |
+| Dashboards: Homepage | `server/homepage.nix` | Drop | Duplicate of VexBoard. |
 | Forgejo | `server/forgejo.nix` | Keep | |
 | code-server | `server/code-server.nix` | Keep | |
 | Vaultwarden | `server/vaultwarden.nix` | Keep | |
@@ -239,7 +238,7 @@ Every module is opt-in (`vexos.server.<name>.enable`). Duplicates are grouped so
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
 | One-line installer (existing NixOS or live ISO, unattended flags, resume) | `scripts/install.sh`, `scripts/bare-metal-install.sh`, `scripts/lib/*`, `template/disko-layout.nix`, `disko` input | Change | Same experience, rebuilt on `vexctl` + disko for every role. |
-| Migrate an existing system to stateless | `scripts/migrate-to-stateless.sh` | Decide | With reinstall-based role changes, is an in-place migration still needed? |
+| Migrate an existing system to stateless | `scripts/migrate-to-stateless.sh` | Drop | Role changes are reinstalls. |
 | Cache-aware update (stops before hours-long builds) | `pkgs/vexos-update`, `just update`, `just update-all` | Change | Moves into `vexctl`, with JSON output instead of text prefixes. |
 | Config-only deploy | `pkgs/vexos-deploy`, `just deploy` | Change | Moves into `vexctl`. |
 | `just` recipes: variant, switch, build, rebuild, rollback, rollforward, clean, reboot, shutdown, reset-defaults, set-hostname, ssh, rust-repair, upgrade-analysis | `justfile`, `just/system.just`, `just/admin.just` | Change | Same names, backed by `vexctl`. |
@@ -251,17 +250,17 @@ Every module is opt-in (`vexos.server.<name>.enable`). Duplicates are grouped so
 | CI: evaluate all outputs | `.github/workflows/ci.yml` | Change | Build + cache + VM tests + guards. |
 | GNOME boot test | `flake.nix` `checks.gnome-boot` | Keep | Extended to every role. |
 | Automated bumps (flake lock daily/weekly, container images) | `update-flake-lock-daily.yml`, `update-flake-lock-weekly-monday.yml`, `update-container-images-weekly-wednesday.yml` | Keep | |
-| GitLab mirror | `gitlab-mirror.yml` | Decide | Still needed for VexOS? |
+| GitLab mirror | `gitlab-mirror.yml` | Drop | A mirror to a self-hosted git server may come later. |
 
 ## 10. Flake inputs
 
 | Input | Proposal | Reason |
 |---|---|---|
 | nixpkgs, nixpkgs-unstable, home-manager, sops-nix, disko | Keep | |
-| impermanence | Keep | Stateless. |
+| impermanence | Keep | Ephemeral role. |
 | up, vexportal, vextheater, vex-vpn, gliff, vexos-ai, vexboard, skills | Keep | Your own projects. |
 | proxmox-nixos | Keep | |
-| noctalia | Decide | Follows the Hyprland decision. |
+| noctalia | Drop | Hyprland is dropped. |
 | dms | Drop | Disabled. |
 
 ## 11. Known defects (do not carry over)
