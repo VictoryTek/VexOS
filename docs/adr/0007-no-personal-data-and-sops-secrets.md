@@ -1,0 +1,25 @@
+# 0007. No personal data in the distro; secrets through sops-nix
+
+Status: proposed
+
+## Context
+
+vexos-nix installed its author's SSH key (`authorized_keys`) on every host, with password SSH and Tailscale on by default: anyone who installed it gave that key access. The user name (`nimda`), locale and timezone were hard-coded. Secrets were split between plaintext files in `/etc/nixos/secrets` and optional sops. The stateless role had an empty root password.
+
+## Decision
+
+The repository holds no personal data. The installer collects the user name, password, locale, timezone and SSH public keys, and writes them to the state file (keys) or to the system (password hash). Password SSH login is off. Root is locked on every role, including ephemeral; administration goes through the user's sudo.
+
+Secrets go through sops-nix only, keyed from each host's SSH host key with age. There are no plaintext secret files.
+
+Tailscale is a setting, off by default; the owner's machines turn it on in their state files.
+
+## Consequences
+
+- Installing VexOS grants no one access but the person installing it.
+- Each host needs its sops keys set up before its first secret. `vexctl` handles that at install.
+- The existing plaintext secrets on current servers are moved into sops at cutover.
+
+## Enforced by
+
+Not yet enforced. Lands with the skeleton (step 3): a VM test asserts no empty passwords, a locked root, password SSH off, no `authorized_keys` baked into the build, and only the expected open ports. A lint fails on a plaintext secret path in a module.
