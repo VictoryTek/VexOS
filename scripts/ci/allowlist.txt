@@ -1,0 +1,3 @@
+# Files allowed to hold activation scripts, home.activation entries or
+# one-shot services (docs/adr/0005-declarative-over-imperative.md).
+# One per line: <path> <why no declarative option works>

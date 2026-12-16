@@ -20,4 +20,4 @@ Every rule in `AGENTS.md` names the check that enforces it once one exists; a ru
 
 ## Enforced by
 
-Partly enforced: the comment rule and the check-naming rule are in `AGENTS.md`. Not yet enforced by a check. Lands with the skeleton (step 3): CI fails when a file referenced from `AGENTS.md` or the README is missing, and when generated docs differ from the committed ones. Candidate: a lint for history phrases ("previously", "used to") in comments.
+Partly enforced. `scripts/ci/check-doc-refs.sh` (CI static job) fails when a relative Markdown link in `AGENTS.md`, `README.md`, `GLOSSARY.md` or `docs/` points at a missing file. The comment and check-naming rules are in `AGENTS.md`. Not yet enforced: generated option docs, and a lint for history phrases in comments.

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Structural lints (docs/adr/0005-declarative-over-imperative.md,
+# docs/adr/0011-layers-and-one-way-imports.md).
+#
+#   scripts/ci/lint.sh [ROOT]
+#
+# ROOT defaults to the repository root. tests/lint/ holds trees that must fail.
+set -euo pipefail
+
+root="$(cd "${1:-$(dirname "$0")/../..}" && pwd)"
+cap_file="$root/scripts/ci/mkforce-cap"
+allow_file="$root/scripts/ci/allowlist.txt"
+errors=0
+
+fail() {
+  echo "lint: $*" >&2
+  errors=$((errors + 1))
+}
+
+mapfile -t files < <(
+  cd "$root" && find . -name '*.nix' -not -path './tests/lint/*' -not -path './.git/*' | sed 's|^\./||' | sort
+)
+
+# 1. A profile imports core and its own files, never another profile.
+for f in "${files[@]}"; do
+  [[ "$f" == profiles/*/* ]] || continue
+  own="${f#profiles/}"
+  own="${own%%/*}"
+  dir="$(dirname "$root/$f")"
+  while read -r ref; do
+    target="$(realpath -m --relative-to="$root" "$dir/$ref")"
+    if [[ "$target" == profiles/* ]]; then
+      other="${target#profiles/}"
+      other="${other%%/*}"
+      [[ "$other" == "$own" ]] || fail "$f references $ref (profile '$other'); profiles may import only core/ and their own files"
+    fi
+  done < <(grep -oE '(\.\.?/)+[A-Za-z0-9_./-]*' "$root/$f" || true)
+done
+
+# 2. A profile forces only options it owns (vexos.<profile>.*).
+for f in "${files[@]}"; do
+  [[ "$f" == profiles/*/* ]] || continue
+  own="${f#profiles/}"
+  own="${own%%/*}"
+  while IFS=: read -r line text; do
+    [[ "$text" == *"vexos.$own."* ]] || fail "$f:$line uses mkForce on an option profile '$own' does not own"
+  done < <(grep -n 'mkForce' "$root/$f" || true)
+done
+
+# 3. mkForce stays at or under the recorded cap.
+cap=0
+[[ -f "$cap_file" ]] && cap="$(tr -d '[:space:]' <"$cap_file")"
+count=0
+for f in "${files[@]}"; do
+  n="$(grep -o 'mkForce' "$root/$f" | wc -l || true)"
+  count=$((count + n))
+done
+((count <= cap)) || fail "mkForce used $count times, cap is $cap (scripts/ci/mkforce-cap). Remove one, or raise the cap with a reason in the pull request."
+
+# 4. Imperative steps only from the allowlist: "<path> <reason>" per line.
+allowed=()
+if [[ -f "$allow_file" ]]; then
+  mapfile -t allowed < <(grep -vE '^\s*(#|$)' "$allow_file" | awk '{print $1}')
+fi
+for f in "${files[@]}"; do
+  if grep -qE 'activationScripts|home\.activation|[Tt]ype = "oneshot"' "$root/$f"; then
+    ok=0
+    for a in "${allowed[@]}"; do [[ "$a" == "$f" ]] && ok=1; done
+    ((ok)) || fail "$f has an activation script or one-shot service and is not in scripts/ci/allowlist.txt"
+  fi
+done
+
+if ((errors)); then
+  echo "lint: $errors problem(s)" >&2
+  exit 1
+fi
+echo "lint: ok (${#files[@]} files, mkForce $count/$cap)"

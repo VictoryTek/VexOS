@@ -1,6 +1,6 @@
 # 0005. Declarative configuration over imperative fix-ups
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -22,4 +22,4 @@ Activation scripts, stamp files and one-shot services are allowed only on an all
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): a lint step that fails on an activation script, stamp file or one-shot service missing from the allowlist, and on a `mkForce` count above the recorded cap.
+`scripts/ci/lint.sh` (CI static job): it fails on an activation script, `home.activation` entry or one-shot service in a file not listed in `scripts/ci/allowlist.txt`, and on more `mkForce` uses than `scripts/ci/mkforce-cap` allows. `scripts/ci/test-lints.sh` proves both rules reject the broken trees in `tests/lint/`. Stamp files are not detected; review catches them.

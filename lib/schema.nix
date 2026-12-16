@@ -1,0 +1,110 @@
+# JSON Schema for vexos.json, generated from the option declarations in
+# core/options.nix so the options are the single definition of the file
+# (docs/adr/0003-host-state-in-one-json-file.md).
+{ lib, schemaVersion }:
+let
+  inherit (lib) types;
+
+  options =
+    (lib.evalModules {
+      modules = [ ../core/options.nix ];
+    }).options.vexos;
+
+  typeSchema =
+    type:
+    let
+      name = type.name;
+    in
+    if name == "enum" then
+      { enum = type.functor.payload.values; }
+    else if name == "bool" then
+      { type = "boolean"; }
+    else if name == "str" || name == "nonEmptyStr" || name == "singleLineStr" then
+      { type = "string"; } // lib.optionalAttrs (name != "str") { minLength = 1; }
+    else if lib.hasPrefix "strMatching" name then
+      {
+        type = "string";
+        # Nix matches the whole string; JSON Schema patterns match anywhere.
+        pattern = "^(?:${type.functor.payload.pattern})$";
+      }
+    else if name == "int" || lib.hasPrefix "int" name || lib.hasPrefix "unsignedInt" name then
+      { type = "integer"; }
+    else if name == "listOf" then
+      {
+        type = "array";
+        items = typeSchema type.nestedTypes.elemType;
+      }
+    else if name == "nullOr" then
+      {
+        anyOf = [
+          { type = "null"; }
+          (typeSchema type.nestedTypes.elemType)
+        ];
+      }
+    else
+      throw "lib/schema.nix: no JSON Schema mapping for option type `${name}`";
+
+  # Options without a default must be in the file, and so must any group
+  # holding one.
+  isRequired = o: if lib.isOption o then !(o ? default) else required o != [ ];
+  required = opts: lib.attrNames (lib.filterAttrs (_: isRequired) opts);
+
+  objectSchema = opts: {
+    type = "object";
+    additionalProperties = false;
+    properties = lib.mapAttrs (
+      _: o:
+      if lib.isOption o then
+        typeSchema o.type // lib.optionalAttrs (o ? description) { description = o.description; }
+      else
+        objectSchema o
+    ) opts;
+    required = required opts;
+  };
+
+  body = objectSchema options;
+in
+body
+// {
+  "$schema" = "https://json-schema.org/draft/2020-12/schema";
+  title = "VexOS host state (vexos.json)";
+  properties = body.properties // {
+    version = {
+      const = schemaVersion;
+      description = "Format version of this file. vexctl migrates older versions.";
+    };
+    "$schema" = {
+      type = "string";
+    };
+  };
+  required = [ "version" ] ++ body.required;
+  # Mirrors the assertions in core/boot.nix, which option types cannot express.
+  allOf = [
+    {
+      "if" = {
+        required = [ "boot" ];
+        properties.boot = {
+          required = [ "firmware" ];
+          properties.firmware.const = "bios";
+        };
+      };
+      "then".properties.boot = {
+        required = [ "device" ];
+        properties.device.type = "string";
+      };
+    }
+    {
+      "if" = {
+        required = [ "boot" ];
+        properties.boot = {
+          required = [ "loader" ];
+          properties.loader.const = "grub";
+        };
+      };
+      "then".properties.boot = {
+        required = [ "firmware" ];
+        properties.firmware.const = "bios";
+      };
+    }
+  ];
+}

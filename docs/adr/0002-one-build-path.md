@@ -1,6 +1,6 @@
 # 0002. One build path
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -8,9 +8,9 @@ vexos-nix built systems three ways: `mkHost` for the repo's outputs, `mkBaseModu
 
 ## Decision
 
-The flake exports one function, `lib.mkVexosSystem { hardware; settings; }`, and it is the only way a VexOS system is built. Everything that builds a system calls it: the installed wrapper, CI and the VM tests.
+The flake exports one function, `lib.mkVexosSystem`, and it is the only way a VexOS system is built. Everything that builds a system calls it: the installed wrapper and CI. The VM tests call `vexosModules`, the module list `mkVexosSystem` is built from, with the same arguments, because the NixOS test driver takes modules rather than a finished system and sets the platform itself.
 
-The installed wrapper (`/etc/nixos/flake.nix`) holds no logic. It imports the machine's `hardware-configuration.nix` and its state file (ADR 0003), and passes both to `mkVexosSystem`. Its template ships in the repo, and CI evaluates that template exactly as shipped, pointed at the local checkout.
+The installed wrapper (`/etc/nixos/flake.nix`) holds no logic. It calls `mkVexosSystem { hostDir = ./.; }`, which reads the machine's `hardware-configuration.nix`, its state file (ADR 0003) and an optional `local.nix` from that directory. CI passes fixtures directly as `{ hardware; state; }`. Its template ships in the repo, and CI evaluates that template exactly as shipped, pointed at the local checkout.
 
 ## Consequences
 
@@ -20,4 +20,4 @@ The installed wrapper (`/etc/nixos/flake.nix`) holds no logic. It imports the ma
 
 ## Enforced by
 
-Not yet enforced. Both checks land with the skeleton (step 3): CI evaluates the shipped wrapper template against the checkout, and fails if the template grows beyond a fixed line count or contains anything except the call to `mkVexosSystem`.
+`scripts/ci/check-template.sh`, in CI's eval job: it fails if `template/flake.nix` grows past 12 lines, contains logic (`let`, `if`, `import`, `builtins` and similar), or calls `mkVexosSystem` other than once; and it evaluates the template with every fixture and fails unless the result is the same derivation as the fixture's own system.

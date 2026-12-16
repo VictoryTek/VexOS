@@ -1,14 +1,21 @@
 # AGENTS.md
-**VexOS** — hardware-agnostic NixOS distribution (Nix flake), rebuilt from scratch as the successor to [vexos-nix](https://github.com/VictoryTek/vexos-nix). Languages: Nix, Bash. Status: scaffold, no `flake.nix` yet.
+**VexOS** — hardware-agnostic NixOS distribution (Nix flake), rebuilt from scratch as the successor to [vexos-nix](https://github.com/VictoryTek/vexos-nix). Languages: Nix, Bash. Frameworks: NixOS 26.11 (nixpkgs `nixos-26.11`). Status: skeleton (desktop role only).
 
 ## Commands
 
-- Fast verify (also run by the Stop hook): `nix flake show`. Pure evaluation: never add `--impure`. Skipped until `flake.nix` exists.
+- Evaluate: `scripts/ci/eval-systems.sh` (every fixture in `tests/fixtures/` and every isolation check), or one system: `nix eval .#nixosConfigurations.<fixture>.config.system.build.toplevel.drvPath`
+- Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
+- Test: `timeout 60m nix build .#checks.x86_64-linux.vm-desktop` (VM test, needs KVM)
+- Schema: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and commit `schema/vexos.schema.json`
+- Format: `nix fmt`
+- Preflight (final gate, everything CI runs except the VM test): `bash scripts/preflight.sh`
+- Fast verify (also run by the Stop hook): `nix flake show`. Pure evaluation: never add `--impure`.
 - Evaluation reads the git tree, so untracked and gitignored files stay out of the world-readable Nix store. Stage a new file (`git add -N <file>`) before evaluating it.
-- Build, test and preflight commands land with the skeleton; add each here when it exists.
 
 ## Repository
 
+- `lib/` — `mkVexosSystem` (the only build path) and the schema generator. `core/` — every role: `options.nix` declares every `vexos.*` option. `profiles/<role>/` — one directory per role. `template/flake.nix` — the installed wrapper.
+- `schema/` — generated JSON Schema for `vexos.json`. `tests/` — fixtures, VM tests, and broken trees the lints must reject. `scripts/ci/` — the CI checks.
 - `docs/adr/` — decision records. The design lives here: read the records touching your area before editing it.
 - `docs/agents/` — issue tracker, triage labels, domain-doc conventions.
 - vexos-nix is the predecessor and a reference only. Port by rewriting to fit the decision records, one module at a time.
@@ -17,6 +24,9 @@
 
 - Hardware-agnostic: machine-specific files (`hardware-configuration.nix`, host settings, keys, password hashes) stay on the machine and out of git.
 - Each rule here names its enforcing check once one exists; a rule with none is a candidate for one.
+- A profile imports only `core/` and its own files, and uses `mkForce` only on `vexos.<role>.*`; `mkForce` stays under the cap in `scripts/ci/mkforce-cap`; activation scripts and one-shot services need an entry in `scripts/ci/allowlist.txt`. Enforced by `scripts/ci/lint.sh`.
+- `template/flake.nix` holds no logic and builds the same system as the fixtures. Enforced by `scripts/ci/check-template.sh`.
+- `schema/vexos.schema.json` is generated, never hand-edited. Enforced by `scripts/ci/check-schema.sh`.
 - A new role, desktop environment, flake input or service category needs a decision record first.
 - Comments describe the code as it is now; history belongs in commit messages and decision records.
 - `system.stateVersion` stays at the value first set for a role.
@@ -40,7 +50,7 @@ For Tier 2 and 3, and whenever a workflow skill runs, load the `land` skill befo
 
 The git guard hook is for accidents: add no rules or parsing to it for contrived bypasses.
 
-Merge policy: ask before merging, then merge when the `land` skill's merge rules hold. Until `.github/workflows/` exists, stop at an open pull request: the user merges. To make a human click merge instead, change this line to "Merge policy: stop at an open pull request."
+Merge policy: ask before merging, then merge when the `land` skill's merge rules hold. To make a human click merge instead, change this line to "Merge policy: stop at an open pull request."
 
 ## Agent skills
 

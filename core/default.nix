@@ -1,0 +1,14 @@
+# Core: imported by every role (docs/adr/0011-layers-and-one-way-imports.md).
+{
+  imports = [
+    ./options.nix
+    ./boot.nix
+    ./kernel.nix
+    ./network.nix
+    ./nix.nix
+    ./security.nix
+    ./users.nix
+    ./platform/metal.nix
+    ./platform/qemu.nix
+  ];
+}

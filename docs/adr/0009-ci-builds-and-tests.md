@@ -8,7 +8,7 @@ vexos-nix CI evaluated all 30 outputs and had one boot test (the GNOME desktop V
 
 ## Decision
 
-CI builds every system it evaluates, and pushes the results to a binary cache so no machine compiles the in-house packages. No cache exists today. Which one CI pushes to (self-hosted Harmonia, or a hosted service such as Cachix or garnix) is decided in the skeleton step, before the build job lands.
+CI builds every system it evaluates, and pushes the results to a binary cache so no machine compiles the in-house packages. No cache exists today, and the skeleton builds without one because it has no in-house packages. Which one CI pushes to (self-hosted Harmonia, or a hosted service such as Cachix or garnix) is decided in step 4, before the first in-house package lands.
 
 Each role has a VM test. A feature lands with a VM test that exercises it. The installer has an end-to-end VM test. An upgrade test installs the last release, updates it to the candidate, and checks that it boots and its services answer.
 
@@ -20,4 +20,4 @@ Each role has a VM test. A feature lands with a VM test that exercises it. The i
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): the build job, and the desktop role's VM test. The installer and upgrade tests land with `vexctl` (step 4). The rule that a feature lands with a test is checked in review until a coverage check exists.
+Partly enforced. CI's build job builds every fixture system, and its vm-test job runs the desktop VM test. No binary cache yet (deferred to step 4). Not yet enforced: the installer and upgrade tests, which land with `vexctl` (step 4), and a check that each feature lands with a test (review only for now).

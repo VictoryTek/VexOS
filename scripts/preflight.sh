@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Final gate before a pull request: everything CI checks except the VM test.
+# Run the VM test separately: nix build .#checks.x86_64-linux.vm-desktop
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo"
+
+run() {
+  echo "== $*"
+  "$@"
+}
+
+mapfile -t nix_files < <(git ls-files --cached --others --exclude-standard '*.nix')
+mapfile -t sh_files < <(git ls-files --cached --others --exclude-standard "scripts/*.sh")
+
+run nix shell --inputs-from . nixpkgs#nixfmt -c nixfmt --check "${nix_files[@]}"
+run nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck "${sh_files[@]}"
+run scripts/ci/lint.sh
+run scripts/ci/test-lints.sh
+run scripts/ci/check-doc-refs.sh
+run scripts/ci/check-schema.sh
+run scripts/ci/eval-systems.sh
+run scripts/ci/check-template.sh
+echo "preflight: ok"

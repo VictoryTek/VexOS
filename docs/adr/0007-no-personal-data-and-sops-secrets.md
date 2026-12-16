@@ -17,9 +17,10 @@ Tailscale is a setting, off by default; the owner's machines turn it on in their
 ## Consequences
 
 - Installing VexOS grants no one access but the person installing it.
+- With mutable users, NixOS sets root's locked password only when the account is created. The installer must therefore run `nixos-install --no-root-passwd`, and machines move to VexOS by reinstalling, never by switching an existing system over.
 - Each host needs its sops keys set up before its first secret. `vexctl` handles that at install.
 - The existing plaintext secrets on current servers are moved into sops at cutover.
 
 ## Enforced by
 
-Not yet enforced. Lands with the skeleton (step 3): a VM test asserts no empty passwords, a locked root, password SSH off, no `authorized_keys` baked into the build, and only the expected open ports. A lint fails on a plaintext secret path in a module.
+Partly enforced. The desktop VM test (`tests/vm/desktop.nix`) asserts root is locked, no account has an empty password, SSH refuses passwords and root, no SSH keys are baked into the build, and only SSH listens on TCP beyond loopback. Each new role's VM test repeats these assertions. Not yet enforced: a lint for plaintext secret paths, which lands with sops-nix in step 4.
