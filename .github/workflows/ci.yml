@@ -41,13 +41,34 @@ jobs:
     name: Evaluate systems and template
     needs: static
     runs-on: ubuntu-latest
+    outputs:
+      fixtures: ${{ steps.fixtures.outputs.list }}
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
+      - name: List fixtures
+        id: fixtures
+        run: echo "list=$(ls tests/fixtures | jq -Rc . | jq -sc .)" >>"$GITHUB_OUTPUT"
       - name: Fixtures and isolation checks (pure)
         run: scripts/ci/eval-systems.sh
       - name: Shipped wrapper template
         run: scripts/ci/check-template.sh
+
+  build:
+    name: Build ${{ matrix.fixture }}
+    needs: eval
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: ${{ fromJSON(needs.eval.outputs.fixtures) }}
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Build the system
+        run: nix build --print-build-logs .#nixosConfigurations.${{ matrix.fixture }}.config.system.build.toplevel
 
   vm-test:
     name: VM test (desktop)

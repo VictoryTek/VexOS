@@ -1,6 +1,74 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "boot": {
+            "properties": {
+              "firmware": {
+                "const": "bios"
+              }
+            },
+            "required": [
+              "firmware"
+            ]
+          }
+        },
+        "required": [
+          "boot"
+        ]
+      },
+      "then": {
+        "properties": {
+          "boot": {
+            "properties": {
+              "device": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "device"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "boot": {
+            "properties": {
+              "loader": {
+                "const": "grub"
+              }
+            },
+            "required": [
+              "loader"
+            ]
+          }
+        },
+        "required": [
+          "boot"
+        ]
+      },
+      "then": {
+        "properties": {
+          "boot": {
+            "properties": {
+              "firmware": {
+                "const": "bios"
+              }
+            },
+            "required": [
+              "firmware"
+            ]
+          }
+        }
+      }
+    }
+  ],
   "properties": {
     "$schema": {
       "type": "string"

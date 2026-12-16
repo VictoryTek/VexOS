@@ -24,12 +24,16 @@ trap 'git -C "$repo" worktree remove --force "$work" >/dev/null 2>&1 || true; rm
 git -C "$repo" worktree add --detach "$work" "$base" >/dev/null
 
 systems() { "$repo/scripts/ci/eval-systems.sh" "git+file://$1?rev=$(git -C "$1" rev-parse HEAD)" | awk '$2 != "-"'; }
+# Plain assignments, so a failed evaluation stops the script (set -e) instead
+# of leaving an empty table that would mark every fixture "new".
+base_systems="$(systems "$work")"
+head_systems="$(systems "$repo")"
 declare -A before after role
-while read -r name r drv; do before[$name]="$drv"; done < <(systems "$work")
+while read -r name r drv; do before[$name]="$drv"; done <<<"$base_systems"
 while read -r name r drv; do
   after[$name]="$drv"
   role[$name]="$r"
-done < <(systems "$repo")
+done <<<"$head_systems"
 
 mapfile -t changed_files < <(git -C "$repo" diff --name-only "$base"...HEAD)
 profiles_touched="$(printf '%s\n' "${changed_files[@]}" | awk -F/ '$1 == "profiles" {print $2}' | sort -u)"

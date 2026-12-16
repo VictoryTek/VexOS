@@ -78,4 +78,33 @@ body
     };
   };
   required = [ "version" ] ++ body.required;
+  # Mirrors the assertions in core/boot.nix, which option types cannot express.
+  allOf = [
+    {
+      "if" = {
+        required = [ "boot" ];
+        properties.boot = {
+          required = [ "firmware" ];
+          properties.firmware.const = "bios";
+        };
+      };
+      "then".properties.boot = {
+        required = [ "device" ];
+        properties.device.type = "string";
+      };
+    }
+    {
+      "if" = {
+        required = [ "boot" ];
+        properties.boot = {
+          required = [ "loader" ];
+          properties.loader.const = "grub";
+        };
+      };
+      "then".properties.boot = {
+        required = [ "firmware" ];
+        properties.firmware.const = "bios";
+      };
+    }
+  ];
 }

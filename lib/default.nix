@@ -22,29 +22,11 @@ let
     ];
   };
 
-  # Every module a system with this state is built from. The profile is
-  # chosen by `role` before evaluation; core/options.nix rejects unknown roles.
+  # Every module a VexOS system is built from. `hostDir` is the machine's
+  # /etc/nixos: hardware-configuration.nix, vexos.json and an optional
+  # local.nix. The other arguments let CI pass fixtures directly. The profile
+  # is chosen by `role`; core/options.nix rejects unknown roles.
   vexosModules =
-    {
-      hardware,
-      state,
-      extraModules ? [ ],
-    }:
-    let
-      profile = ../profiles + "/${state.role or "missing-role"}";
-    in
-    [
-      ../core
-      hardware
-      (stateModule state)
-    ]
-    ++ lib.optional (builtins.pathExists profile) profile
-    ++ extraModules;
-
-  # `hostDir` is the machine's /etc/nixos: hardware-configuration.nix,
-  # vexos.json and an optional local.nix. The other arguments let CI pass
-  # fixtures directly.
-  mkVexosSystem =
     {
       hostDir ? null,
       hardware ? hostDir + "/hardware-configuration.nix",
@@ -52,17 +34,24 @@ let
       extraModules ? [ ],
     }:
     let
+      profile = ../profiles + "/${state.role or "missing-role"}";
       local = hostDir + "/local.nix";
-      hasLocal = hostDir != null && builtins.pathExists local;
     in
+    [
+      ../core
+      hardware
+      (stateModule state)
+    ]
+    ++ lib.optional (builtins.pathExists profile) profile
+    ++ lib.optional (hostDir != null && builtins.pathExists local) local
+    ++ extraModules;
+
+  # The VM tests use vexosModules with the same arguments; the platform line
+  # is the only difference, because the test driver sets the platform itself.
+  mkVexosSystem =
+    args:
     lib.nixosSystem {
-      modules =
-        vexosModules {
-          inherit hardware state;
-          extraModules = extraModules ++ lib.optional hasLocal local;
-        }
-        # Test VMs get their platform from the test driver instead.
-        ++ [ { nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux"; } ];
+      modules = vexosModules args ++ [ { nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux"; } ];
     };
 
   # tests/fixtures/<name>/{vexos.json,hardware.nix} → nixosConfigurations.<name>
