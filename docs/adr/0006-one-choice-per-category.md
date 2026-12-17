@@ -22,4 +22,4 @@ No disabled-but-kept code. Removing a feature deletes it; git is the undo.
 
 ## Enforced by
 
-Partly enforced. The rule for new roles, desktops, inputs and service categories is in `AGENTS.md`. Not yet enforced by a check. Candidate, with the skeleton (step 3): CI fails when `flake.nix` gains an input, or `profiles/` gains a directory, without a decision record that names it.
+Partly enforced. `scripts/ci/lint.sh` (CI static job) fails when a flake input or a directory in `profiles/` is named by no decision record that is not superseded. A record names an input as `inputs.<name>` and a role as `profiles/<name>/`, in backticks. `scripts/ci/test-lints.sh` proves the check rejects an unrecorded input, an unrecorded role, and a role named only by a superseded record. Not enforced by a check: a second choice in a category, a new desktop and a new service category, which need review.

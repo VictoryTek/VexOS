@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Structural lints (docs/adr/0005-declarative-over-imperative.md,
+# docs/adr/0006-one-choice-per-category.md,
 # docs/adr/0011-layers-and-one-way-imports.md).
 #
 #   scripts/ci/lint.sh [ROOT]
@@ -69,6 +70,34 @@ for f in "${files[@]}"; do
     ((ok)) || fail "$f has an activation script or one-shot service and is not in scripts/ci/allowlist.txt"
   fi
 done
+
+# 5. Every flake input and every role directory is named by a decision record
+#    that is not superseded: `inputs.<name>` or `profiles/<name>/`, in backticks.
+#    An argument of `outputs` other than `self` is an input too.
+records=""
+for r in "$root"/docs/adr/[0-9]*.md; do
+  [[ -f "$r" ]] || continue
+  grep -q '^Status: superseded' "$r" && continue
+  records+="$(<"$r")"$'\n'
+done
+if [[ -f "$root/flake.nix" ]]; then
+  inputs="$(nix eval --raw --option pure-eval true --expr "$(<"$root/flake.nix")" \
+    --apply 'f: builtins.concatStringsSep "\n" (builtins.attrNames ((f.inputs or { })
+      // removeAttrs (builtins.functionArgs (f.outputs or (_: { }))) [ "self" ]))')"
+  while read -r name; do
+    [[ -n "$name" ]] || continue
+    grep -qF "\`inputs.$name\`" <<<"$records" ||
+      fail "flake input '$name' is named by no decision record (add \`inputs.$name\` to one in docs/adr/)"
+  done <<<"$inputs"
+fi
+if [[ -d "$root/profiles" ]]; then
+  for d in "$root"/profiles/*/; do
+    [[ -d "$d" ]] || continue
+    name="$(basename "$d")"
+    grep -qF "\`profiles/$name/\`" <<<"$records" ||
+      fail "profiles/$name/ is named by no decision record (add \`profiles/$name/\` to one in docs/adr/)"
+  done
+fi
 
 if ((errors)); then
   echo "lint: $errors problem(s)" >&2
