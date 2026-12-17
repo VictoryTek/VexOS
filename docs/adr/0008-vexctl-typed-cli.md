@@ -23,4 +23,4 @@ The `just` recipe names and parameter order stay as they are (a contract with Ve
 
 ## Enforced by
 
-Not yet enforced. Lands with `vexctl` (step 4): CI checks that every `just` recipe name and parameter order in the previous release still exists, and that each JSON output matches a committed schema.
+Partly enforced. `vexctl`'s CLI tests check every `--json` output against `vexctl/output.schema.json`, and its lint check runs rustfmt and clippy with warnings denied (CI's vexctl job). Not yet enforced: that every `just` recipe name and parameter order in the previous release still exists, which lands with the recipes.
