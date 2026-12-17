@@ -8,7 +8,7 @@ vexos-nix CI evaluated all 30 outputs and had one boot test (the GNOME desktop V
 
 ## Decision
 
-CI builds every system it evaluates, and pushes the results to a binary cache so no machine compiles the in-house packages. The cache is garnix ([ADR 0014](0014-garnix-binary-cache.md)), so no machine compiles `vexctl`.
+CI builds every system it evaluates. In-house packages go to a binary cache so no machine compiles them: garnix builds and caches them ([ADR 0014](0014-garnix-binary-cache.md)), so no machine compiles `vexctl`.
 
 Each role has a VM test. A feature lands with a VM test that exercises it. The installer has an end-to-end VM test. An upgrade test installs the last release, updates it to the candidate, and checks that it boots and its services answer.
 
