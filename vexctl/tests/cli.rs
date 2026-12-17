@@ -324,3 +324,13 @@ fn write_replaces_the_target_of_a_symlink() {
         "latest\n"
     );
 }
+
+#[test]
+fn set_to_the_same_value_leaves_the_file_untouched() {
+    let (_d, f) = fixture();
+    let before = fs::read(&f).unwrap(); // the fixture is hand-formatted
+    assert!(vexctl(&f, &["set", "hostName", "vexos-vm"])
+        .status
+        .success());
+    assert_eq!(fs::read(&f).unwrap(), before);
+}

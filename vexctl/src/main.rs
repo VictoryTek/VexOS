@@ -145,7 +145,9 @@ fn run(cli: &Cli) -> Result<Outcome> {
             let new = serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.clone()));
             let changed = path::get(&doc, key)? != Some(&new);
             path::set(&mut doc, key, new)?;
-            state::write_checked(&cli.file, &doc)?;
+            if changed {
+                state::write_checked(&cli.file, &doc)?;
+            }
             Ok(Outcome::ok(
                 format!("{key} set"),
                 json!({ "changed": changed }),
