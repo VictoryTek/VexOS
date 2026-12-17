@@ -1,0 +1,17 @@
+[package]
+name = "vexctl"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Typed CLI for VexOS: owns the host state file (vexos.json)"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+jsonschema = { version = "0.66", default-features = false }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"
