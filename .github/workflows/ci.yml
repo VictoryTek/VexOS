@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -36,6 +37,8 @@ jobs:
         run: scripts/ci/check-doc-refs.sh
       - name: State-file schema
         run: scripts/ci/check-schema.sh
+      - name: Template pinned to the release tag
+        run: scripts/ci/check-release.sh
 
   eval:
     name: Evaluate systems and template

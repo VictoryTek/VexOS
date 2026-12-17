@@ -20,6 +20,7 @@ run scripts/ci/lint.sh
 run scripts/ci/test-lints.sh
 run scripts/ci/check-doc-refs.sh
 run scripts/ci/check-schema.sh
+run scripts/ci/check-release.sh
 run scripts/ci/eval-systems.sh
 run scripts/ci/check-cache.sh
 run scripts/ci/check-template.sh

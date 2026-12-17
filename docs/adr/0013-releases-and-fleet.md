@@ -23,4 +23,4 @@ Once a quarter, a prune pass removes options nothing uses, flake inputs past the
 
 ## Enforced by
 
-Not yet enforced. The release workflow and the wrapper's pin to a release tag land with `vexctl` (step 4). The fleet repo is created before the first machine cutover. The prune pass is a recurring task, with no check.
+Partly enforced. `scripts/ci/check-release.sh` checks that the wrapper template pins `vexos` to the tag of the version in `vexctl/Cargo.toml`, and that a pushed tag equals that tag. `.github/workflows/release.yml` runs it on every `v*` tag, runs the full CI on the tagged commit, and publishes a GitHub release only when both pass. `scripts/release.sh` sets the version and the pin together. Not yet enforced: the upgrade test (ADR 0009), the fleet repo (created before the first machine cutover) and the prune pass (a recurring task, with no check).

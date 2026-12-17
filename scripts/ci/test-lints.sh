@@ -44,6 +44,12 @@ else
 fi
 expect_fail "template lint on tests/lint/template-logic.nix" "contains logic" \
   "$repo/scripts/ci/check-template.sh" lint "$repo/tests/lint/template-logic.nix"
+expect_fail "release check on tests/lint/template-unpinned.nix" "it must be github:VictoryTek/VexOS/v" \
+  "$repo/scripts/ci/check-release.sh" "$repo/tests/lint/template-unpinned.nix"
+expect_fail "release check on tests/lint/template-wrong-tag.nix" "it must be github:VictoryTek/VexOS/v" \
+  "$repo/scripts/ci/check-release.sh" "$repo/tests/lint/template-wrong-tag.nix"
+expect_fail "release check on a wrong tag" "is not v" \
+  "$repo/scripts/ci/check-release.sh" --tag v9.9.9
 expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \
   "$repo/scripts/ci/check-doc-refs.sh" "$repo/tests/lint/broken-link.md"
 
