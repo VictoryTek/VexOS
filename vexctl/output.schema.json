@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vexctl --json output",
+  "description": "Every vexctl command with --json prints exactly one object of this shape.",
+  "type": "object",
+  "required": ["ok"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "key": { "type": "string" },
+    "value": {},
+    "changed": { "type": "boolean" },
+    "from": { "type": "integer", "minimum": 1 },
+    "to": { "type": "integer", "minimum": 1 },
+    "pending": { "type": "boolean" },
+    "migrated": { "type": "boolean" },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "message"],
+        "properties": {
+          "path": { "type": "string", "description": "JSON pointer into the file, a dotted key, or empty for the file itself." },
+          "message": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "if": { "properties": { "ok": { "const": false } } },
+  "then": { "required": ["errors"] },
+  "else": { "not": { "required": ["errors"] } },
+  "additionalProperties": false
+}

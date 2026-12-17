@@ -1,5 +1,5 @@
 # AGENTS.md
-**VexOS** — hardware-agnostic NixOS distribution (Nix flake), rebuilt from scratch as the successor to [vexos-nix](https://github.com/VictoryTek/vexos-nix). Languages: Nix, Bash. Frameworks: NixOS 26.11 (nixpkgs `nixos-26.11`). Status: skeleton (desktop role only).
+**VexOS** — hardware-agnostic NixOS distribution (Nix flake), rebuilt from scratch as the successor to [vexos-nix](https://github.com/VictoryTek/vexos-nix). Languages: Nix, Bash, Rust (`vexctl`). Frameworks: NixOS 26.11 (nixpkgs `nixos-26.11`). Status: skeleton (desktop role only).
 
 ## Commands
 
@@ -7,6 +7,7 @@
 - Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
 - Test: `timeout 60m nix build .#checks.x86_64-linux.vm-desktop` (VM test, needs KVM)
 - Schema: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and commit `schema/vexos.schema.json`
+- vexctl: `timeout 30m nix build .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint` (tests, rustfmt, clippy); `nix develop` for cargo; every schema version needs a migration step and `vexctl/tests/migrations/v<N>/{in,out}.json`, enforced by the vexctl tests
 - Format: `nix fmt`
 - Preflight (final gate, everything CI runs except the VM test): `bash scripts/preflight.sh`
 - Fast verify (also run by the Stop hook): `nix flake show`. Pure evaluation: never add `--impure`.
@@ -15,6 +16,7 @@
 ## Repository
 
 - `lib/` — `mkVexosSystem` (the only build path) and the schema generator. `core/` — every role: `options.nix` declares every `vexos.*` option. `profiles/<role>/` — one directory per role. `template/flake.nix` — the installed wrapper.
+- `vexctl/` — the Rust CLI that owns the state file; `output.schema.json` is the shape of every `--json` output.
 - `schema/` — generated JSON Schema for `vexos.json`. `tests/` — fixtures, VM tests, and broken trees the lints must reject. `scripts/ci/` — the CI checks.
 - `docs/adr/` — decision records. The design lives here: read the records touching your area before editing it.
 - `docs/agents/` — issue tracker, triage labels, domain-doc conventions.

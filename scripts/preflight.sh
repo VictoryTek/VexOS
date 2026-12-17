@@ -22,4 +22,5 @@ run scripts/ci/check-doc-refs.sh
 run scripts/ci/check-schema.sh
 run scripts/ci/eval-systems.sh
 run scripts/ci/check-template.sh
+run nix build --no-link .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint
 echo "preflight: ok"

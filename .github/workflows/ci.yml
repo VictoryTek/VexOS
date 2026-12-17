@@ -54,6 +54,18 @@ jobs:
       - name: Shipped wrapper template
         run: scripts/ci/check-template.sh
 
+  vexctl:
+    name: vexctl tests and lints
+    needs: static
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Build, unit and CLI tests
+        run: nix build --print-build-logs .#checks.x86_64-linux.vexctl
+      - name: rustfmt and clippy
+        run: nix build --print-build-logs .#checks.x86_64-linux.vexctl-lint
+
   build:
     name: Build ${{ matrix.fixture }}
     needs: eval

@@ -4,3 +4,6 @@ result-*
 
 # Machine-specific files never belong in this repo (see AGENTS.md)
 hardware-configuration.nix
+
+# Rust build output
+target/

@@ -9,6 +9,7 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       vexos = import ./lib { inherit nixpkgs; };
+      vexctl = pkgs.callPackage ./vexctl/package.nix { };
     in
     {
       lib = {
@@ -19,7 +20,25 @@
       # through template/flake.nix instead.
       nixosConfigurations = vexos.fixtureSystems ./tests/fixtures;
 
+      # vexctl is in no system's closure; only `nix build` and `nix run` compile it.
+      packages.${system} = {
+        vexctl = vexctl.package;
+        default = vexctl.package;
+      };
+
+      devShells.${system}.default = pkgs.mkShell {
+        packages = with pkgs; [
+          cargo
+          rustc
+          clippy
+          rustfmt
+          rust-analyzer
+        ];
+      };
+
       checks.${system} = vexos.isolationChecks // {
+        vexctl = vexctl.package;
+        vexctl-lint = vexctl.lint;
         vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
       };
 
