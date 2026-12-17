@@ -73,6 +73,7 @@ done
 
 # 5. Every flake input and every role directory is named by a decision record
 #    that is not superseded: `inputs.<name>` or `profiles/<name>/`, in backticks.
+#    An argument of `outputs` other than `self` is an input too.
 records=""
 for r in "$root"/docs/adr/[0-9]*.md; do
   [[ -f "$r" ]] || continue
@@ -80,8 +81,9 @@ for r in "$root"/docs/adr/[0-9]*.md; do
   records+="$(<"$r")"$'\n'
 done
 if [[ -f "$root/flake.nix" ]]; then
-  inputs="$(nix eval --raw --file "$root/flake.nix" \
-    --apply 'f: builtins.concatStringsSep "\n" (builtins.attrNames (f.inputs or { }))')"
+  inputs="$(nix eval --raw --option pure-eval true --expr "$(<"$root/flake.nix")" \
+    --apply 'f: builtins.concatStringsSep "\n" (builtins.attrNames ((f.inputs or { })
+      // removeAttrs (builtins.functionArgs (f.outputs or (_: { }))) [ "self" ]))')"
   while read -r name; do
     [[ -n "$name" ]] || continue
     grep -qF "\`inputs.$name\`" <<<"$records" ||

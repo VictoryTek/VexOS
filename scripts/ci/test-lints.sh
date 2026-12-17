@@ -31,11 +31,12 @@ lint_case cross-force "uses mkForce on an option"
 lint_case force-cap "scripts/ci/mkforce-cap"
 lint_case activation "is not in scripts/ci/allowlist.txt"
 lint_case unrecorded-input "flake input 'unrecorded' is named by no decision record"
+lint_case implicit-input "flake input 'implicit' is named by no decision record"
 lint_case unrecorded-profile "profiles/unrecorded/ is named by no decision record"
 lint_case superseded-profile "profiles/superseded/ is named by no decision record"
-expect_fail "template lint on tests/lint/template-logic.nix" "" \
+expect_fail "template lint on tests/lint/template-logic.nix" "contains logic" \
   "$repo/scripts/ci/check-template.sh" lint "$repo/tests/lint/template-logic.nix"
-expect_fail "doc-refs on tests/lint/broken-link.md" "" \
+expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \
   "$repo/scripts/ci/check-doc-refs.sh" "$repo/tests/lint/broken-link.md"
 
 exit "$status"
