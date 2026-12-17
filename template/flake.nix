@@ -1,5 +1,5 @@
 {
-  inputs.vexos.url = "github:VictoryTek/VexOS";
+  inputs.vexos.url = "github:VictoryTek/VexOS/v0.1.0";
 
   outputs =
     { vexos, ... }:

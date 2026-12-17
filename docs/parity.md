@@ -22,7 +22,7 @@ These follow from the redesign itself. Details go in the decision records.
 | Editing Nix files with sed | `just/lib.sh` (`nix_set`, `nix_is_set`), `scripts/configure-network.py` | Drop | `vexctl` writes the state file. |
 | Wrapper self-healing and migration | `pkgs/vexos-update` (auto-heal), `just fix-flake`, `scripts/upgrade-wrapper.sh` | Drop | The new wrapper has no logic, so it needs no migrations. |
 | Role switching in place, plus its cleanup code (orphan PhotoGIMP files, stale dconf locks, excluded Flatpaks) | `home-*.nix`, `configuration-*.nix` | Change | Switching role means reinstalling or starting from a clean user profile. |
-| Hosts follow `main` daily | `update-flake-lock-daily.yml`, wrapper | Change | Hosts follow release tags. |
+| Hosts follow `main` daily | `update-flake-lock-daily.yml`, wrapper | Change | Hosts follow release tags: the template pins `vexos` to the tag, and `.github/workflows/release.yml` publishes it. |
 | Agent skills bundled in the OS repo | `files/agent-skills/`, `modules/agent-skills.nix` | Change | Skills move to the `skills` repo; the module that installs them stays. |
 
 ## 2. Roles
