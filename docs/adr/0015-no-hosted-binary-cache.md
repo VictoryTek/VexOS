@@ -17,4 +17,4 @@ Systems use only the official NixOS cache (`cache.nixos.org`). No hosted cache f
 
 ## Enforced by
 
-`scripts/ci/check-cache.sh` (CI eval job, preflight) fails when a fixture system lists a binary cache other than `cache.nixos.org`.
+`scripts/ci/check-cache.sh` (CI eval job, preflight) fails when a fixture system's substituters or trusted keys are not exactly those of `cache.nixos.org`.
