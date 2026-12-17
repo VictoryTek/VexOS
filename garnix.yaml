@@ -1,6 +1,0 @@
-# garnix builds and caches our own packages. GitHub CI builds and tests the
-# fixtures and VM tests (docs/adr/0014-garnix-binary-cache.md).
-builds:
-  include:
-    - "packages.x86_64-linux.*"
-  exclude: []

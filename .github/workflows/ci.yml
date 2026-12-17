@@ -51,7 +51,7 @@ jobs:
         run: echo "list=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames)" >>"$GITHUB_OUTPUT"
       - name: Fixtures and isolation checks (pure)
         run: scripts/ci/eval-systems.sh
-      - name: Garnix binary cache
+      - name: Binary cache settings
         run: scripts/ci/check-cache.sh
       - name: Shipped wrapper template
         run: scripts/ci/check-template.sh
