@@ -11,9 +11,3 @@ nix eval --json "$flake#nixosConfigurations" --apply 'cs: builtins.mapAttrs (_: 
 
 nix eval --json "$flake#checks.x86_64-linux" --apply 'cs: builtins.mapAttrs (_: c: c.drvPath) (removeAttrs cs [ "vm-desktop" "vm-secrets" ])' |
   jq -r 'to_entries[] | "\(.key) - \(.value)"'
-
-# Every system trusts the garnix binary cache (ADR 0014).
-key='cache.garnix.io:CTFPyKSLcx5RMJKfLo5EEPUObbA78b0YQ2DTCJXqr9g='
-nix eval --json "$flake#nixosConfigurations" --apply 'cs: builtins.mapAttrs (_: c: { s = c.config.nix.settings.substituters; k = c.config.nix.settings.trusted-public-keys; }) cs' |
-  jq -e --arg key "$key" 'to_entries | all(.value.s | index("https://cache.garnix.io")) and all(.value.k | index($key))' >/dev/null ||
-  { echo "a fixture lacks the garnix cache substituter or key" >&2; exit 1; }

@@ -18,4 +18,4 @@ garnix builds `packages.x86_64-linux.*` (`garnix.yaml`) and serves the cache at 
 
 ## Enforced by
 
-`scripts/ci/eval-systems.sh` fails when a fixture system lacks the substituter or key. garnix reports its own build status as a GitHub check on pull requests.
+`scripts/ci/check-cache.sh` (CI eval job) fails when a fixture system lacks the substituter or key. garnix reports its own build status as a GitHub check on pull requests.
