@@ -10,7 +10,7 @@ vexos-nix had one flake output per role and GPU: 6 roles times 5 GPU options gav
 
 A machine is described by independent settings in its state file:
 
-- `role`: desktop, htpc, server or ephemeral (see `GLOSSARY.md`). Exactly one.
+- `role`: desktop, htpc, server or ephemeral (see `GLOSSARY.md`). Exactly one. Each role lives in its own directory: `profiles/desktop/`, `profiles/htpc/`, `profiles/server/`, `profiles/ephemeral/`.
 - `gpu`: amd, nvidia, intel or none.
 - `nvidia.branch`: the driver branch, including the legacy 580 branch.
 - `platform`: metal or qemu.
