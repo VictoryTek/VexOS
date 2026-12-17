@@ -34,6 +34,14 @@ lint_case unrecorded-input "flake input 'unrecorded' is named by no decision rec
 lint_case implicit-input "flake input 'implicit' is named by no decision record"
 lint_case unrecorded-profile "profiles/unrecorded/ is named by no decision record"
 lint_case superseded-profile "profiles/superseded/ is named by no decision record"
+lint_case plaintext-secret-dir "mentions /etc/nixos/secrets"
+lint_case plaintext-secret-path "sets a secret-file option to a literal path"
+if "$repo/scripts/ci/lint.sh" "$repo/tests/lint/sops-secret-ok" >/dev/null 2>&1; then
+  echo "test-lints: lint accepted tests/lint/sops-secret-ok, as expected"
+else
+  echo "test-lints: lint on tests/lint/sops-secret-ok failed but must pass" >&2
+  status=1
+fi
 expect_fail "template lint on tests/lint/template-logic.nix" "contains logic" \
   "$repo/scripts/ci/check-template.sh" lint "$repo/tests/lint/template-logic.nix"
 expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \

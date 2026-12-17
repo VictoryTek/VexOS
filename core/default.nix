@@ -6,6 +6,7 @@
     ./kernel.nix
     ./network.nix
     ./nix.nix
+    ./secrets.nix
     ./security.nix
     ./users.nix
     ./platform/metal.nix

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Final gate before a pull request: everything CI checks except the VM test.
-# Run the VM test separately: nix build .#checks.x86_64-linux.vm-desktop
+# Run the VM tests separately: nix build .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-secrets
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
