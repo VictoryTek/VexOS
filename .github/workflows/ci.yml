@@ -83,7 +83,7 @@ jobs:
         run: nix build --print-build-logs .#nixosConfigurations.${{ matrix.fixture }}.config.system.build.toplevel
 
   vm-test:
-    name: VM test (desktop)
+    name: VM tests
     needs: eval
     runs-on: ubuntu-latest
     steps:
@@ -95,6 +95,8 @@ jobs:
         run: test -w /dev/kvm && ls -l /dev/kvm
       - name: Desktop VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-desktop
+      - name: Secrets VM test
+        run: nix build --print-build-logs .#checks.x86_64-linux.vm-secrets
 
   blast-radius:
     name: Blast radius

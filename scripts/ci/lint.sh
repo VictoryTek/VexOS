@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Structural lints (docs/adr/0005-declarative-over-imperative.md,
 # docs/adr/0006-one-choice-per-category.md,
-# docs/adr/0011-layers-and-one-way-imports.md).
+# docs/adr/0011-layers-and-one-way-imports.md,
+# docs/adr/0007-no-personal-data-and-sops-secrets.md).
 #
 #   scripts/ci/lint.sh [ROOT]
 #
@@ -98,6 +99,20 @@ if [[ -d "$root/profiles" ]]; then
       fail "profiles/$name/ is named by no decision record (add \`profiles/$name/\` to one in docs/adr/)"
   done
 fi
+
+# 6. Secrets come from sops-nix, never from a plaintext path: no secret-file
+#    option set to a literal path or string, and no /etc/nixos/secrets.
+for f in "${files[@]}"; do
+  while read -r line; do
+    fail "$f:$line sets a secret-file option to a literal path; use config.sops.secrets.<name>.path"
+  done < <(perl -0777 -ne '
+    while (/(?:password|secret|token|key|credentials?|environment)Files?\s*=\s*\[?\s*(?:"(?!\$\{)|\.{0,2}\/)/gi) {
+      print 1 + substr($_, 0, $-[0]) =~ tr/\n//, "\n";
+    }' "$root/$f")
+  while IFS=: read -r line _; do
+    fail "$f:$line mentions /etc/nixos/secrets; use config.sops.secrets.<name>.path"
+  done < <(grep -n '/etc/nixos/secrets' "$root/$f" || true)
+done
 
 if ((errors)); then
   echo "lint: $errors problem(s)" >&2

@@ -1,5 +1,5 @@
 # The only way a VexOS system is built (docs/adr/0002-one-build-path.md).
-{ nixpkgs }:
+{ nixpkgs, sops-nix }:
 let
   inherit (nixpkgs) lib;
 
@@ -23,8 +23,8 @@ let
   };
 
   # Every module a VexOS system is built from. `hostDir` is the machine's
-  # /etc/nixos: hardware-configuration.nix, vexos.json and an optional
-  # local.nix. The other arguments let CI pass fixtures directly. The profile
+  # /etc/nixos: hardware-configuration.nix, vexos.json, an optional
+  # local.nix and an optional sops-encrypted secrets.yaml. The other arguments let CI pass fixtures directly. The profile
   # is chosen by `role`; core/options.nix rejects unknown roles.
   vexosModules =
     {
@@ -36,12 +36,17 @@ let
     let
       profile = ../profiles + "/${state.role or "missing-role"}";
       local = hostDir + "/local.nix";
+      secrets = hostDir + "/secrets.yaml";
     in
     [
       ../core
       hardware
       (stateModule state)
+      sops-nix.nixosModules.sops
     ]
+    ++ lib.optional (hostDir != null && builtins.pathExists secrets) {
+      sops.defaultSopsFile = secrets;
+    }
     ++ lib.optional (builtins.pathExists profile) profile
     ++ lib.optional (hostDir != null && builtins.pathExists local) local
     ++ extraModules;

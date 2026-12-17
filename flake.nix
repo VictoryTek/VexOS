@@ -3,12 +3,21 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
+  inputs.sops-nix = {
+    url = "github:Mic92/sops-nix";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      sops-nix,
+    }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      vexos = import ./lib { inherit nixpkgs; };
+      vexos = import ./lib { inherit nixpkgs sops-nix; };
       vexctl = pkgs.callPackage ./vexctl/package.nix { };
     in
     {
@@ -40,6 +49,7 @@
         vexctl = vexctl.package;
         vexctl-lint = vexctl.lint;
         vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
+        vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
       };
 
       formatter.${system} = pkgs.nixfmt;
