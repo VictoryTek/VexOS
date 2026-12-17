@@ -42,6 +42,8 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let f = dir.path().join("vexos.json");
     fs::copy(repo().join("tests/fixtures/desktop-qemu/vexos.json"), &f).unwrap();
+    // Copies of files from the Nix store are read-only.
+    fs::set_permissions(&f, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
     (dir, f)
 }
 
@@ -274,4 +276,51 @@ fn every_step_has_a_recorded_migration_case() {
             case.display()
         );
     }
+}
+
+#[test]
+fn migrate_check_refuses_a_file_newer_than_vexctl() {
+    let (_d, f) = fixture();
+    vexctl_raw_version(&f, 99);
+    for args in [&["migrate"][..], &["migrate", "--check"][..]] {
+        assert_eq!(vexctl(&f, args).status.code(), Some(1), "{args:?}");
+    }
+}
+
+fn vexctl_raw_version(f: &Path, version: u64) {
+    let mut v: Value = serde_json::from_str(&fs::read_to_string(f).unwrap()).unwrap();
+    v["version"] = version.into();
+    fs::write(f, v.to_string()).unwrap();
+}
+
+#[test]
+fn failed_set_reports_each_problem_with_its_path() {
+    let (_d, f) = fixture();
+    // grub on uefi: two schema problems at different places
+    let o = vexctl(&f, &["set", "boot.loader", "grub", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let v = json_out(&o);
+    let errors = v["errors"].as_array().unwrap();
+    assert!(
+        errors
+            .iter()
+            .all(|e| e["path"].as_str().is_some_and(|p| p.starts_with("/boot"))),
+        "{v}"
+    );
+}
+
+#[test]
+fn write_replaces_the_target_of_a_symlink() {
+    let (d, f) = fixture();
+    let link = d.path().join("link.json");
+    std::os::unix::fs::symlink(&f, &link).unwrap();
+    assert!(vexctl(&link, &["set", "kernel", "latest"]).status.success());
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        String::from_utf8_lossy(&vexctl(&f, &["get", "kernel"]).stdout),
+        "latest\n"
+    );
 }

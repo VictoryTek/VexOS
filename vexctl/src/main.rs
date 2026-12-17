@@ -47,7 +47,7 @@ struct Outcome {
     ok: bool,
     text: String,
     fields: Value,
-    errors: Vec<(String, String)>,
+    errors: Vec<state::Problem>,
 }
 
 impl Outcome {
@@ -59,7 +59,7 @@ impl Outcome {
             errors: vec![],
         }
     }
-    fn failed(errors: Vec<(String, String)>) -> Self {
+    fn failed(errors: Vec<state::Problem>) -> Self {
         Self {
             ok: false,
             text: String::new(),
@@ -76,7 +76,7 @@ impl Outcome {
             out["errors"] = self
                 .errors
                 .iter()
-                .map(|(p, m)| json!({ "path": p, "message": m }))
+                .map(|p| json!({ "path": p.path, "message": p.message }))
                 .collect();
         }
         out
@@ -85,8 +85,7 @@ impl Outcome {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let outcome =
-        run(&cli).unwrap_or_else(|e| Outcome::failed(vec![(String::new(), format!("{e:#}"))]));
+    let outcome = run(&cli).unwrap_or_else(failure);
     if cli.json {
         println!("{}", outcome.json());
     } else if outcome.ok {
@@ -94,14 +93,30 @@ fn main() -> ExitCode {
             println!("{}", outcome.text);
         }
     } else {
-        for (p, m) in &outcome.errors {
-            eprintln!("{}: {m}", state::display_path(p));
+        for p in &outcome.errors {
+            eprintln!("{}: {}", state::display_path(&p.path), p.message);
         }
     }
     if outcome.ok {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// An invalid state keeps one entry per schema problem; anything else is one
+/// message about the file as a whole.
+fn failure(e: anyhow::Error) -> Outcome {
+    match e.downcast::<state::Invalid>() {
+        Ok(state::Invalid(problems)) => Outcome::failed(problems),
+        Err(e) => Outcome::failed(vec![problem("", format!("{e:#}"))]),
+    }
+}
+
+fn problem(path: impl Into<String>, message: impl Into<String>) -> state::Problem {
+    state::Problem {
+        path: path.into(),
+        message: message.into(),
     }
 }
 
@@ -113,7 +128,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
             Ok(if problems.is_empty() {
                 Outcome::ok(format!("{} is valid", cli.file.display()), json!({}))
             } else {
-                Outcome::failed(problems.into_iter().map(|p| (p.path, p.message)).collect())
+                Outcome::failed(problems)
             })
         }
         Command::Get { key } => {
@@ -121,7 +136,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
             Ok(match path::get(&doc, key)? {
                 Some(Value::String(s)) => Outcome::ok(s.clone(), json!({ "key": key, "value": s })),
                 Some(v) => Outcome::ok(v.to_string(), json!({ "key": key, "value": v })),
-                None => Outcome::failed(vec![(key.clone(), "not set".into())]),
+                None => Outcome::failed(vec![problem(key.as_str(), "not set")]),
             })
         }
         Command::Set { key, value } => {
@@ -156,33 +171,29 @@ fn run(cli: &Cli) -> Result<Outcome> {
             let doc = state::load(&cli.file)?;
             let from = migrate::file_version(&doc)?;
             let to = state::current_version();
+            // Rejects a file newer than this vexctl, with or without --check.
+            let migrated = migrate::run(doc, migrate::STEPS, to)?;
             let pending = from < to;
-            if *check {
-                if pending {
-                    return Ok(Outcome {
-                        ok: false,
-                        text: String::new(),
-                        fields: json!({ "from": from, "to": to, "pending": true }),
-                        errors: vec![(
-                            "/version".into(),
-                            format!("file is version {from}, migration to {to} is pending"),
-                        )],
-                    });
-                }
-            } else if pending {
-                let migrated = migrate::run(doc, migrate::STEPS, to)?;
-                state::write_checked(&cli.file, &migrated)?;
-            } else {
-                migrate::run(doc, migrate::STEPS, to)?; // rejects a file newer than vexctl
+            let fields = json!({
+                "from": from,
+                "to": to,
+                "pending": pending && *check,
+                "migrated": pending && !check,
+            });
+            if pending && *check {
+                let message = format!("file is version {from}, migration to {to} is pending");
+                return Ok(Outcome {
+                    ok: false,
+                    text: String::new(),
+                    fields,
+                    errors: vec![problem("/version", message)],
+                });
             }
-            Ok(Outcome::ok(
-                if pending && !check {
-                    format!("migrated {from} -> {to}")
-                } else {
-                    format!("version {from} is current")
-                },
-                json!({ "from": from, "to": to, "pending": pending && *check, "migrated": pending && !check }),
-            ))
+            if pending {
+                state::write_checked(&cli.file, &migrated)?;
+                return Ok(Outcome::ok(format!("migrated {from} -> {to}"), fields));
+            }
+            Ok(Outcome::ok(format!("version {from} is current"), fields))
         }
     }
 }

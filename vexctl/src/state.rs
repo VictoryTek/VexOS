@@ -1,6 +1,6 @@
 //! The state file: load, validate against the embedded schema, write atomically.
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use jsonschema::Validator;
 use serde_json::Value;
 use std::{fs, io::Write, path::Path};
@@ -12,10 +12,32 @@ const SCHEMA: &str = include_str!("../../schema/vexos.schema.json");
 /// others are fixed when the machine is installed.
 pub const IMMUTABLE: &[&str] = &["version", "$schema", "stateVersion", "role"];
 
+#[derive(Debug)]
 pub struct Problem {
     pub path: String,
     pub message: String,
 }
+
+/// A state that does not pass the schema; carries every problem found.
+#[derive(Debug)]
+pub struct Invalid(pub Vec<Problem>);
+
+impl std::fmt::Display for Invalid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let list: Vec<String> = self
+            .0
+            .iter()
+            .map(|p| format!("{}: {}", display_path(&p.path), p.message))
+            .collect();
+        write!(
+            f,
+            "result would not validate, nothing written:\n{}",
+            list.join("\n")
+        )
+    }
+}
+
+impl std::error::Error for Invalid {}
 
 pub fn schema() -> Value {
     serde_json::from_str(SCHEMA).expect("embedded schema is valid JSON")
@@ -49,6 +71,8 @@ pub fn load(path: &Path) -> Result<Value> {
 /// Write `state` next to `path`, then rename over it: a crash leaves the old
 /// file or the new one, never half of either. The file keeps its mode.
 pub fn write(path: &Path, state: &Value) -> Result<()> {
+    // Replace the file a symlink points to, not the link.
+    let path = &fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
     let dir = dir.unwrap_or_else(|| Path::new("."));
     let name = path
@@ -71,6 +95,7 @@ pub fn write(path: &Path, state: &Value) -> Result<()> {
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
         fs::rename(&tmp, path)?;
+        fs::File::open(dir)?.sync_all()?;
         Ok(())
     })();
     if result.is_err() {
@@ -83,14 +108,7 @@ pub fn write(path: &Path, state: &Value) -> Result<()> {
 pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
     let problems = validate(state)?;
     if !problems.is_empty() {
-        let list: Vec<String> = problems
-            .iter()
-            .map(|p| format!("{}: {}", display_path(&p.path), p.message))
-            .collect();
-        bail!(
-            "result would not validate, nothing written:\n{}",
-            list.join("\n")
-        );
+        return Err(Invalid(problems).into());
     }
     write(path, state)
 }

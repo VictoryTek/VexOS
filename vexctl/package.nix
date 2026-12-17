@@ -1,6 +1,6 @@
 # vexctl, built from this repository (docs/adr/0008-vexctl-typed-cli.md).
-# No binary cache exists yet (docs/adr/0009-ci-builds-and-tests.md), so every
-# machine that installs it compiles it.
+# Without a binary cache (docs/adr/0009-ci-builds-and-tests.md) every machine
+# that installs it compiles it.
 {
   lib,
   rustPlatform,

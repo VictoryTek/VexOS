@@ -7,7 +7,7 @@
 - Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
 - Test: `timeout 60m nix build .#checks.x86_64-linux.vm-desktop` (VM test, needs KVM)
 - Schema: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and commit `schema/vexos.schema.json`
-- vexctl: `timeout 30m nix build .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint` (tests, rustfmt, clippy); `nix develop` for cargo; after adding a schema version, add `vexctl/tests/migrations/v<N>/{in,out}.json`
+- vexctl: `timeout 30m nix build .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint` (tests, rustfmt, clippy); `nix develop` for cargo; every schema version needs a migration step and `vexctl/tests/migrations/v<N>/{in,out}.json`, enforced by the vexctl tests
 - Format: `nix fmt`
 - Preflight (final gate, everything CI runs except the VM test): `bash scripts/preflight.sh`
 - Fast verify (also run by the Stop hook): `nix flake show`. Pure evaluation: never add `--impure`.
