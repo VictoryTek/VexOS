@@ -1,6 +1,6 @@
 # 0014. garnix is the binary cache
 
-Status: accepted
+Status: superseded by 0015
 
 ## Context
 
