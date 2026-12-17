@@ -15,10 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Tag and template pin
-        run: |
-          scripts/ci/check-release.sh --tag "$GITHUB_REF_NAME"
-          scripts/ci/check-release.sh
+      - name: Tag
+        run: scripts/ci/check-release.sh --tag "$GITHUB_REF_NAME"
 
   ci:
     name: CI on the tagged commit

@@ -20,6 +20,11 @@ if [[ "${1:-}" == --tag ]]; then
 fi
 
 template="${1:-$repo/template/flake.nix}"
+pkg="$(sed -n 's/^ *version = "\(.*\)";$/\1/p' "$repo/vexctl/package.nix" | head -n1)"
+if [[ "$pkg" != "$version" ]]; then
+  echo "release: vexctl/package.nix has version $pkg but vexctl/Cargo.toml has $version" >&2
+  exit 1
+fi
 url="$(sed -n 's/^ *inputs\.vexos\.url = "\(.*\)";$/\1/p' "$template")"
 if [[ "$url" != "github:VictoryTek/VexOS/$want" ]]; then
   echo "release: $template pins vexos to '$url'; it must be github:VictoryTek/VexOS/$want" >&2

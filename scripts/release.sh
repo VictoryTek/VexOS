@@ -15,6 +15,7 @@ version="${1:?usage: scripts/release.sh VERSION (e.g. 0.2.0)}"
 
 sed -i "0,/^version = \".*\"$/s//version = \"$version\"/" "$repo/vexctl/Cargo.toml"
 sed -i "s#^\( *inputs\.vexos\.url = \"github:VictoryTek/VexOS\)[^\"]*\";#\1/v$version\";#" "$repo/template/flake.nix"
+sed -i "s/^\( *version = \"\).*\(\";\)$/\1$version\2/" "$repo/vexctl/package.nix"
 sed -i "/^name = \"vexctl\"$/{n;s/^version = \".*\"$/version = \"$version\"/}" "$repo/vexctl/Cargo.lock"
 "$repo/scripts/ci/check-release.sh"
 echo "release: now commit, merge, then: git tag v$version <merge commit> && git push origin v$version"
