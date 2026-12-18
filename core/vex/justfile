@@ -48,6 +48,28 @@ clean:
 set-hostname name:
     sudo vexctl set hostName {{ quote(name) }} --rebuild
 
+# List the server services and whether each is on.
+[group('Services')]
+services:
+    vexctl service list
+
+# Turn a service on and apply it.
+[group('Services')]
+[arg('name', pattern='[a-z0-9][a-z0-9-]*')]
+service-enable name:
+    sudo vexctl service enable {{ quote(name) }} --rebuild
+
+# Turn a service off and apply it.
+[group('Services')]
+[arg('name', pattern='[a-z0-9][a-z0-9-]*')]
+service-disable name:
+    sudo vexctl service disable {{ quote(name) }} --rebuild
+
+# Make this machine's secrets key and print the public part to encrypt secrets for.
+[group('Services')]
+secrets-init:
+    sudo vexctl secrets-init
+
 # Copy your SSH key to another machine (user@host).
 [group('System')]
 [arg('target', pattern='([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.:-]*', help='user@host')]

@@ -137,6 +137,12 @@
         "desktop"
       ]
     },
+    "services": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
     "stateVersion": {
       "description": "NixOS release this machine was first installed with. Set once by the installer and never changed.",
       "pattern": "^(?:[0-9]{2}\\.[0-9]{2})$",
@@ -165,7 +171,7 @@
       "type": "object"
     },
     "version": {
-      "const": 1,
+      "const": 2,
       "description": "Format version of this file. vexctl migrates older versions."
     }
   },

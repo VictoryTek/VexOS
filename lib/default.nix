@@ -3,7 +3,7 @@
 let
   inherit (nixpkgs) lib;
 
-  schemaVersion = 1;
+  schemaVersion = 2;
 
   # State file → the `vexos.*` option values it sets. `version` and `$schema`
   # describe the file itself, not the machine.

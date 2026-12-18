@@ -209,7 +209,7 @@ fn migrate_at_current_version_is_a_no_op() {
     let v = json_out(&o);
     assert_eq!(
         (v["migrated"].clone(), v["from"].clone(), v["to"].clone()),
-        (false.into(), 1.into(), 1.into())
+        (false.into(), 2.into(), 2.into())
     );
     assert_eq!(fs::read(&f).unwrap(), before);
     assert!(vexctl(&f, &["migrate", "--check"]).status.success());
@@ -232,8 +232,7 @@ fn migrate_refuses_unknown_versions() {
 }
 
 /// ADR 0003: each format change ships a migration and a test of it. For every
-/// `tests/migrations/v<N>/in.json` the CLI must produce `out.json`. There are
-/// none until version 2 exists.
+/// `tests/migrations/v<N>/in.json` the CLI must produce `out.json`.
 #[test]
 fn recorded_migrations_produce_their_expected_output() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/migrations");
@@ -744,4 +743,166 @@ fn a_check_works_on_a_flake_it_may_not_write() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(v["releaseTo"], "v0.2.0");
     host.assert_untouched();
+}
+
+/// Runs vexctl against the test schema, which declares the services `alpha`
+/// and `beta` (the real catalog is empty until server modules declare theirs).
+fn with_services(file: &Path, args: &[&str]) -> Output {
+    let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/services-schema.json");
+    Command::new(env!("CARGO_BIN_EXE_vexctl"))
+        .arg("--file")
+        .arg(file)
+        .arg("--schema")
+        .arg(schema)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn service_state(f: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(f).unwrap()).unwrap()
+}
+
+#[test]
+fn service_list_shows_the_catalog_and_state() {
+    let (_d, f) = fixture();
+    let o = with_services(&f, &["service", "enable", "beta"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = with_services(&f, &["service", "list", "--json"]);
+    let v = json_out(&o);
+    assert_eq!(
+        v["services"],
+        serde_json::json!([
+            {"name": "alpha", "enabled": false},
+            {"name": "beta", "enabled": true}
+        ])
+    );
+    let text =
+        String::from_utf8_lossy(&with_services(&f, &["service", "list"]).stdout).into_owned();
+    assert_eq!(text, "alpha: off\nbeta: on\n");
+}
+
+#[test]
+fn service_enable_and_disable_write_the_state_file() {
+    let (_d, f) = fixture();
+    let o = with_services(&f, &["service", "enable", "alpha", "--json"]);
+    let v = json_out(&o);
+    assert_eq!(
+        (
+            v["changed"].clone(),
+            v["service"].clone(),
+            v["enabled"].clone()
+        ),
+        (true.into(), "alpha".into(), true.into())
+    );
+    assert_eq!(service_state(&f)["services"]["alpha"]["enable"], true);
+
+    let again = with_services(&f, &["service", "enable", "alpha", "--json"]);
+    assert_eq!(json_out(&again)["changed"], false);
+
+    let o = with_services(&f, &["service", "disable", "alpha", "--json"]);
+    assert_eq!(json_out(&o)["changed"], true);
+    assert_eq!(service_state(&f)["services"]["alpha"]["enable"], false);
+    assert!(with_services(&f, &["validate"]).status.success());
+}
+
+#[test]
+fn an_unknown_service_is_refused_and_writes_nothing() {
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    let o = with_services(&f, &["service", "enable", "caddy", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let v = json_out(&o);
+    let message = v["errors"][0]["message"].as_str().unwrap();
+    assert!(message.contains("unknown service 'caddy'") && message.contains("alpha, beta"));
+    assert_eq!(fs::read_to_string(&f).unwrap(), before);
+    // The embedded catalog declares no `alpha`.
+    let o = vexctl(&f, &["service", "enable", "alpha"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(vexctl(&f, &["service", "list"]).stdout.is_empty());
+}
+
+#[test]
+fn service_enable_with_rebuild_needs_root() {
+    if std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+        .unwrap_or(1)
+        == 0
+    {
+        return; // running as root, nothing to refuse
+    }
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    let o = with_services(&f, &["service", "enable", "alpha", "--rebuild"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("run it as root"));
+    assert_eq!(fs::read_to_string(&f).unwrap(), before);
+}
+
+/// `secrets-init` against stand-ins for ssh-keygen and ssh-to-age.
+fn secrets_init(host_key: &Path, bin: &Path) -> Output {
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let (_d, f) = fixture();
+    Command::new(env!("CARGO_BIN_EXE_vexctl"))
+        .arg("--file")
+        .arg(f)
+        .arg("--host-key")
+        .arg(host_key)
+        .args(["secrets-init", "--json"])
+        .env("PATH", path)
+        .output()
+        .unwrap()
+}
+
+fn stand_ins() -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let tools = [
+        // ssh-keygen ... -f <key>: make the key and its .pub
+        (
+            "ssh-keygen",
+            "#!/bin/sh\nwhile [ $# -gt 1 ]; do shift; done\ntouch \"$1\" \"$1.pub\"\n",
+        ),
+        // ssh-to-age -i <pub>: print a recipient
+        (
+            "ssh-to-age",
+            "#!/bin/sh\necho age1recipient-for-$(basename \"$2\")\n",
+        ),
+    ];
+    for (name, body) in tools {
+        let p = dir.path().join(name);
+        fs::write(&p, body).unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn secrets_init_prints_the_recipient_of_an_existing_key() {
+    let bin = stand_ins();
+    let keys = tempfile::tempdir().unwrap();
+    let key = keys.path().join("ssh_host_ed25519_key");
+    fs::write(&key, "").unwrap();
+    fs::write(keys.path().join("ssh_host_ed25519_key.pub"), "").unwrap();
+    let v = json_out(&secrets_init(&key, bin.path()));
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["created"], false);
+    assert_eq!(
+        v["ageRecipient"],
+        "age1recipient-for-ssh_host_ed25519_key.pub"
+    );
+}
+
+#[test]
+fn secrets_init_creates_a_missing_key_first() {
+    let bin = stand_ins();
+    let keys = tempfile::tempdir().unwrap();
+    let key = keys.path().join("ssh_host_ed25519_key");
+    let v = json_out(&secrets_init(&key, bin.path()));
+    assert_eq!(v["created"], true);
+    assert!(key.exists() && keys.path().join("ssh_host_ed25519_key.pub").exists());
 }

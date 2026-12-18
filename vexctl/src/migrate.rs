@@ -8,8 +8,41 @@ use serde_json::Value;
 
 pub type Step = fn(Value) -> Result<Value>;
 
-/// Empty: version 1 is the first format.
-pub const STEPS: &[Step] = &[];
+pub const STEPS: &[Step] = &[prune_removed_services];
+
+/// Service names no release declares and that the 1 -> 2 step removes
+/// (docs/adr/0017-service-catalog.md).
+const REMOVED_SERVICES: &[&str] = &[
+    "alertmanager",
+    "arcane",
+    "attic",
+    "caddy",
+    "docker",
+    "fluent-bit",
+    "netdata",
+    "nginx",
+    "portainer",
+    "prometheus",
+    "traefik",
+];
+
+/// 1 -> 2: version 2 introduces `services`. Drop the removed ones from a file
+/// that has them, and the group itself once nothing is left in it.
+fn prune_removed_services(mut state: Value) -> Result<Value> {
+    let Some(services) = state.get_mut("services") else {
+        return Ok(state);
+    };
+    let Some(map) = services.as_object_mut() else {
+        bail!("services must be an object");
+    };
+    map.retain(|name, _| !REMOVED_SERVICES.contains(&name.as_str()));
+    if map.is_empty() {
+        if let Some(root) = state.as_object_mut() {
+            root.shift_remove("services");
+        }
+    }
+    Ok(state)
+}
 
 pub fn file_version(state: &Value) -> Result<u64> {
     match state.get("version") {
@@ -45,6 +78,28 @@ mod tests {
     fn bump(mut v: Value) -> Result<Value> {
         v["migrated"] = json!(true);
         Ok(v)
+    }
+
+    #[test]
+    fn pruning_drops_removed_services_and_keeps_the_rest() {
+        let out = prune_removed_services(json!({
+            "version": 1,
+            "services": { "caddy": {"enable": true}, "jellyfin": {"enable": true}, "docker": {"enable": false} }
+        }))
+        .unwrap();
+        assert_eq!(
+            out,
+            json!({"version": 1, "services": { "jellyfin": {"enable": true} }})
+        );
+    }
+
+    #[test]
+    fn pruning_drops_an_emptied_group_and_ignores_a_file_without_one() {
+        let out = prune_removed_services(json!({"services": {"nginx": {"enable": true}}})).unwrap();
+        assert_eq!(out, json!({}));
+        let plain = json!({"hostName": "a"});
+        assert_eq!(prune_removed_services(plain.clone()).unwrap(), plain);
+        assert!(prune_removed_services(json!({"services": 3})).is_err());
     }
 
     #[test]

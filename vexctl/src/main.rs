@@ -2,6 +2,7 @@
 
 mod migrate;
 mod path;
+mod service;
 mod state;
 mod system;
 mod update;
@@ -47,6 +48,19 @@ struct Cli {
         default_value = "https://github.com/VictoryTek/VexOS"
     )]
     releases_from: String,
+
+    /// Read the schema from this file instead of the embedded one.
+    #[arg(long, global = true, hide = true)]
+    schema: Option<PathBuf>,
+
+    /// The host's SSH key that sops-nix derives the age key from.
+    #[arg(
+        long,
+        global = true,
+        hide = true,
+        default_value = "/etc/ssh/ssh_host_ed25519_key"
+    )]
+    host_key: PathBuf,
 
     #[command(subcommand)]
     command: Command,
@@ -105,11 +119,38 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// List, enable or disable the server services this release has.
+    Service {
+        #[command(subcommand)]
+        action: ServiceAction,
+    },
+    /// Make the host's age key for secrets and print its public recipient.
+    SecretsInit,
     /// Bring the file to the format version this vexctl reads.
     Migrate {
         /// Change nothing; fail when a migration is pending.
         #[arg(long)]
         check: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ServiceAction {
+    /// Every service and whether it is on.
+    List,
+    /// Turn a service on.
+    Enable {
+        name: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Turn a service off.
+    Disable {
+        name: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
     },
 }
 
@@ -156,7 +197,12 @@ impl Outcome {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let outcome = run(&cli).unwrap_or_else(failure);
+    let outcome = cli
+        .schema
+        .as_deref()
+        .map_or(Ok(()), state::use_schema_file)
+        .and_then(|()| run(&cli))
+        .unwrap_or_else(failure);
     if cli.json {
         println!("{}", outcome.json());
     } else if outcome.ok {
@@ -249,6 +295,8 @@ fn run(cli: &Cli) -> Result<Outcome> {
                 *rebuild,
             )?)
         }
+        Command::Service { action } => service(cli, action),
+        Command::SecretsInit => secrets_init(cli),
         Command::Status => status(cli),
         Command::Rebuild { dry_run } => rebuild(cli, *dry_run),
         Command::Update { check } => update(cli, false, *check),
@@ -284,6 +332,80 @@ fn run(cli: &Cli) -> Result<Outcome> {
             Ok(Outcome::ok(format!("version {from} is current"), fields))
         }
     }
+}
+
+fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
+    let catalog = service::catalog(&state::schema());
+    let (name, on, rebuild_now) = match action {
+        ServiceAction::List => {
+            let doc = state::load(&cli.file)?;
+            let list: Vec<Value> = catalog
+                .iter()
+                .map(|n| json!({ "name": n, "enabled": service::enabled(&doc, n) }))
+                .collect();
+            let text = catalog
+                .iter()
+                .map(|n| {
+                    format!(
+                        "{n}: {}",
+                        if service::enabled(&doc, n) {
+                            "on"
+                        } else {
+                            "off"
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Ok(Outcome::ok(text, json!({ "services": list })));
+        }
+        ServiceAction::Enable { name, rebuild } => (name, true, *rebuild),
+        ServiceAction::Disable { name, rebuild } => (name, false, *rebuild),
+    };
+    service::require_known(&catalog, name)?;
+    if rebuild_now {
+        system::require_root()?;
+    }
+    let mut doc = state::load(&cli.file)?;
+    let changed = service::enabled(&doc, name) != on;
+    if changed {
+        path::set(&mut doc, &format!("services.{name}.enable"), json!(on))?;
+        state::write_checked(&cli.file, &doc)?;
+    }
+    let verb = if on { "enabled" } else { "disabled" };
+    let mut outcome = after_change(cli, format!("{name} {verb}"), changed, rebuild_now)?;
+    if let Some(o) = outcome.fields.as_object_mut() {
+        o.insert("service".into(), json!(name));
+        o.insert("enabled".into(), json!(on));
+    }
+    Ok(outcome)
+}
+
+/// Create the host's ed25519 key when it has none (that needs write access to
+/// the key's directory, normally root), and print the age recipient sops-nix
+/// derives from it, for the `.sops.yaml` of whoever encrypts `secrets.yaml`
+/// (docs/adr/0007-no-personal-data-and-sops-secrets.md).
+fn secrets_init(cli: &Cli) -> Result<Outcome> {
+    let key = cli.host_key.to_string_lossy().into_owned();
+    let created = !cli.host_key.exists();
+    if created {
+        system::run(
+            &step(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", &key]),
+            cli.json,
+        )?;
+    }
+    let public = format!("{key}.pub");
+    if !Path::new(&public).exists() {
+        bail!(
+            "{key} has no public half at {public}; restore it or remove the key to make a new one"
+        );
+    }
+    let recipient = system::capture(&step(["ssh-to-age", "-i", &public]))?;
+    let recipient = recipient.trim();
+    Ok(Outcome::ok(
+        recipient,
+        json!({ "ageRecipient": recipient, "hostKey": key, "created": created }),
+    ))
 }
 
 fn refuse_immutable(key: &str) -> Result<()> {

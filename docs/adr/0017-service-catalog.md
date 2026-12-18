@@ -1,0 +1,27 @@
+# 0017. Service catalog in the state file, read by vexctl
+
+Status: accepted
+
+## Context
+
+vexos-nix kept enabled services in `server-services.nix`, with their names in `lib/server-service-names.nix`; `just service` edited it with regular expressions and `vexos-prune-services` removed dropped services from host files. [ADR 0003](0003-host-state-in-one-json-file.md) replaced the side-files with one typed state file, and [ADR 0016](0016-vex-recipes.md) says enabling a service is a `vexctl` call, not a recipe per service.
+
+## Decision
+
+A service is `vexos.services.<name>.enable`, a bool declared in `core/options.nix` by the issue that adds the service. The state file's schema, generated from those declarations, is the catalog: `vexctl service list`, `enable` and `disable` read the names from the schema embedded in `vexctl`, so no second name list exists. A name outside the catalog is refused before anything is written.
+
+`vex services`, `vex service-enable <name>` and `vex service-disable <name>` call those commands (the last two with `--rebuild`). This adds a service category: server services are opt-in, one per declaration, grouped by purpose as in `docs/parity.md` §8.
+
+`vexctl secrets-init` creates the host's ed25519 SSH key when it has none and prints the age recipient sops-nix derives from it ([ADR 0007](0007-no-personal-data-and-sops-secrets.md)). It writes nothing but the key.
+
+Schema version 2 introduces `services`. Its migration removes the services `docs/parity.md` §8 drops (Alertmanager, Arcane, Attic, Caddy, Docker, Fluent Bit, Netdata, nginx, Portainer, Prometheus, Traefik) from a file that names them, and the group when nothing is left. Names that are still not in the catalog fail validation with a path, so a carried-over file cannot silently enable nothing.
+
+## Consequences
+
+- Adding a service is one option declaration; the catalog, the schema and the CLI follow.
+- The catalog is empty until the first server module declares a service; the CLI tests use a schema with two test services.
+- The removed-service list is fixed in the migration. A service dropped later needs its own migration step.
+
+## Enforced by
+
+`scripts/ci/check-schema.sh` keeps the schema, and so the catalog, equal to the declarations. The `vexctl` CLI tests cover list, enable, disable and refusing an unknown name, `secrets-init` with stand-ins for `ssh-keygen` and `ssh-to-age`, and the migration case `vexctl/tests/migrations/v1/`; its unit tests cover the prune step.

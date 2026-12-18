@@ -3,7 +3,7 @@
 use anyhow::{anyhow, Context, Result};
 use jsonschema::Validator;
 use serde_json::Value;
-use std::{fs, io::Write, path::Path};
+use std::{fs, io::Write, path::Path, sync::OnceLock};
 
 /// Generated from core/options.nix by scripts/ci/check-schema.sh.
 const SCHEMA: &str = include_str!("../../schema/vexos.schema.json");
@@ -39,8 +39,21 @@ impl std::fmt::Display for Invalid {
 
 impl std::error::Error for Invalid {}
 
+/// A schema read from a file instead of the embedded one (`--schema`, for tests).
+static OVERRIDE: OnceLock<Value> = OnceLock::new();
+
+pub fn use_schema_file(path: &Path) -> Result<()> {
+    let schema = load(path)?;
+    OVERRIDE
+        .set(schema)
+        .map_err(|_| anyhow!("the schema is already chosen"))
+}
+
 pub fn schema() -> Value {
-    serde_json::from_str(SCHEMA).expect("embedded schema is valid JSON")
+    OVERRIDE
+        .get()
+        .cloned()
+        .unwrap_or_else(|| serde_json::from_str(SCHEMA).expect("embedded schema is valid JSON"))
 }
 
 /// The format version this vexctl reads and writes.
