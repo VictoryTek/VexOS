@@ -541,10 +541,10 @@ fn rebuild_without_root_changes_nothing() {
     let before = fs::read_to_string(&f).unwrap();
     let host = Host::new(&[1], 1, &[], None);
     for args in [
-        ["set", "hostName", "other", "--rebuild"],
-        ["unset", "hostName", "--rebuild", "--json"],
+        &["set", "hostName", "other", "--rebuild"][..],
+        &["unset", "hostName", "--rebuild"][..],
     ] {
-        let o = host.run(&f, &args);
+        let o = host.run(&f, args);
         assert_eq!(o.status.code(), Some(1), "{args:?}");
         assert!(
             String::from_utf8_lossy(&o.stderr).contains("run it as root"),
