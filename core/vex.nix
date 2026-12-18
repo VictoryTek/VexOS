@@ -35,5 +35,7 @@ in
     vexctl
     pkgs.nh
     pkgs.nvd
+    pkgs.openssh
+    pkgs.ssh-to-age
   ];
 }

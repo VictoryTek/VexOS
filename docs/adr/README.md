@@ -20,6 +20,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0014. garnix is the binary cache](0014-garnix-binary-cache.md) (superseded by 0015)
 - [0015. No hosted binary cache until Harmonia](0015-no-hosted-binary-cache.md) (accepted)
 - [0016. Recipes: a thin `vex` command over vexctl](0016-vex-recipes.md) (accepted)
+- [0017. Service catalog in the state file, read by vexctl](0017-service-catalog.md) (accepted)
 
 ## Template
 

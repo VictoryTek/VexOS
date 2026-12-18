@@ -25,6 +25,21 @@
     "hostName": { "type": "string" },
     "gpu": { "type": "string" },
     "platform": { "type": "string" },
+    "services": {
+      "type": "array",
+      "description": "service list: every service the release has, and whether it is on.",
+      "items": {
+        "type": "object",
+        "required": ["name", "enabled"],
+        "properties": { "name": { "type": "string" }, "enabled": { "type": "boolean" } },
+        "additionalProperties": false
+      }
+    },
+    "service": { "type": "string", "description": "service enable/disable: the service changed." },
+    "enabled": { "type": "boolean", "description": "service enable/disable: whether it is on now." },
+    "ageRecipient": { "type": "string", "description": "secrets-init: the age public key derived from the host's SSH key." },
+    "hostKey": { "type": "string", "description": "secrets-init: the SSH key file the age key comes from." },
+    "created": { "type": "boolean", "description": "secrets-init: true when the SSH key did not exist and was made." },
     "release": { "type": "string", "description": "The release tag the machine's flake pins vexos to." },
     "releaseFrom": { "type": "string", "description": "update: the release tag the flake was pinned to." },
     "releaseTo": { "type": "string", "description": "update: the newest release tag, or the same tag when none is newer." },

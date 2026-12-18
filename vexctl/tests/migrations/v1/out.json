@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-vm",
+  "role": "desktop",
+  "platform": "qemu",
+  "user": {
+    "name": "vex"
+  }
+}

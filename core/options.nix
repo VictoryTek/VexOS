@@ -76,6 +76,10 @@ in
       };
     };
 
+    # One `<name>.enable` bool per server service, added by the service's own
+    # declaration. The names here are the catalog `vexctl service` reads.
+    services = { };
+
     user = {
       name = mkOption {
         type = types.strMatching "[a-z_][a-z0-9_-]{0,31}";

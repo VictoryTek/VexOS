@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 1,
+  "stateVersion": "26.11",
+  "hostName": "vexos-vm",
+  "role": "desktop",
+  "platform": "qemu",
+  "user": {
+    "name": "vex"
+  },
+  "services": {
+    "caddy": {
+      "enable": true
+    },
+    "docker": {
+      "enable": true
+    },
+    "fluent-bit": {
+      "enable": false
+    }
+  }
+}
