@@ -7,8 +7,9 @@ use anyhow::{anyhow, bail, Result};
 /// The text before the release tag in the wrapper flake's `vexos` input.
 pub const PIN_PREFIX: &str = "github:VictoryTek/VexOS/";
 
-/// More local builds than this stop an update, whatever they are: they are
-/// small packages whose cost adds up (ADR 0015 has no cache for in-house ones).
+/// More compiled packages than this stop an update, whatever they are: small
+/// packages whose cost adds up (ADR 0015 has no cache for in-house ones).
+/// Derivations that only assemble the system are not counted (see `assembly`).
 pub const MAX_LOCAL_BUILDS: usize = 50;
 
 /// Packages whose build takes hours. The kernel (`linux-<version>`) is matched
@@ -17,11 +18,31 @@ const HEAVY: &[&str] = &[
     "chromium",
     "electron",
     "firefox",
+    "firefox-esr",
     "libreoffice",
+    "libreoffice-fresh",
+    "libreoffice-still",
     "llvm",
     "qtwebengine",
     "rustc",
+    "thunderbird",
+    "ungoogled-chromium",
     "webkitgtk",
+];
+
+/// Derivations a system build always has to run here, because they hold this
+/// machine's own configuration (unit files, /etc, the system closure). They are
+/// seconds each and no cache can have them.
+const ASSEMBLY: &[&str] = &[
+    "X-Restart-Triggers-",
+    "activate",
+    "boot.json",
+    "etc",
+    "nixos-",
+    "system-",
+    "unit-",
+    "user-environment",
+    "users-groups",
 ];
 
 /// A release tag `vMAJOR.MINOR.PATCH`; compares by number, not by text.
@@ -59,8 +80,17 @@ pub fn newest(ls_remote: &str) -> Option<Release> {
 
 /// The span of the one release tag the `vexos` input is pinned to.
 fn pin_span(flake: &str) -> Result<(usize, usize)> {
-    let mut found = flake.match_indices(PIN_PREFIX);
-    let (at, _) = found
+    // Comments may mention the repository; only the code pins it.
+    let mut line_start = 0;
+    let mut hits = vec![];
+    for line in flake.split_inclusive('\n') {
+        if let Some(i) = line.find(PIN_PREFIX).filter(|&i| !line[..i].contains('#')) {
+            hits.push(line_start + i);
+        }
+        line_start += line.len();
+    }
+    let mut found = hits.into_iter();
+    let at = found
         .next()
         .ok_or_else(|| anyhow!("flake.nix has no input pinned to {PIN_PREFIX}<release>"))?;
     if found.next().is_some() {
@@ -97,9 +127,24 @@ pub struct Plan {
     pub builds: Vec<String>,
 }
 
+impl Plan {
+    /// The derivations that are real compilation, not system assembly.
+    pub fn compiled(&self) -> Vec<&String> {
+        self.builds.iter().filter(|n| !assembly(n)).collect()
+    }
+}
+
+fn assembly(name: &str) -> bool {
+    ASSEMBLY.iter().any(|p| match p.strip_suffix('-') {
+        Some(_) => name.starts_with(p),
+        // A bare word is the name itself: `etc` and `etc-1`, not `etcd`.
+        None => name == *p || name.strip_prefix(p).is_some_and(|r| r.starts_with('-')),
+    })
+}
+
 /// Read the derivations under "will be built:" in the output of
 /// `nix build --dry-run`. A section ends at the next unindented line.
-pub fn plan(dry_run: &str) -> Plan {
+pub fn plan(dry_run: &str) -> Result<Plan> {
     let mut builds = vec![];
     let mut in_builds = false;
     for line in dry_run.lines() {
@@ -111,7 +156,16 @@ pub fn plan(dry_run: &str) -> Plan {
             }
         }
     }
-    Plan { builds }
+    // Output that lists store paths but none of the headings above is not
+    // understood; refusing beats letting a kernel build through.
+    let known = dry_run.contains("will be built") || dry_run.contains("will be fetched");
+    if !known && dry_run.contains("/nix/store/") {
+        bail!(
+            "cannot read the plan of `nix build --dry-run`:\n{}",
+            dry_run.trim()
+        );
+    }
+    Ok(Plan { builds })
 }
 
 /// `/nix/store/<hash>-<name>[.drv]` to `<name>`.
@@ -159,10 +213,10 @@ pub fn block_reason(plan: &Plan) -> Option<(String, Vec<String>)> {
         );
         return Some((reason, heavy));
     }
-    if plan.builds.len() > MAX_LOCAL_BUILDS {
+    let compiled = plan.compiled().len();
+    if compiled > MAX_LOCAL_BUILDS {
         let reason = format!(
-            "{} packages would be compiled here (limit {MAX_LOCAL_BUILDS}); try again once the cache has them",
-            plan.builds.len()
+            "{compiled} packages would be compiled here (limit {MAX_LOCAL_BUILDS}); try again once the cache has them"
         );
         return Some((reason, vec![]));
     }
@@ -229,17 +283,17 @@ these 3 paths will be fetched (10.0 MiB download, 50.0 MiB unpacked):
     #[test]
     fn the_plan_lists_builds_not_fetches() {
         assert_eq!(
-            plan(DRY).builds,
+            plan(DRY).unwrap().builds,
             vec!["vexctl-0.2.0", "linux-6.14.2-modules"]
         );
         let one = "this derivation will be built:\n  /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-hello-2.12.drv\n";
-        assert_eq!(plan(one).builds, vec!["hello-2.12"]);
-        assert!(plan("").builds.is_empty());
+        assert_eq!(plan(one).unwrap().builds, vec!["hello-2.12"]);
+        assert!(plan("").unwrap().builds.is_empty());
     }
 
     #[test]
     fn cheap_builds_go_ahead_and_the_kernel_blocks() {
-        assert_eq!(block_reason(&plan(DRY)), None);
+        assert_eq!(block_reason(&plan(DRY).unwrap()), None);
         for name in [
             "linux-6.14.2",
             "linux-6.15-rc3",
@@ -259,7 +313,7 @@ these 3 paths will be fetched (10.0 MiB download, 50.0 MiB unpacked):
             assert!(!is_heavy(name), "{name}");
         }
         let dry = "this derivation will be built:\n  /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-linux-6.14.2.drv\n";
-        let (reason, heavy) = block_reason(&plan(dry)).unwrap();
+        let (reason, heavy) = block_reason(&plan(dry).unwrap()).unwrap();
         assert_eq!(heavy, vec!["linux-6.14.2"]);
         assert!(reason.contains("linux-6.14.2"));
     }
@@ -278,5 +332,61 @@ these 3 paths will be fetched (10.0 MiB download, 50.0 MiB unpacked):
             builds: many.builds[..MAX_LOCAL_BUILDS].to_vec(),
         };
         assert_eq!(block_reason(&few), None);
+    }
+
+    #[test]
+    fn system_assembly_is_not_counted_as_compilation() {
+        let mut builds: Vec<String> = (0..120).map(|i| format!("unit-svc{i}.service-1")).collect();
+        builds.extend(
+            [
+                "etc-1",
+                "system-path",
+                "system-units",
+                "X-Restart-Triggers-sshd",
+            ]
+            .map(String::from),
+        );
+        let many_units = Plan { builds };
+        assert!(many_units.compiled().is_empty());
+        assert_eq!(block_reason(&many_units), None);
+        // A package that merely starts like an assembly word is a package.
+        assert_eq!(
+            Plan {
+                builds: vec!["etcd-3.5".into()]
+            }
+            .compiled()
+            .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn heavy_variants_block() {
+        for name in [
+            "libreoffice-fresh-24.8.1",
+            "firefox-esr-128.3",
+            "thunderbird-128.3",
+            "ungoogled-chromium-130",
+            "chromium-unwrapped-130",
+        ] {
+            assert!(is_heavy(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_plan_is_an_error_not_a_pass() {
+        let reworded = "these derivations will be compiled:\n  /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-linux-6.14.2.drv\n";
+        assert!(plan(reworded).is_err());
+        assert!(plan("").is_ok());
+        assert!(plan("these 3 paths will be fetched (1 MiB download):\n  /nix/store/cccccccccccccccccccccccccccccccc-x-1\n").is_ok());
+    }
+
+    #[test]
+    fn a_comment_that_mentions_the_repository_is_not_a_pin() {
+        let flake = format!("# was github:VictoryTek/VexOS/v0.0.9\n{FLAKE}");
+        assert_eq!(pinned(&flake).unwrap().tag(), "v0.1.0");
+        let moved = set_pin(&flake, &Release::parse("v0.2.0").unwrap()).unwrap();
+        assert!(moved.starts_with("# was github:VictoryTek/VexOS/v0.0.9\n"));
+        assert_eq!(pinned(&moved).unwrap().tag(), "v0.2.0");
     }
 }

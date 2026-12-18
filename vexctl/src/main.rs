@@ -6,7 +6,7 @@ mod state;
 mod system;
 mod update;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use std::{
@@ -391,9 +391,13 @@ const BOOT_NOTE: &str = "The display manager changes, so this generation is the 
 and the running session is untouched. Reboot to start it.";
 
 fn toplevel_attr(cli: &Cli) -> String {
+    toplevel_attr_in(&cli.flake)
+}
+
+fn toplevel_attr_in(flake: &Path) -> String {
     format!(
         "{}#nixosConfigurations.vexos.config.system.build.toplevel",
-        cli.flake.display()
+        flake.display()
     )
 }
 
@@ -429,90 +433,153 @@ impl Snapshot {
     }
 }
 
+/// A private copy of the machine's flake directory, removed when dropped.
+/// An update works here, so an interrupted or refused one never touches the
+/// live files, and a plain user can `--check`.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    /// Copies the regular files at the top of `from`: the flake, its lock,
+    /// the state file, hardware configuration and the like.
+    fn copy_of(from: &Path) -> Result<Self> {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        let dir = std::env::temp_dir().join(format!("vexctl-update-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .with_context(|| format!("cannot create {}", dir.display()))?;
+        let scratch = Scratch(dir);
+        for entry in
+            fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?
+        {
+            let entry = entry?;
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') || !fs::metadata(entry.path())?.is_file() {
+                continue;
+            }
+            let to = scratch.0.join(&name);
+            fs::copy(entry.path(), &to)
+                .with_context(|| format!("cannot copy {}", entry.path().display()))?;
+            fs::set_permissions(&to, fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(scratch)
+    }
+
+    /// Put the scratch flake and lock in `live`, each by an atomic rename.
+    fn install(&self, live: &Path) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        for name in ["flake.nix", "flake.lock"] {
+            let tmp = live.join(format!(".{name}.vexctl"));
+            fs::copy(self.0.join(name), &tmp)
+                .with_context(|| format!("cannot write {}", tmp.display()))?;
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644))?;
+            fs::rename(&tmp, live.join(name))
+                .with_context(|| format!("cannot replace {}", live.join(name).display()))?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Move the flake to the newest release (and, with `all`, every input), and
-/// rebuild when that is cheap. The flake files are put back when the update
-/// is blocked, fails, or is only checked.
+/// rebuild when that is cheap. The work happens in a scratch copy; the live
+/// `flake.nix` and `flake.lock` change only once the plan passes, and go back
+/// if the rebuild fails before it changed the system.
 fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
     if !check {
         system::require_root()?;
     }
     let flake_nix = cli.flake.join("flake.nix");
-    let saved = Snapshot::take(&[flake_nix.clone(), cli.flake.join("flake.lock")])?;
-    let attempt = (|| -> Result<Outcome> {
-        let text = fs::read_to_string(&flake_nix)
-            .with_context(|| format!("cannot read {}", flake_nix.display()))?;
-        let from = update::pinned(&text)?;
-        let tags = system::capture(&step([
-            "git",
-            "ls-remote",
-            "--tags",
-            "--refs",
-            &cli.releases_from,
-        ]))?;
-        let to = update::newest(&tags)
-            .filter(|n| *n > from)
-            .unwrap_or_else(|| from.clone());
-        if to != from {
-            fs::write(&flake_nix, update::set_pin(&text, &to)?)
-                .with_context(|| format!("cannot write {}", flake_nix.display()))?;
-        }
-        let dir = cli.flake.to_string_lossy();
-        let mut lock = vec!["nix", "flake", "update", "--flake", &dir];
-        if !all {
-            lock.push("vexos");
-        }
-        system::run(
-            &lock.iter().map(|s| s.to_string()).collect::<Step>(),
-            cli.json,
-        )?;
-        let dry = system::capture_stderr(&step([
-            "nix",
-            "build",
-            "--dry-run",
-            "--no-link",
-            &toplevel_attr(cli),
-        ]))?;
-        let plan = update::plan(&dry);
-        let mut fields = json!({
-            "releaseFrom": from.tag(),
-            "releaseTo": to.tag(),
-            "localBuilds": plan.builds.len(),
-        });
-        if let Some((reason, heavy)) = update::block_reason(&plan) {
-            fields["blocked"] = json!(true);
-            fields["heavy"] = json!(heavy);
-            return Ok(Outcome {
-                ok: false,
-                text: String::new(),
-                fields,
-                errors: vec![problem("", reason)],
-            });
-        }
-        fields["blocked"] = json!(false);
-        if check {
-            return Ok(Outcome::ok(
-                format!("update to {} is cheap enough to build here", to.tag()),
-                fields,
-            ));
-        }
-        let mut done = rebuild(cli, false)?;
-        if let (Some(o), Some(f)) = (done.fields.as_object_mut(), fields.as_object()) {
-            o.extend(f.clone());
-        }
-        done.text = format!(
-            "{from} -> {to}\n{}",
-            done.text,
-            from = from.tag(),
-            to = to.tag()
-        );
-        Ok(done)
-    })();
-    // Only a finished, unblocked update keeps the new flake files.
-    let keep = matches!(&attempt, Ok(o) if o.ok) && !check;
-    if !keep {
-        saved.restore()?;
+    let text = fs::read_to_string(&flake_nix)
+        .with_context(|| format!("cannot read {}", flake_nix.display()))?;
+    let from = update::pinned(&text)?;
+    let tags = system::capture(&step([
+        "git",
+        "ls-remote",
+        "--tags",
+        "--refs",
+        &cli.releases_from,
+    ]))?;
+    let to = update::newest(&tags)
+        .filter(|n| *n > from)
+        .unwrap_or_else(|| from.clone());
+
+    let scratch = Scratch::copy_of(&cli.flake)?;
+    let work = scratch.0.as_path();
+    if to != from {
+        fs::write(work.join("flake.nix"), update::set_pin(&text, &to)?)
+            .context("cannot write the scratch flake.nix")?;
     }
-    attempt
+    let dir = work.to_string_lossy();
+    let mut lock = vec!["nix", "flake", "update", "--flake", &dir];
+    if !all {
+        lock.push("vexos");
+    }
+    system::run(
+        &lock.iter().map(|s| s.to_string()).collect::<Step>(),
+        cli.json,
+    )?;
+    let dry = system::capture_stderr(&step([
+        "nix",
+        "build",
+        "--dry-run",
+        "--no-link",
+        &toplevel_attr_in(work),
+    ]))?;
+    let plan = update::plan(&dry)?;
+    let mut fields = json!({
+        "releaseFrom": from.tag(),
+        "releaseTo": to.tag(),
+        "localBuilds": plan.compiled().len(),
+    });
+    if let Some((reason, heavy)) = update::block_reason(&plan) {
+        fields["blocked"] = json!(true);
+        fields["heavy"] = json!(heavy);
+        return Ok(Outcome {
+            ok: false,
+            text: String::new(),
+            fields,
+            errors: vec![problem("", reason)],
+        });
+    }
+    fields["blocked"] = json!(false);
+    if check {
+        return Ok(Outcome::ok(
+            format!("update to {} is cheap enough to build here", to.tag()),
+            fields,
+        ));
+    }
+
+    let saved = Snapshot::take(&[flake_nix, cli.flake.join("flake.lock")])?;
+    scratch.install(&cli.flake)?;
+    let generation = system::current_generation(&cli.profile_dir).ok();
+    match rebuild(cli, false) {
+        Ok(mut done) => {
+            if let (Some(o), Some(f)) = (done.fields.as_object_mut(), fields.as_object()) {
+                o.extend(f.clone());
+            }
+            done.text = format!("{} -> {}\n{}", from.tag(), to.tag(), done.text);
+            Ok(done)
+        }
+        Err(e) => {
+            // Once the system profile has moved, the machine is on the new
+            // release and the flake files must say so.
+            if system::current_generation(&cli.profile_dir).ok() == generation {
+                if let Err(r) = saved.restore() {
+                    return Err(anyhow!(
+                        "{e:#}; and restoring flake.nix and flake.lock failed: {r:#}"
+                    ));
+                }
+            }
+            Err(e)
+        }
+    }
 }
 
 fn rebuild(cli: &Cli, dry_run: bool) -> Result<Outcome> {

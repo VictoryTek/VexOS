@@ -727,3 +727,21 @@ fn a_flake_without_a_release_pin_is_refused_untouched() {
     assert_eq!(json_out(&o)["ok"], false);
     assert!(host.nix_calls().is_empty());
 }
+
+#[test]
+fn a_check_works_on_a_flake_it_may_not_write() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.1.0", "v0.2.0"], CHEAP);
+    for name in ["flake.nix", "flake.lock"] {
+        fs::set_permissions(host.flake().join(name), fs::Permissions::from_mode(0o444)).unwrap();
+    }
+    fs::set_permissions(host.flake(), fs::Permissions::from_mode(0o555)).unwrap();
+    let o = host.run(&f, &["update", "--check", "--json"]);
+    let v = json_out(&o);
+    // Let the temp dir clean up.
+    fs::set_permissions(host.flake(), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(v["releaseTo"], "v0.2.0");
+    host.assert_untouched();
+}
