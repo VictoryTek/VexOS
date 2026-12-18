@@ -60,7 +60,8 @@ pkgs.testers.runNixOSTest {
     with subtest("vexctl reports the role and refuses to change the system as a plain user"):
         status = machine.succeed("vexctl --file ${../fixtures/desktop-qemu/vexos.json} --json status")
         assert '"role":"desktop"' in status.replace(" ", ""), status
-        machine.fail("su vex -c 'vexctl rebuild'")
+        refusal = machine.fail("su vex -c 'vexctl rebuild' 2>&1")
+        assert "run it as root" in refusal, refusal
 
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(

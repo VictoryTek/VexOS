@@ -205,6 +205,9 @@ fn run(cli: &Cli) -> Result<Outcome> {
         }
         Command::Unset { key, rebuild } => {
             refuse_immutable(key)?;
+            if *rebuild {
+                system::require_root()?;
+            }
             let mut doc = state::load(&cli.file)?;
             let changed = path::unset(&mut doc, key)?;
             if changed {
@@ -333,9 +336,15 @@ impl Runner {
         for s in system::activation_steps(toplevel, how) {
             self.exec(s)?;
         }
-        if how == Activation::Boot && !self.dry_run {
-            fs::write(system::REBOOT_REQUIRED, "")
-                .with_context(|| format!("cannot write {}", system::REBOOT_REQUIRED))?;
+        if !self.dry_run {
+            match how {
+                Activation::Boot => fs::write(system::REBOOT_REQUIRED, "")
+                    .with_context(|| format!("cannot write {}", system::REBOOT_REQUIRED))?,
+                // The running session now matches the system: no reboot is due.
+                Activation::Switch => {
+                    let _ = fs::remove_file(system::REBOOT_REQUIRED);
+                }
+            }
         }
         Ok(how)
     }
@@ -344,7 +353,7 @@ impl Runner {
         let mut f = serde_json::Map::new();
         f.insert("steps".into(), json!(self.steps));
         if let Some(a) = activation {
-            f.insert("activation".into(), json!(a.word()));
+            f.insert("activation".into(), json!(a.as_str()));
             f.insert("rebootRequired".into(), json!(a == Activation::Boot));
         }
         f
@@ -419,7 +428,7 @@ fn move_generation(cli: &Cli, direction: Direction, dry_run: bool) -> Result<Out
         };
         return Ok(Outcome::failed(vec![problem(
             "",
-            format!("no {which} generation after generation {here}"),
+            format!("no {which} generation to generation {here}"),
         )]));
     };
     let mut run = Runner {

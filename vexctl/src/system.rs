@@ -26,7 +26,7 @@ pub enum Activation {
 }
 
 impl Activation {
-    pub fn word(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Activation::Switch => "switch",
             Activation::Boot => "boot",
@@ -34,12 +34,13 @@ impl Activation {
     }
 }
 
-/// The unit display-manager.service resolves to in the built system at
-/// `toplevel` (greetd.service, gdm's own unit, ...); None when it has none.
+/// The store path display-manager.service resolves to in the built system at
+/// `toplevel`; None when it has none. gdm, sddm and lightdm all name their unit
+/// display-manager.service, so only the resolved path tells them apart (and
+/// any change to the unit shows as a change).
 pub fn display_manager(toplevel: &Path) -> Option<String> {
     let unit = toplevel.join("etc/systemd/system/display-manager.service");
-    let target = fs::canonicalize(unit).ok()?;
-    Some(target.file_name()?.to_string_lossy().into_owned())
+    Some(fs::canonicalize(unit).ok()?.to_string_lossy().into_owned())
 }
 
 /// A different display manager, or none against one, cannot be applied live.
@@ -153,7 +154,7 @@ pub fn capture(step: &Step) -> Result<String> {
 pub fn activation_steps(toplevel: &Path, how: Activation) -> Vec<Step> {
     let switch = toplevel.join("bin/switch-to-configuration");
     let switch = switch.to_string_lossy();
-    vec![step([&switch, how.word()])]
+    vec![step([&switch, how.as_str()])]
 }
 
 pub fn profile_system(profile_dir: &Path) -> PathBuf {
@@ -180,11 +181,15 @@ mod tests {
     }
 
     #[test]
-    fn display_manager_is_the_unit_name() {
+    fn display_manager_is_the_resolved_unit() {
         let d = tempfile::tempdir().unwrap();
-        let gdm = toplevel(d.path(), "a", Some("gdm.service"));
-        let headless = toplevel(d.path(), "b", None);
-        assert_eq!(display_manager(&gdm).as_deref(), Some("gdm.service"));
+        let gdm = toplevel(d.path(), "a", Some("display-manager.service"));
+        let sddm = toplevel(d.path(), "b", Some("display-manager.service"));
+        let headless = toplevel(d.path(), "c", None);
+        let (a, b) = (display_manager(&gdm), display_manager(&sddm));
+        assert!(a.is_some() && b.is_some());
+        // Same unit name, different units: a gdm to sddm swap must not look unchanged.
+        assert_ne!(a, b);
         assert_eq!(display_manager(&headless), None);
     }
 

@@ -352,7 +352,7 @@ impl Host {
             let systemd = top.join("etc/systemd/system");
             fs::create_dir_all(&systemd).unwrap();
             if let Some(u) = unit {
-                let real = root.join(format!("{name}-store")).join(u);
+                let real = root.join("units").join(u);
                 fs::create_dir_all(real.parent().unwrap()).unwrap();
                 fs::write(&real, "").unwrap();
                 symlink(&real, systemd.join("display-manager.service")).unwrap();

@@ -1,6 +1,6 @@
 # 0008. vexctl: one typed CLI in Rust
 
-Status: proposed
+Status: proposed; recipe clause superseded by [0016](0016-vex-recipes.md)
 
 ## Context
 
@@ -12,7 +12,7 @@ vexos-nix had about 13.7k lines of bash and just: install scripts, the `vexos-up
 
 Every command can output JSON, and VexPortal and Up use that instead of parsing text. Rebuilds use `nh` and diffs use `nvd` where they fit.
 
-Each `just` recipe is a thin call into `vexctl`. [ADR 0016](0016-vex-recipes.md) sets which recipes exist and how they are named and kept.
+The `just` recipe names and parameter order stay as they are (a contract with VexPortal and with muscle memory); each recipe becomes a thin call into `vexctl`.
 
 ## Consequences
 
@@ -23,4 +23,4 @@ Each `just` recipe is a thin call into `vexctl`. [ADR 0016](0016-vex-recipes.md)
 
 ## Enforced by
 
-Partly enforced. `vexctl`'s CLI tests check every `--json` output against `vexctl/output.schema.json`, and its lint check runs rustfmt and clippy with warnings denied (CI's vexctl job). Recipe names are enforced by [ADR 0016](0016-vex-recipes.md).
+Partly enforced. `vexctl`'s CLI tests check every `--json` output against `vexctl/output.schema.json`, and its lint check runs rustfmt and clippy with warnings denied (CI's vexctl job). Not yet enforced: that every `just` recipe name and parameter order in the previous release still exists, which lands with the recipes.

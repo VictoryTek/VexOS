@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-The vexos-nix justfile held about 4.5k lines of bash inside recipes: menus, dispatchers, regex edits of Nix files, role-switch cleanup. [ADR 0008](0008-vexctl-typed-cli.md) moves that logic into `vexctl` and kept every recipe name and parameter order. Several of those recipes cannot exist any more: `switch` and `build` take a role and GPU variant, but a role change is a reinstall ([ADR 0005](0005-declarative-over-imperative.md)) and a machine has one system, `vexos`. `variant` read a file that no longer exists, `deploy` pulled the config without moving nixpkgs, which a release-pinned host cannot do ([ADR 0013](0013-releases-and-fleet.md)), and `upgrade-analysis` checked a NixOS bump that a VexOS release now carries.
+The vexos-nix justfile held about 4.5k lines of bash inside recipes: menus, dispatchers, regex edits of Nix files, role-switch cleanup. [ADR 0008](0008-vexctl-typed-cli.md) moves that logic into `vexctl` and says every recipe name and parameter order stays; this record replaces that sentence. Several of those recipes cannot exist any more: `switch` and `build` take a role and GPU variant, but a role change is a reinstall ([ADR 0005](0005-declarative-over-imperative.md)) and a machine has one system, `vexos`. `variant` read a file that no longer exists, `deploy` pulled the config without moving nixpkgs, which a release-pinned host cannot do ([ADR 0013](0013-releases-and-fleet.md)), and `upgrade-analysis` checked a NixOS bump that a VexOS release now carries.
 
 A `just` alias for `/etc/nixos/justfile` collides with the justfile of whatever project the shell is in. Bazzite avoids that with `ujust`, a wrapper that always reads the system's justfile.
 
@@ -14,7 +14,7 @@ A `just` alias for `/etc/nixos/justfile` collides with the justfile of whatever 
 
 A recipe is one command, almost always a `vexctl` call. A recipe holds no logic, no prompts and no menus. Behaviour that needs logic is a `vexctl` subcommand, with tests.
 
-Core ships these recipes: `status`, `rebuild`, `update`, `update-all`, `rollback`, `rollforward`, `clean`, `set-hostname`, `ssh`, `reboot` and `shutdown`. `reset-defaults` and `rust-repair` follow with the features they belong to. Dropped from vexos-nix: `switch`, `build`, `variant` (replaced by `status`), `deploy`, `upgrade-analysis`, and `fix-flake` style repairs of old state.
+Core ships these recipes: `status`, `rebuild`, `rollback`, `rollforward`, `clean`, `set-hostname`, `ssh`, `reboot` and `shutdown`. `update` and `update-all` follow with the cache-aware update in `vexctl`, and `reset-defaults` and `rust-repair` with the features they belong to. Dropped from vexos-nix: `switch`, `build`, `variant` (replaced by `status`), `deploy`, `upgrade-analysis`, and `fix-flake` style repairs of old state.
 
 A module ships the recipes that control it, in a justfile fragment beside the module. The system concatenates the fragments of the modules the machine has, after the core recipes, into the one justfile `vex` reads. A role's recipes appear only on machines with that role, and no recipe checks its own role. Enabling and disabling a feature or service is `vexctl set` on the state file with `--rebuild`, not one recipe per feature.
 
@@ -30,4 +30,4 @@ Recipe names and parameter names in the last release stay. `vexctl` JSON output 
 
 ## Enforced by
 
-`scripts/ci/check-recipes.sh` (CI static job, preflight) fails when a recipe or parameter present in the last release tag's justfile is missing, renamed or reordered in the current one; `scripts/ci/test-lints.sh` proves it rejects the broken pairs in `tests/lint/`. The desktop VM test checks that `vex` lists the recipes and that `vexctl status --json` reports the role. Not enforced: the one-command-per-recipe rule, which review catches.
+`scripts/ci/check-recipes.sh` (CI static job, preflight) fails when a recipe or parameter present in `core/vex/justfile` at the last release tag is missing, renamed or reordered in the current one (module fragments are not checked yet); `scripts/ci/test-lints.sh` proves it rejects the broken pairs in `tests/lint/`. The desktop VM test checks that `vex` lists the recipes and that `vexctl status --json` reports the role. Not enforced: the one-command-per-recipe rule, which review catches, and the names in module fragments.

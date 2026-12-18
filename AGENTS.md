@@ -29,7 +29,7 @@
 - A profile imports only `core/` and its own files, and uses `mkForce` only on `vexos.<role>.*`; `mkForce` stays under the cap in `scripts/ci/mkforce-cap`; activation scripts and one-shot services need an entry in `scripts/ci/allowlist.txt`. Enforced by `scripts/ci/lint.sh`.
 - `template/flake.nix` holds no logic and builds the same system as the fixtures. Enforced by `scripts/ci/check-template.sh`.
 - `template/flake.nix` pins `vexos` to the tag `v<version>` of `vexctl/Cargo.toml` (also `vexctl/package.nix`). Enforced by `scripts/ci/check-release.sh`. To cut a release run `scripts/release.sh <version>`, merge, then tag the merge commit.
-- Recipes in `core/vex/justfile` and module fragments are one command each, run as `vex <recipe>`; names and parameters in the last release stay. Enforced by `scripts/ci/check-recipes.sh`.
+- Recipes are one command each, run as `vex <recipe>`. Recipe and parameter names of `core/vex/justfile` in the last release stay. Enforced by `scripts/ci/check-recipes.sh` (core recipes only).
 - `schema/vexos.schema.json` is generated, never hand-edited. Enforced by `scripts/ci/check-schema.sh`.
 - A new role, desktop environment, flake input or service category needs a decision record first. Enforced for roles and flake inputs by `scripts/ci/lint.sh`: the record names them as `profiles/<name>/` and `inputs.<name>`.
 - Comments describe the code as it is now; history belongs in commit messages and decision records.
