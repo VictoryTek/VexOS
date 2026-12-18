@@ -26,6 +26,11 @@
     "gpu": { "type": "string" },
     "platform": { "type": "string" },
     "release": { "type": "string", "description": "The release tag the machine's flake pins vexos to." },
+    "releaseFrom": { "type": "string", "description": "update: the release tag the flake was pinned to." },
+    "releaseTo": { "type": "string", "description": "update: the newest release tag, or the same tag when none is newer." },
+    "localBuilds": { "type": "integer", "minimum": 0, "description": "update: how many derivations the new system needs built here." },
+    "blocked": { "type": "boolean", "description": "update: true when the build is too heavy; the flake files are as they were and errors holds the reason." },
+    "heavy": { "type": "array", "items": { "type": "string" }, "description": "update: the hours-long builds that blocked it." },
     "errors": {
       "type": "array",
       "items": {

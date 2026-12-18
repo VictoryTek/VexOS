@@ -3,6 +3,7 @@
 # that installs it compiles it.
 {
   lib,
+  git,
   rustPlatform,
   clippy,
   rustfmt,
@@ -37,7 +38,8 @@ let
 in
 {
   # `cargo test` runs in the check phase of the normal build.
-  package = rustPlatform.buildRustPackage common;
+  # The update tests build a git repository of release tags.
+  package = rustPlatform.buildRustPackage (common // { nativeCheckInputs = [ git ]; });
 
   # rustfmt and clippy over the same sources; the output is an empty marker.
   lint = rustPlatform.buildRustPackage (

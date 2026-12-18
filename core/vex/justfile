@@ -17,6 +17,16 @@ status:
 rebuild:
     sudo vexctl rebuild
 
+# Move to the newest release and rebuild, unless that needs hours of local builds.
+[group('System')]
+update:
+    sudo vexctl update
+
+# Like update, and also bring every other flake input up to date.
+[group('System')]
+update-all:
+    sudo vexctl update-all
+
 # Go back to the previous generation and make it the boot default.
 [group('System')]
 rollback:
