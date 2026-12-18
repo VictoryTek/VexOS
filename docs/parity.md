@@ -239,9 +239,9 @@ Every module is opt-in (`vexos.server.<name>.enable`). Overlapping services are 
 |---|---|---|---|
 | One-line installer (existing NixOS or live ISO, unattended flags, resume) | `scripts/install.sh`, `scripts/bare-metal-install.sh`, `scripts/lib/*`, `template/disko-layout.nix`, `disko` input | Change | Same experience, rebuilt on `vexctl` + disko for every role. |
 | Migrate an existing system to stateless | `scripts/migrate-to-stateless.sh` | Drop | Role changes are reinstalls. |
-| Cache-aware update (stops before hours-long builds) | `pkgs/vexos-update`, `just update`, `just update-all` | Change | Moves into `vexctl`, with JSON output instead of text prefixes. |
+| Cache-aware update (stops before hours-long builds) | `pkgs/vexos-update`, `just update`, `just update-all` | Change | Moves into `vexctl update` and `update-all`: they move to the newest release tag and block with a reason in the JSON output instead of a text prefix (ADR 0016). |
 | Config-only deploy | `pkgs/vexos-deploy`, `just deploy` | Drop | A release-pinned host updates through `update` (ADR 0016). |
-| `just` recipes: switch, build, rebuild, rollback, rollforward, clean, reboot, shutdown, set-hostname, ssh, variant, upgrade-analysis, reset-defaults, rust-repair | `justfile`, `just/system.just`, `just/admin.just` | Change | Run as `vex <recipe>`, backed by `vexctl`. `switch`, `build`, `upgrade-analysis` are dropped and `variant` becomes `status` (ADR 0016). Module recipes (vpn, features, ai, storage, server, cache) ship with their module. |
+| `just` recipes: switch, build, rebuild, rollback, rollforward, clean, reboot, shutdown, set-hostname, ssh, variant, upgrade-analysis, reset-defaults, rust-repair | `justfile`, `just/system.just`, `just/admin.just` | Change | Run as `vex <recipe>`, backed by `vexctl`. `switch`, `build`, `upgrade-analysis`, `reset-defaults` and `rust-repair` are dropped and `variant` becomes `status` (ADR 0016). Module recipes (vpn, features, ai, storage, server, cache) ship with their module. |
 | Safe activation (no black screen on display-manager change) | `just/lib.sh` `activate_generation` | Keep | |
 | Up (update GUI) | `up` input | Change | New version that talks to `vexctl`. |
 | VexPortal (GUI for recipes) | `vexportal` input | Change | Same. |

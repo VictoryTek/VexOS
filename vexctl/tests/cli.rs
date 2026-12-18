@@ -557,3 +557,173 @@ fn rebuild_without_root_changes_nothing() {
         );
     }
 }
+
+/// A machine flake pinned to v0.1.0, a git repository whose tags are the
+/// releases, and a stand-in `nix` that records its calls, rewrites the lock
+/// file on `flake update` and prints a canned plan on `build --dry-run`.
+struct UpdateHost {
+    dir: tempfile::TempDir,
+}
+
+const PINNED: &str = "{ inputs.vexos.url = \"github:VictoryTek/VexOS/v0.1.0\"; }\n";
+
+impl UpdateHost {
+    fn new(tags: &[&str], dry_run_output: &str) -> UpdateHost {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for sub in ["machine", "releases", "bin"] {
+            fs::create_dir(root.join(sub)).unwrap();
+        }
+        fs::write(root.join("machine/flake.nix"), PINNED).unwrap();
+        fs::write(root.join("machine/flake.lock"), "OLD").unwrap();
+        fs::write(root.join("dry-run.txt"), dry_run_output).unwrap();
+        let nix = root.join("bin/nix");
+        fs::write(
+            &nix,
+            "#!/bin/sh\n\
+             echo \"$*\" >> \"$FAKE_NIX_LOG\"\n\
+             case \"$1 $2\" in\n\
+             'flake update') printf NEW > \"$4/flake.lock\" ;;\n\
+             'build --dry-run') cat \"$FAKE_NIX_DRY\" >&2 ;;\n\
+             *) exit 1 ;;\n\
+             esac\n",
+        )
+        .unwrap();
+        fs::set_permissions(&nix, fs::Permissions::from_mode(0o755)).unwrap();
+        let git = |args: &[&str]| {
+            let o = Command::new("git")
+                .current_dir(root.join("releases"))
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                o.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "release"]);
+        for tag in tags {
+            git(&["tag", tag]);
+        }
+        UpdateHost { dir }
+    }
+
+    fn flake(&self) -> PathBuf {
+        self.dir.path().join("machine")
+    }
+
+    fn nix_calls(&self) -> Vec<String> {
+        fs::read_to_string(self.dir.path().join("nix.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn run(&self, state: &Path, args: &[&str]) -> Output {
+        let root = self.dir.path();
+        let path = format!(
+            "{}:{}",
+            root.join("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .arg("--file")
+            .arg(state)
+            .arg("--flake")
+            .arg(self.flake())
+            .arg("--releases-from")
+            .arg(root.join("releases"))
+            .args(args)
+            .env("PATH", path)
+            .env("FAKE_NIX_LOG", root.join("nix.log"))
+            .env("FAKE_NIX_DRY", root.join("dry-run.txt"))
+            .output()
+            .unwrap()
+    }
+
+    /// The flake files are as the machine had them.
+    fn assert_untouched(&self) {
+        assert_eq!(
+            fs::read_to_string(self.flake().join("flake.nix")).unwrap(),
+            PINNED
+        );
+        assert_eq!(
+            fs::read_to_string(self.flake().join("flake.lock")).unwrap(),
+            "OLD"
+        );
+    }
+}
+
+const CHEAP: &str = "this derivation will be built:\n  /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-vexctl-0.2.0.drv\n";
+const HEAVY: &str = "these 2 derivations will be built:\n  /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-linux-6.14.2.drv\n  /nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-vexctl-0.2.0.drv\n";
+
+#[test]
+fn an_allowed_update_targets_the_newest_release_and_changes_nothing_when_checked() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.1.0", "v0.2.0", "v0.10.0", "v1.0.0-rc1"], CHEAP);
+    let o = host.run(&f, &["update", "--check", "--json"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v = json_out(&o);
+    assert_eq!(v["releaseFrom"], "v0.1.0");
+    assert_eq!(v["releaseTo"], "v0.10.0");
+    assert_eq!(v["blocked"], false);
+    assert_eq!(v["localBuilds"], 1);
+    host.assert_untouched();
+    let calls = host.nix_calls();
+    assert!(calls[0].starts_with("flake update --flake "), "{calls:?}");
+    assert!(
+        calls[0].ends_with(" vexos"),
+        "update moves only vexos: {calls:?}"
+    );
+    assert!(
+        calls[1].starts_with("build --dry-run --no-link "),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_heavy_update_is_blocked_with_the_reason_and_changes_nothing() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.1.0", "v0.2.0"], HEAVY);
+    let o = host.run(&f, &["update", "--check", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let v = json_out(&o);
+    assert_eq!(v["ok"], false);
+    assert_eq!(v["blocked"], true);
+    assert_eq!(v["heavy"], serde_json::json!(["linux-6.14.2"]));
+    assert_eq!(v["releaseTo"], "v0.2.0");
+    assert!(v["errors"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("linux-6.14.2"));
+    host.assert_untouched();
+}
+
+#[test]
+fn update_all_moves_every_input_and_a_current_release_stays_put() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.1.0"], CHEAP);
+    let v = json_out(&host.run(&f, &["update-all", "--check", "--json"]));
+    assert_eq!(v["releaseTo"], "v0.1.0");
+    assert!(
+        !host.nix_calls()[0].ends_with(" vexos"),
+        "update-all names no input: {:?}",
+        host.nix_calls()
+    );
+}
+
+#[test]
+fn a_flake_without_a_release_pin_is_refused_untouched() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.1.0"], CHEAP);
+    fs::write(host.flake().join("flake.nix"), "{ }").unwrap();
+    let o = host.run(&f, &["update", "--check", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(json_out(&o)["ok"], false);
+    assert!(host.nix_calls().is_empty());
+}

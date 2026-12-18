@@ -4,6 +4,7 @@ mod migrate;
 mod path;
 mod state;
 mod system;
+mod update;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -38,6 +39,15 @@ struct Cli {
     #[arg(long, global = true, hide = true, default_value = "/etc/nixos")]
     flake: PathBuf,
 
+    /// Git repository whose tags are the releases.
+    #[arg(
+        long,
+        global = true,
+        hide = true,
+        default_value = "https://github.com/VictoryTek/VexOS"
+    )]
+    releases_from: String,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -70,6 +80,18 @@ enum Command {
         /// Print the commands and run nothing.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Move to the newest release, then rebuild, unless that needs hours of local builds.
+    Update {
+        /// Report what an update would do and change nothing.
+        #[arg(long)]
+        check: bool,
+    },
+    /// Like update, and also bring every other flake input up to date.
+    UpdateAll {
+        /// Report what an update would do and change nothing.
+        #[arg(long)]
+        check: bool,
     },
     /// Go back to the previous generation and make it the boot default.
     Rollback {
@@ -229,6 +251,8 @@ fn run(cli: &Cli) -> Result<Outcome> {
         }
         Command::Status => status(cli),
         Command::Rebuild { dry_run } => rebuild(cli, *dry_run),
+        Command::Update { check } => update(cli, false, *check),
+        Command::UpdateAll { check } => update(cli, true, *check),
         Command::Rollback { dry_run } => move_generation(cli, Direction::Previous, *dry_run),
         Command::Rollforward { dry_run } => move_generation(cli, Direction::Next, *dry_run),
         Command::Migrate { check } => {
@@ -366,6 +390,131 @@ impl Runner {
 const BOOT_NOTE: &str = "The display manager changes, so this generation is the next boot default \
 and the running session is untouched. Reboot to start it.";
 
+fn toplevel_attr(cli: &Cli) -> String {
+    format!(
+        "{}#nixosConfigurations.vexos.config.system.build.toplevel",
+        cli.flake.display()
+    )
+}
+
+/// The files an update edits, as they were, so a blocked or failed update leaves them alone.
+struct Snapshot(Vec<(PathBuf, Option<Vec<u8>>)>);
+
+impl Snapshot {
+    fn take(paths: &[PathBuf]) -> Result<Self> {
+        let mut saved = vec![];
+        for p in paths {
+            let content = match fs::read(p) {
+                Ok(c) => Some(c),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e).with_context(|| format!("cannot read {}", p.display())),
+            };
+            saved.push((p.clone(), content));
+        }
+        Ok(Self(saved))
+    }
+
+    fn restore(&self) -> Result<()> {
+        for (p, content) in &self.0 {
+            match content {
+                Some(c) => fs::write(p, c),
+                None => match fs::remove_file(p) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    r => r,
+                },
+            }
+            .with_context(|| format!("cannot restore {}", p.display()))?;
+        }
+        Ok(())
+    }
+}
+
+/// Move the flake to the newest release (and, with `all`, every input), and
+/// rebuild when that is cheap. The flake files are put back when the update
+/// is blocked, fails, or is only checked.
+fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
+    if !check {
+        system::require_root()?;
+    }
+    let flake_nix = cli.flake.join("flake.nix");
+    let saved = Snapshot::take(&[flake_nix.clone(), cli.flake.join("flake.lock")])?;
+    let attempt = (|| -> Result<Outcome> {
+        let text = fs::read_to_string(&flake_nix)
+            .with_context(|| format!("cannot read {}", flake_nix.display()))?;
+        let from = update::pinned(&text)?;
+        let tags = system::capture(&step([
+            "git",
+            "ls-remote",
+            "--tags",
+            "--refs",
+            &cli.releases_from,
+        ]))?;
+        let to = update::newest(&tags)
+            .filter(|n| *n > from)
+            .unwrap_or_else(|| from.clone());
+        if to != from {
+            fs::write(&flake_nix, update::set_pin(&text, &to)?)
+                .with_context(|| format!("cannot write {}", flake_nix.display()))?;
+        }
+        let dir = cli.flake.to_string_lossy();
+        let mut lock = vec!["nix", "flake", "update", "--flake", &dir];
+        if !all {
+            lock.push("vexos");
+        }
+        system::run(
+            &lock.iter().map(|s| s.to_string()).collect::<Step>(),
+            cli.json,
+        )?;
+        let dry = system::capture_stderr(&step([
+            "nix",
+            "build",
+            "--dry-run",
+            "--no-link",
+            &toplevel_attr(cli),
+        ]))?;
+        let plan = update::plan(&dry);
+        let mut fields = json!({
+            "releaseFrom": from.tag(),
+            "releaseTo": to.tag(),
+            "localBuilds": plan.builds.len(),
+        });
+        if let Some((reason, heavy)) = update::block_reason(&plan) {
+            fields["blocked"] = json!(true);
+            fields["heavy"] = json!(heavy);
+            return Ok(Outcome {
+                ok: false,
+                text: String::new(),
+                fields,
+                errors: vec![problem("", reason)],
+            });
+        }
+        fields["blocked"] = json!(false);
+        if check {
+            return Ok(Outcome::ok(
+                format!("update to {} is cheap enough to build here", to.tag()),
+                fields,
+            ));
+        }
+        let mut done = rebuild(cli, false)?;
+        if let (Some(o), Some(f)) = (done.fields.as_object_mut(), fields.as_object()) {
+            o.extend(f.clone());
+        }
+        done.text = format!(
+            "{from} -> {to}\n{}",
+            done.text,
+            from = from.tag(),
+            to = to.tag()
+        );
+        Ok(done)
+    })();
+    // Only a finished, unblocked update keeps the new flake files.
+    let keep = matches!(&attempt, Ok(o) if o.ok) && !check;
+    if !keep {
+        saved.restore()?;
+    }
+    attempt
+}
+
 fn rebuild(cli: &Cli, dry_run: bool) -> Result<Outcome> {
     if !dry_run {
         system::require_root()?;
@@ -375,10 +524,7 @@ fn rebuild(cli: &Cli, dry_run: bool) -> Result<Outcome> {
         json: cli.json,
         steps: vec![],
     };
-    let attr = format!(
-        "{}#nixosConfigurations.vexos.config.system.build.toplevel",
-        cli.flake.display()
-    );
+    let attr = toplevel_attr(cli);
     let build = step(["nix", "build", "--no-link", "--print-out-paths", &attr]);
     let profile = system::profile_system(&cli.profile_dir);
     let (profile, current) = (

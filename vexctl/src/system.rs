@@ -150,6 +150,27 @@ pub fn capture(step: &Step) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Run `step` and return what it printed on stderr (where `nix build --dry-run`
+/// writes its plan).
+pub fn capture_stderr(step: &Step) -> Result<String> {
+    let (prog, args) = step.split_first().expect("a step has a program");
+    let out = Command::new(prog)
+        .args(args)
+        .stdout(Stdio::null())
+        .output()
+        .with_context(|| format!("cannot run {prog}"))?;
+    let text = String::from_utf8_lossy(&out.stderr).into_owned();
+    if !out.status.success() {
+        bail!(
+            "`{}` failed ({}):\n{}",
+            step.join(" "),
+            out.status,
+            text.trim()
+        );
+    }
+    Ok(text)
+}
+
 /// The commands that make `toplevel` take effect as `how` says.
 pub fn activation_steps(toplevel: &Path, how: Activation) -> Vec<Step> {
     let switch = toplevel.join("bin/switch-to-configuration");
