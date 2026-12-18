@@ -546,6 +546,10 @@ fn rebuild_without_root_changes_nothing() {
     ] {
         let o = host.run(&f, &args);
         assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).contains("run it as root"),
+            "{args:?} failed for another reason"
+        );
         assert_eq!(
             fs::read_to_string(&f).unwrap(),
             before,
