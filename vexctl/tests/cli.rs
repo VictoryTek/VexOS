@@ -334,3 +334,226 @@ fn set_to_the_same_value_leaves_the_file_untouched() {
         .success());
     assert_eq!(fs::read(&f).unwrap(), before);
 }
+
+/// A profile directory with generations `gens`, the system profile on `current`,
+/// and a running system. `managers[n]` names the display manager unit of
+/// generation n (None: headless); `running` is the running system's.
+struct Host {
+    dir: tempfile::TempDir,
+}
+
+impl Host {
+    fn new(gens: &[u64], current: u64, managers: &[(u64, &str)], running: Option<&str>) -> Host {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let build = |name: &str, unit: Option<&str>| {
+            let top = root.join(name);
+            let systemd = top.join("etc/systemd/system");
+            fs::create_dir_all(&systemd).unwrap();
+            if let Some(u) = unit {
+                let real = root.join("units").join(u);
+                fs::create_dir_all(real.parent().unwrap()).unwrap();
+                fs::write(&real, "").unwrap();
+                symlink(&real, systemd.join("display-manager.service")).unwrap();
+            }
+        };
+        fs::create_dir(root.join("profiles")).unwrap();
+        for g in gens {
+            let unit = managers.iter().find(|(n, _)| n == g).map(|(_, u)| *u);
+            build(&format!("gen{g}"), unit);
+            symlink(
+                root.join(format!("gen{g}")),
+                root.join(format!("profiles/system-{g}-link")),
+            )
+            .unwrap();
+        }
+        symlink(
+            format!("system-{current}-link"),
+            root.join("profiles/system"),
+        )
+        .unwrap();
+        build("running", running);
+        Host { dir }
+    }
+
+    fn run(&self, state: &Path, args: &[&str]) -> Output {
+        let root = self.dir.path();
+        Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .arg("--file")
+            .arg(state)
+            .arg("--profile-dir")
+            .arg(root.join("profiles"))
+            .arg("--current-system")
+            .arg(root.join("running"))
+            .arg("--flake")
+            .arg(root)
+            .args(args)
+            .output()
+            .unwrap()
+    }
+}
+
+fn steps(v: &Value) -> Vec<String> {
+    v["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            s.as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn status_reports_role_release_and_generation() {
+    let (_d, f) = fixture();
+    let host = Host::new(&[1, 2], 2, &[], None);
+    fs::write(
+        host.dir.path().join("flake.lock"),
+        r#"{"nodes":{"vexos":{"original":{"ref":"v0.1.0"}}}}"#,
+    )
+    .unwrap();
+    let v = json_out(&host.run(&f, &["status", "--json"]));
+    assert_eq!(v["role"], "desktop");
+    assert_eq!(v["hostName"], "vexos-vm");
+    assert_eq!(v["platform"], "qemu");
+    assert_eq!(v["release"], "v0.1.0");
+    assert_eq!(v["generation"], 2);
+}
+
+#[test]
+fn rollback_to_the_same_session_switches_live() {
+    let (_d, f) = fixture();
+    let host = Host::new(
+        &[1, 2],
+        2,
+        &[(1, "gdm.service"), (2, "gdm.service")],
+        Some("gdm.service"),
+    );
+    let o = host.run(&f, &["rollback", "--dry-run", "--json"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v = json_out(&o);
+    assert_eq!(v["generation"], 1);
+    assert_eq!(v["activation"], "switch");
+    assert_eq!(v["rebootRequired"], false);
+    let steps = steps(&v);
+    assert!(steps[0].ends_with("--switch-generation 1"), "{steps:?}");
+    assert!(
+        steps[1].ends_with("system-1-link/bin/switch-to-configuration switch"),
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn rollback_across_a_display_manager_change_waits_for_boot() {
+    let (_d, f) = fixture();
+    let host = Host::new(
+        &[1, 2],
+        2,
+        &[(1, "greetd.service"), (2, "gdm.service")],
+        Some("gdm.service"),
+    );
+    let v = json_out(&host.run(&f, &["rollback", "--dry-run", "--json"]));
+    assert_eq!(v["activation"], "boot");
+    assert_eq!(v["rebootRequired"], true);
+    assert!(steps(&v)[1].ends_with("switch-to-configuration boot"));
+}
+
+#[test]
+fn rollforward_goes_to_the_next_generation_and_headless_changes_wait_for_boot() {
+    let (_d, f) = fixture();
+    let host = Host::new(&[1, 2], 1, &[(2, "gdm.service")], None);
+    let v = json_out(&host.run(&f, &["rollforward", "--dry-run", "--json"]));
+    assert_eq!(v["generation"], 2);
+    assert_eq!(v["activation"], "boot");
+}
+
+#[test]
+fn rollback_from_the_first_generation_fails() {
+    let (_d, f) = fixture();
+    let host = Host::new(&[1, 2], 1, &[], None);
+    let o = host.run(&f, &["rollback", "--dry-run", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let v = json_out(&o);
+    assert_eq!(v["ok"], false);
+    assert!(v["errors"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("no previous generation"));
+}
+
+#[test]
+fn rebuild_dry_run_lists_build_diff_and_profile_steps() {
+    let (_d, f) = fixture();
+    let host = Host::new(&[1], 1, &[], None);
+    let v = json_out(&host.run(&f, &["rebuild", "--dry-run", "--json"]));
+    let steps = steps(&v);
+    assert!(
+        steps[0].starts_with("nix build --no-link --print-out-paths "),
+        "{steps:?}"
+    );
+    assert!(steps[0].ends_with("#nixosConfigurations.vexos.config.system.build.toplevel"));
+    assert!(steps[1].starts_with("nvd diff "));
+    assert!(steps[2].contains("nix-env -p ") && steps[2].contains("--set"));
+    assert!(
+        v.get("activation").is_none(),
+        "activation is known only after the build"
+    );
+}
+
+#[test]
+fn changing_the_system_needs_root() {
+    if std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+        .unwrap_or(1)
+        == 0
+    {
+        return; // running as root, nothing to refuse
+    }
+    let (_d, f) = fixture();
+    let host = Host::new(&[1, 2], 2, &[], None);
+    for cmd in ["rebuild", "rollback", "rollforward"] {
+        let o = host.run(&f, &[cmd]);
+        assert_eq!(o.status.code(), Some(1), "{cmd}");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).contains("run it as root"),
+            "{cmd}"
+        );
+    }
+}
+
+#[test]
+fn rebuild_without_root_changes_nothing() {
+    if std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+        .unwrap_or(1)
+        == 0
+    {
+        return; // running as root, nothing to refuse
+    }
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    let host = Host::new(&[1], 1, &[], None);
+    for args in [
+        &["set", "hostName", "other", "--rebuild"][..],
+        &["unset", "hostName", "--rebuild"][..],
+    ] {
+        let o = host.run(&f, args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&o.stderr).contains("run it as root"),
+            "{args:?} failed for another reason"
+        );
+        assert_eq!(
+            fs::read_to_string(&f).unwrap(),
+            before,
+            "{args:?} wrote the file"
+        );
+    }
+}

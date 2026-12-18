@@ -24,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: cachix/install-nix-action@v32
       - name: Format (nixfmt)
         run: nix shell --inputs-from . nixpkgs#nixfmt -c nixfmt --check $(git ls-files '*.nix')
@@ -39,6 +41,8 @@ jobs:
         run: scripts/ci/check-schema.sh
       - name: Template pinned to the release tag
         run: scripts/ci/check-release.sh
+      - name: Recipes of the last release kept
+        run: scripts/ci/check-recipes.sh
 
   eval:
     name: Evaluate systems and template

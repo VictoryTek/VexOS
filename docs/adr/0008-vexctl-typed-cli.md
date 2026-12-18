@@ -1,6 +1,6 @@
 # 0008. vexctl: one typed CLI in Rust
 
-Status: proposed
+Status: proposed; recipe clause superseded by [0016](0016-vex-recipes.md)
 
 ## Context
 
