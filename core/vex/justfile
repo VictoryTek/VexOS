@@ -1,0 +1,55 @@
+# The core `vex` recipes (docs/adr/0016-vex-recipes.md). Each is one command:
+# anything that needs logic is a vexctl subcommand. Modules add their own
+# recipes after these, from fragments beside the module.
+
+# List the recipes (what `vex` runs on its own).
+[private]
+default:
+    @just --justfile {{ justfile() }} --list --unsorted
+
+# Role, host name, release and generation of this machine.
+[group('System')]
+status:
+    vexctl status
+
+# Build the system from /etc/nixos and activate it.
+[group('System')]
+rebuild:
+    sudo vexctl rebuild
+
+# Go back to the previous generation and make it the boot default.
+[group('System')]
+rollback:
+    sudo vexctl rollback
+
+# Go forward to the next generation and make it the boot default.
+[group('System')]
+rollforward:
+    sudo vexctl rollforward
+
+# After a reboot: remove old generations and collect garbage.
+[group('System')]
+clean:
+    nh clean all --keep 5
+
+# Change the host name and apply it.
+[group('System')]
+[arg('name', pattern='[A-Za-z0-9][A-Za-z0-9.-]*')]
+set-hostname name:
+    sudo vexctl set hostName {{ quote(name) }} --rebuild
+
+# Copy your SSH key to another machine (user@host).
+[group('System')]
+[arg('target', pattern='([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.:-]*', help='user@host')]
+ssh target:
+    ssh-copy-id {{ quote(target) }}
+
+# Reboot now.
+[group('Power')]
+reboot:
+    systemctl reboot
+
+# Power off now.
+[group('Power')]
+shutdown:
+    systemctl poweroff

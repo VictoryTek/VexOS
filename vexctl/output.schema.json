@@ -13,6 +13,19 @@
     "to": { "type": "integer", "minimum": 1 },
     "pending": { "type": "boolean" },
     "migrated": { "type": "boolean" },
+    "steps": {
+      "type": "array",
+      "description": "The commands the command ran, or with --dry-run would run, in order.",
+      "items": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+    },
+    "activation": { "enum": ["switch", "boot"], "description": "switch: applied to the running system. boot: the next boot default only." },
+    "rebootRequired": { "type": "boolean" },
+    "generation": { "type": "integer", "minimum": 1 },
+    "role": { "type": "string" },
+    "hostName": { "type": "string" },
+    "gpu": { "type": "string" },
+    "platform": { "type": "string" },
+    "release": { "type": "string", "description": "The release tag the machine's flake pins vexos to." },
     "errors": {
       "type": "array",
       "items": {

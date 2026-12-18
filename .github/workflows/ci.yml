@@ -39,6 +39,8 @@ jobs:
         run: scripts/ci/check-schema.sh
       - name: Template pinned to the release tag
         run: scripts/ci/check-release.sh
+      - name: Recipes of the last release kept
+        run: scripts/ci/check-recipes.sh
 
   eval:
     name: Evaluate systems and template

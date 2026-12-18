@@ -9,6 +9,7 @@
     ./secrets.nix
     ./security.nix
     ./users.nix
+    ./vex.nix
     ./platform/metal.nix
     ./platform/qemu.nix
   ];

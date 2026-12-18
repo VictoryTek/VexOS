@@ -3,11 +3,17 @@
 mod migrate;
 mod path;
 mod state;
+mod system;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+use system::{step, Activation, Direction, Step};
 
 #[derive(Parser)]
 #[command(version, about = "Typed CLI for the VexOS host state file")]
@@ -20,6 +26,18 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
+    /// Directory holding the system profile and its generations.
+    #[arg(long, global = true, hide = true, default_value = system::PROFILE_DIR)]
+    profile_dir: PathBuf,
+
+    /// The running system.
+    #[arg(long, global = true, hide = true, default_value = system::CURRENT_SYSTEM)]
+    current_system: PathBuf,
+
+    /// Directory of the machine's flake, next to the state file.
+    #[arg(long, global = true, hide = true, default_value = "/etc/nixos")]
+    flake: PathBuf,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -31,9 +49,40 @@ enum Command {
     /// Print one setting, addressed by a dotted key such as boot.loader.
     Get { key: String },
     /// Set a setting. The value is JSON when it parses as JSON, else a string.
-    Set { key: String, value: String },
+    Set {
+        key: String,
+        value: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
     /// Remove a setting, so its default applies again.
-    Unset { key: String },
+    Unset {
+        key: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Show the machine's role, settings, release and current generation.
+    Status,
+    /// Build the system from the flake and activate it.
+    Rebuild {
+        /// Print the commands and run nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Go back to the previous generation and make it the boot default.
+    Rollback {
+        /// Print the commands and run nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Go forward to the next generation and make it the boot default.
+    Rollforward {
+        /// Print the commands and run nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Bring the file to the format version this vexctl reads.
     Migrate {
         /// Change nothing; fail when a migration is pending.
@@ -139,7 +188,11 @@ fn run(cli: &Cli) -> Result<Outcome> {
                 None => Outcome::failed(vec![problem(key.as_str(), "not set")]),
             })
         }
-        Command::Set { key, value } => {
+        Command::Set {
+            key,
+            value,
+            rebuild,
+        } => {
             refuse_immutable(key)?;
             let mut doc = state::load(&cli.file)?;
             let new = serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.clone()));
@@ -148,27 +201,30 @@ fn run(cli: &Cli) -> Result<Outcome> {
             if changed {
                 state::write_checked(&cli.file, &doc)?;
             }
-            Ok(Outcome::ok(
-                format!("{key} set"),
-                json!({ "changed": changed }),
-            ))
+            Ok(after_change(cli, format!("{key} set"), changed, *rebuild)?)
         }
-        Command::Unset { key } => {
+        Command::Unset { key, rebuild } => {
             refuse_immutable(key)?;
             let mut doc = state::load(&cli.file)?;
             let changed = path::unset(&mut doc, key)?;
             if changed {
                 state::write_checked(&cli.file, &doc)?;
             }
-            Ok(Outcome::ok(
+            Ok(after_change(
+                cli,
                 if changed {
                     format!("{key} removed")
                 } else {
                     format!("{key} was not set")
                 },
-                json!({ "changed": changed }),
-            ))
+                changed,
+                *rebuild,
+            )?)
         }
+        Command::Status => status(cli),
+        Command::Rebuild { dry_run } => rebuild(cli, *dry_run),
+        Command::Rollback { dry_run } => move_generation(cli, Direction::Previous, *dry_run),
+        Command::Rollforward { dry_run } => move_generation(cli, Direction::Next, *dry_run),
         Command::Migrate { check } => {
             let doc = state::load(&cli.file)?;
             let from = migrate::file_version(&doc)?;
@@ -206,4 +262,197 @@ fn refuse_immutable(key: &str) -> Result<()> {
         bail!("'{top}' is not changed by set or unset (version: use migrate; stateVersion and role: set at install)");
     }
     Ok(())
+}
+
+/// Report a state change, and rebuild when asked and something changed.
+fn after_change(cli: &Cli, text: String, changed: bool, rebuild_now: bool) -> Result<Outcome> {
+    if !(rebuild_now && changed) {
+        return Ok(Outcome::ok(text, json!({ "changed": changed })));
+    }
+    let mut outcome = rebuild(cli, false)?;
+    if let Some(o) = outcome.fields.as_object_mut() {
+        o.insert("changed".into(), json!(changed));
+    }
+    outcome.text = format!("{text}\n{}", outcome.text);
+    Ok(outcome)
+}
+
+fn status(cli: &Cli) -> Result<Outcome> {
+    let doc = state::load(&cli.file)?;
+    let mut fields = serde_json::Map::new();
+    let mut lines = vec![];
+    for key in ["role", "hostName", "gpu", "platform"] {
+        if let Some(v) = path::get(&doc, key)?.and_then(Value::as_str) {
+            fields.insert(key.into(), json!(v));
+            lines.push(format!("{key}: {v}"));
+        }
+    }
+    if let Some(release) = flake_release(&cli.flake) {
+        lines.push(format!("release: {release}"));
+        fields.insert("release".into(), json!(release));
+    }
+    if let Ok(generation) = system::current_generation(&cli.profile_dir) {
+        lines.push(format!("generation: {generation}"));
+        fields.insert("generation".into(), json!(generation));
+    }
+    Ok(Outcome::ok(lines.join("\n"), Value::Object(fields)))
+}
+
+/// The release tag the machine's flake pins `vexos` to, from its lock file.
+fn flake_release(flake: &Path) -> Option<String> {
+    let lock: Value =
+        serde_json::from_str(&fs::read_to_string(flake.join("flake.lock")).ok()?).ok()?;
+    lock["nodes"]["vexos"]["original"]["ref"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// Runs steps, or only records them for `--dry-run`.
+struct Runner {
+    dry_run: bool,
+    json: bool,
+    steps: Vec<Step>,
+}
+
+impl Runner {
+    fn exec(&mut self, step: Step) -> Result<()> {
+        if !self.dry_run {
+            system::run(&step, self.json)?;
+        }
+        self.steps.push(step);
+        Ok(())
+    }
+
+    /// Make `toplevel` take effect: live when that is safe, else as the next
+    /// boot, with a marker that a reboot is due.
+    fn activate(&mut self, cli: &Cli, toplevel: &Path) -> Result<Activation> {
+        let how = system::decide(
+            system::display_manager(&cli.current_system).as_deref(),
+            system::display_manager(toplevel).as_deref(),
+        );
+        for s in system::activation_steps(toplevel, how) {
+            self.exec(s)?;
+        }
+        if how == Activation::Boot && !self.dry_run {
+            fs::write(system::REBOOT_REQUIRED, "")
+                .with_context(|| format!("cannot write {}", system::REBOOT_REQUIRED))?;
+        }
+        Ok(how)
+    }
+
+    fn fields(&self, activation: Option<Activation>) -> serde_json::Map<String, Value> {
+        let mut f = serde_json::Map::new();
+        f.insert("steps".into(), json!(self.steps));
+        if let Some(a) = activation {
+            f.insert("activation".into(), json!(a.word()));
+            f.insert("rebootRequired".into(), json!(a == Activation::Boot));
+        }
+        f
+    }
+}
+
+const BOOT_NOTE: &str = "The display manager changes, so this generation is the next boot default \
+and the running session is untouched. Reboot to start it.";
+
+fn rebuild(cli: &Cli, dry_run: bool) -> Result<Outcome> {
+    if !dry_run {
+        system::require_root()?;
+    }
+    let mut run = Runner {
+        dry_run,
+        json: cli.json,
+        steps: vec![],
+    };
+    let attr = format!(
+        "{}#nixosConfigurations.vexos.config.system.build.toplevel",
+        cli.flake.display()
+    );
+    let build = step(["nix", "build", "--no-link", "--print-out-paths", &attr]);
+    let profile = system::profile_system(&cli.profile_dir);
+    let (profile, current) = (
+        profile.to_string_lossy(),
+        cli.current_system.to_string_lossy(),
+    );
+    if dry_run {
+        run.steps.push(build);
+        run.steps
+            .push(step(["nvd", "diff", &current, "<built system>"]));
+        run.steps
+            .push(step(["nix-env", "-p", &profile, "--set", "<built system>"]));
+        return Ok(Outcome::ok(
+            render(&run.steps),
+            Value::Object(run.fields(None)),
+        ));
+    }
+    let built = PathBuf::from(system::capture(&build)?.lines().last().unwrap_or_default());
+    run.steps.push(build);
+    // The diff is for the person reading; a failure of nvd does not stop the switch.
+    let _ = run.exec(step(["nvd", "diff", &current, &built.to_string_lossy()]));
+    run.exec(step([
+        "nix-env",
+        "-p",
+        &profile,
+        "--set",
+        &built.to_string_lossy(),
+    ]))?;
+    let how = run.activate(cli, &built)?;
+    Ok(Outcome::ok(
+        if how == Activation::Boot {
+            BOOT_NOTE
+        } else {
+            "system switched"
+        },
+        Value::Object(run.fields(Some(how))),
+    ))
+}
+
+fn move_generation(cli: &Cli, direction: Direction, dry_run: bool) -> Result<Outcome> {
+    if !dry_run {
+        system::require_root()?;
+    }
+    let gens = system::generations(&cli.profile_dir)?;
+    let here = system::current_generation(&cli.profile_dir)?;
+    let Some(target) = system::neighbour(&gens, here, direction) else {
+        let which = match direction {
+            Direction::Previous => "previous",
+            Direction::Next => "next",
+        };
+        return Ok(Outcome::failed(vec![problem(
+            "",
+            format!("no {which} generation after generation {here}"),
+        )]));
+    };
+    let mut run = Runner {
+        dry_run,
+        json: cli.json,
+        steps: vec![],
+    };
+    let profile = system::profile_system(&cli.profile_dir);
+    run.exec(step([
+        "nix-env",
+        "-p",
+        &profile.to_string_lossy(),
+        "--switch-generation",
+        &target.to_string(),
+    ]))?;
+    let toplevel = cli.profile_dir.join(format!("system-{target}-link"));
+    let how = run.activate(cli, &toplevel)?;
+    let mut fields = run.fields(Some(how));
+    fields.insert("generation".into(), json!(target));
+    Ok(Outcome::ok(
+        if how == Activation::Boot {
+            BOOT_NOTE.to_string()
+        } else {
+            format!("switched to generation {target}")
+        },
+        Value::Object(fields),
+    ))
+}
+
+fn render(steps: &[Step]) -> String {
+    steps
+        .iter()
+        .map(|s| s.join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
 }

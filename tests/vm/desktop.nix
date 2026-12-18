@@ -11,6 +11,8 @@ pkgs.testers.runNixOSTest {
       hardware = ../stub-hardware.nix;
       state = builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json);
     };
+    # A module's recipes join the core ones (docs/adr/0016-vex-recipes.md).
+    programs.vex.fragments = [ ../vex-fragment.just ];
     virtualisation = {
       memorySize = 4096;
       cores = 2;
@@ -49,6 +51,16 @@ pkgs.testers.runNixOSTest {
     with subtest("no SSH keys are baked into the build"):
         machine.fail("test -s /root/.ssh/authorized_keys")
         machine.fail("find /etc/ssh/authorized_keys.d -type f -size +0 | grep .")
+
+    with subtest("vex lists the core and the module recipes"):
+        recipes = machine.succeed("vex --list")
+        for name in ["status", "rebuild", "rollback", "rollforward", "clean", "set-hostname", "ssh", "reboot", "shutdown", "fragment-recipe"]:
+            assert name in recipes, f"vex --list lacks {name!r}: {recipes}"
+
+    with subtest("vexctl reports the role and refuses to change the system as a plain user"):
+        status = machine.succeed("vexctl --file ${../fixtures/desktop-qemu/vexos.json} --json status")
+        assert '"role":"desktop"' in status.replace(" ", ""), status
+        machine.fail("su vex -c 'vexctl rebuild'")
 
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(

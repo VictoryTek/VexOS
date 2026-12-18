@@ -19,6 +19,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0013. Hosts follow releases; a private fleet repo tests real machines](0013-releases-and-fleet.md) (proposed)
 - [0014. garnix is the binary cache](0014-garnix-binary-cache.md) (superseded by 0015)
 - [0015. No hosted binary cache until Harmonia](0015-no-hosted-binary-cache.md) (accepted)
+- [0016. Recipes: a thin `vex` command over vexctl](0016-vex-recipes.md) (accepted)
 
 ## Template
 

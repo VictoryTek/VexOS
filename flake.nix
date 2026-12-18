@@ -29,7 +29,7 @@
       # through template/flake.nix instead.
       nixosConfigurations = vexos.fixtureSystems ./tests/fixtures;
 
-      # vexctl is in no system's closure; only `nix build` and `nix run` compile it.
+      # `nix build` and `nix run` build vexctl; every system also installs it (core/vex.nix).
       packages.${system} = {
         vexctl = vexctl.package;
         default = vexctl.package;

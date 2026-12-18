@@ -52,5 +52,15 @@ expect_fail "release check on a wrong tag" "is not v" \
   "$repo/scripts/ci/check-release.sh" --tag v9.9.9
 expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \
   "$repo/scripts/ci/check-doc-refs.sh" "$repo/tests/lint/broken-link.md"
+expect_fail "recipe check on a removed and a renamed-parameter recipe" "'rollback' from the last release is missing" \
+  "$repo/scripts/ci/check-recipes.sh" "$repo/tests/lint/recipes-old.just" "$repo/tests/lint/recipes-removed.just"
+expect_fail "recipe check on a renamed parameter" "'ssh target' from the last release" \
+  "$repo/scripts/ci/check-recipes.sh" "$repo/tests/lint/recipes-old.just" "$repo/tests/lint/recipes-removed.just"
+if "$repo/scripts/ci/check-recipes.sh" "$repo/tests/lint/recipes-old.just" "$repo/tests/lint/recipes-added.just" >/dev/null 2>&1; then
+  echo "test-lints: recipe check accepted an added recipe, as expected"
+else
+  echo "test-lints: recipe check on tests/lint/recipes-added.just failed but must pass" >&2
+  status=1
+fi
 
 exit "$status"
