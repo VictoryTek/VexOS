@@ -527,3 +527,29 @@ fn changing_the_system_needs_root() {
         );
     }
 }
+
+#[test]
+fn rebuild_without_root_changes_nothing() {
+    if std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+        .unwrap_or(1)
+        == 0
+    {
+        return; // running as root, nothing to refuse
+    }
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    let host = Host::new(&[1], 1, &[], None);
+    for args in [
+        ["set", "hostName", "other", "--rebuild"],
+        ["unset", "hostName", "--rebuild", "--json"],
+    ] {
+        let o = host.run(&f, &args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}");
+        assert_eq!(
+            fs::read_to_string(&f).unwrap(),
+            before,
+            "{args:?} wrote the file"
+        );
+    }
+}

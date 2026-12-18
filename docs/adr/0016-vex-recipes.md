@@ -24,6 +24,7 @@ Recipe names and parameter names in the last release stay. `vexctl` JSON output 
 
 - The justfile stays small enough to read, and recipes are as testable as `vexctl`.
 - `vex` works in any directory and never collides with a project's justfile.
+- Any change to the display manager's unit, including an ordinary release bump, makes a rebuild take effect at the next boot instead of live. That is conservative on purpose: a live swap is the black-screen case.
 - A module's recipes ship and change with the module, so a module pull request owns them.
 - A renamed or removed recipe needs a major release and a record, because the check fails otherwise.
 - Muscle memory for `just <recipe>` and the dropped recipes breaks once; VexPortal and Up need new versions.

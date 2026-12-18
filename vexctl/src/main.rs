@@ -194,6 +194,9 @@ fn run(cli: &Cli) -> Result<Outcome> {
             rebuild,
         } => {
             refuse_immutable(key)?;
+            if *rebuild {
+                system::require_root()?;
+            }
             let mut doc = state::load(&cli.file)?;
             let new = serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.clone()));
             let changed = path::get(&doc, key)? != Some(&new);
