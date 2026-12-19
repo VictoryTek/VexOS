@@ -1,10 +1,11 @@
 # Security defaults every role keeps (docs/adr/0007-no-personal-data-and-sops-secrets.md).
 # tests/vm/desktop.nix asserts them on a running system.
+{ config, ... }:
 {
   services.openssh = {
     enable = true;
     settings = {
-      PasswordAuthentication = false;
+      PasswordAuthentication = config.vexos.ssh.passwordLogin;
       KbdInteractiveAuthentication = false;
       PermitRootLogin = "no";
     };
