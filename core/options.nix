@@ -41,6 +41,24 @@ in
       description = "What the system runs on: real hardware or a QEMU/KVM guest.";
     };
 
+    locale = mkOption {
+      type = types.strMatching "[A-Za-z_]+(\\.[A-Za-z0-9-]+)?";
+      default = "en_US.UTF-8";
+      description = "System locale, for example en_US.UTF-8. Set at install.";
+    };
+
+    timeZone = mkOption {
+      type = types.nullOr types.nonEmptyStr;
+      default = null;
+      description = "IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install.";
+    };
+
+    ssh.passwordLogin = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Allow password login over SSH for the primary user. Off by default; root can never log in over SSH.";
+    };
+
     kernel = mkOption {
       type = types.enum [
         "latest"

@@ -23,6 +23,17 @@ pkgs.testers.runNixOSTest {
     users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
   };
 
+  # Same system with SSH password login switched on by the setting.
+  nodes.sshpw = {
+    imports = vexos.vexosModules {
+      hardware = ../stub-hardware.nix;
+      state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json)) // {
+        ssh.passwordLogin = true;
+      };
+    };
+    users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
+  };
+
   testScript = ''
     machine.wait_for_unit("multi-user.target")
     machine.wait_for_unit("display-manager.service")
@@ -47,6 +58,16 @@ pkgs.testers.runNixOSTest {
             "permitemptypasswords no",
         ]:
             assert setting in sshd, f"sshd -T lacks {setting!r}; first lines: {sshd[:6]}"
+
+    with subtest("vexos.ssh.passwordLogin turns password login on, root login stays off"):
+        sshpw.wait_for_unit("sshd.service")
+        sshd = sshpw.succeed("sshd -T -f /etc/ssh/sshd_config").lower().splitlines()
+        for setting in ["passwordauthentication yes", "permitrootlogin no", "permitemptypasswords no"]:
+            assert setting in sshd, f"sshd -T lacks {setting!r} with passwordLogin on"
+
+    with subtest("locale and timezone come from the state file"):
+        assert "de_DE.UTF-8" in machine.succeed("localectl status"), "locale not applied"
+        assert "Europe/Berlin" in machine.succeed("timedatectl show -p Timezone --value"), "timezone not applied"
 
     with subtest("no SSH keys are baked into the build"):
         machine.fail("test -s /root/.ssh/authorized_keys")

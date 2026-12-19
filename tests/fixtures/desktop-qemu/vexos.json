@@ -5,5 +5,7 @@
   "hostName": "vexos-vm",
   "role": "desktop",
   "platform": "qemu",
+  "locale": "de_DE.UTF-8",
+  "timeZone": "Europe/Berlin",
   "user": { "name": "vex" }
 }

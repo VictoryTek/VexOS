@@ -69,7 +69,7 @@ These follow from the redesign itself. Details go in the decision records.
 | Extra binary caches (Proxmox, Noctalia) | `nix-proxmox-cache.nix`, `nix-noctalia-cache.nix`, `flake.nix` `nixConfig` | Keep | Each follows its feature. |
 | Attic and Harmonia cache client options | `nix.nix` (`vexos.attic`, `vexos.harmonia`) | Change | Harmonia only (see section 8). |
 | Primary user (`nimda`, uid 1000) | `users.nix` | Change | User name and password are collected by the installer, not hard-coded. |
-| Locale and timezone | `locale.nix` | Change | Set by the installer. |
+| Locale and timezone | `locale.nix` | Change | `vexos.locale` and `vexos.timeZone`, set by the installer. |
 | Branding (Plymouth, logos, wallpapers, distro name) | `branding.nix`, `branding-display.nix`, `files/`, `wallpapers/` | Keep | |
 | ntfy event notifications | `notify.nix` | Keep | |
 | AppImage support | `appimage.nix` | Keep | |
@@ -83,8 +83,8 @@ These follow from the redesign itself. Details go in the decision records.
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
 | NetworkManager, resolved, Avahi, firewall | `network.nix` | Keep | |
-| SSH server with password login on | `network.nix` | Change | Password login off; keys added by the installer. |
-| Your personal SSH key installed on every host | `authorized_keys`, `network.nix` | Drop | Anyone installing VexOS would give that key access. Keys come from the installer or the state file. |
+| SSH server with password login on | `network.nix` | Change | Password login is a setting (`vexos.ssh.passwordLogin`), off by default; the installer asks. Keys are added later through `user.sshKeys`. |
+| Your personal SSH key installed on every host | `authorized_keys`, `network.nix` | Drop | Anyone installing VexOS would give that key access. Keys come from the state file. |
 | Tailscale on every role | `network.nix`, `just setup-tailscale` | Change | A setting, on by default for your machines. |
 | Static IP | `just static-ip` | Keep | |
 | SMB/NFS share discovery in Files | `network-desktop.nix` | Keep | |
