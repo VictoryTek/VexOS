@@ -39,6 +39,8 @@ jobs:
         run: scripts/ci/check-doc-refs.sh
       - name: State-file schema
         run: scripts/ci/check-schema.sh
+      - name: Fixture per role, GPU and platform value
+        run: scripts/ci/check-fixtures.sh
       - name: Template pinned to the release tag
         run: scripts/ci/check-release.sh
       - name: Recipes of the last release kept
