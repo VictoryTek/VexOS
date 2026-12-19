@@ -1,0 +1,7 @@
+{
+  "properties": {
+    "role": { "enum": ["desktop", "server"] },
+    "gpu": { "enum": ["none", "amd"] },
+    "platform": { "enum": ["metal", "qemu"] }
+  }
+}

@@ -28,4 +28,4 @@ Every option is declared in one module that every system imports. Implementation
 
 ## Enforced by
 
-Partly enforced. The schema and the option types reject unknown values (`scripts/ci/check-schema.sh`). CI evaluates the `desktop-qemu` and `desktop-metal` fixtures. Each new role, GPU or platform value adds a fixture in `tests/fixtures/`; not yet checked automatically.
+Enforced. The schema and the option types reject unknown values (`scripts/ci/check-schema.sh`). CI evaluates the `desktop-qemu` and `desktop-metal` fixtures. Each new role, GPU or platform value adds a fixture in `tests/fixtures/` that sets it explicitly. Enforced by `scripts/ci/check-fixtures.sh`.

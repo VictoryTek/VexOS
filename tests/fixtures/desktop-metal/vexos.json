@@ -4,6 +4,7 @@
   "stateVersion": "26.11",
   "hostName": "vexos-desktop",
   "role": "desktop",
+  "gpu": "none",
   "platform": "metal",
   "kernel": "lts",
   "boot": { "loader": "grub", "firmware": "bios", "device": "/dev/sda" },
