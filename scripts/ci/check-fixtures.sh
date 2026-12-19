@@ -12,12 +12,15 @@ fixtures="${2:-$repo/tests/fixtures}"
 status=0
 
 for key in role gpu platform; do
-  mapfile -t values < <(jq -r --arg k "$key" '.properties[$k].enum[]' "$schema")
-  mapfile -t used < <(
-    for f in "$fixtures"/*/vexos.json; do
-      jq -r --arg k "$key" '.[$k] // empty' "$f"
-    done | sort -u
-  )
+  if ! out="$(jq -er --arg k "$key" '.properties[$k].enum[]' "$schema")"; then
+    echo "fixtures: $schema has no enum for '$key'" >&2
+    exit 1
+  fi
+  mapfile -t values <<<"$out"
+  used=()
+  for f in "$fixtures"/*/vexos.json; do
+    used+=("$(jq -r --arg k "$key" '.[$k] // empty' "$f")")
+  done
   for value in "${values[@]}"; do
     if ! printf '%s\n' "${used[@]}" | grep -qxF -- "$value"; then
       echo "fixtures: no fixture in ${fixtures#"$repo"/} sets $key = $value (docs/adr/0004-composable-settings.md)" >&2

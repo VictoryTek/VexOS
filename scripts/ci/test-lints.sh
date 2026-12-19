@@ -52,6 +52,8 @@ expect_fail "release check on a wrong tag" "is not v" \
   "$repo/scripts/ci/check-release.sh" --tag v9.9.9
 expect_fail "fixture check on tests/lint/fixtures-missing" "no fixture in tests/lint/fixtures-missing/fixtures sets role = server" \
   "$repo/scripts/ci/check-fixtures.sh" "$repo/tests/lint/fixtures-missing/schema.json" "$repo/tests/lint/fixtures-missing/fixtures"
+expect_fail "fixture check on a schema without an enum" "has no enum for 'role'" \
+  "$repo/scripts/ci/check-fixtures.sh" "$repo/tests/lint/fixtures-no-enum.json" "$repo/tests/lint/fixtures-missing/fixtures"
 expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \
   "$repo/scripts/ci/check-doc-refs.sh" "$repo/tests/lint/broken-link.md"
 expect_fail "recipe check on a removed and a renamed-parameter recipe" "'rollback' from the last release is missing" \
