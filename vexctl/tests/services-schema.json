@@ -126,7 +126,7 @@
     },
     "locale": {
       "description": "System locale, for example en_US.UTF-8. Set at install.",
-      "pattern": "^(?:[A-Za-z_]+(\\.[A-Za-z0-9-]+)?)$",
+      "pattern": "^(?:[A-Za-z_]+(\\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?)$",
       "type": "string"
     },
     "platform": {

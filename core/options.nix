@@ -42,7 +42,7 @@ in
     };
 
     locale = mkOption {
-      type = types.strMatching "[A-Za-z_]+(\\.[A-Za-z0-9-]+)?";
+      type = types.strMatching "[A-Za-z_]+(\\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?";
       default = "en_US.UTF-8";
       description = "System locale, for example en_US.UTF-8. Set at install.";
     };
