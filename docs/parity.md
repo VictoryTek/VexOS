@@ -237,7 +237,7 @@ Every module is opt-in (`vexos.server.<name>.enable`). Overlapping services are 
 
 | Item | Where | Proposal | Reason |
 |---|---|---|---|
-| One-line installer (existing NixOS or live ISO, unattended flags, resume) | `scripts/install.sh`, `scripts/bare-metal-install.sh`, `scripts/lib/*`, `template/disko-layout.nix`, `disko` input | Change | Same experience, rebuilt on `vexctl` + disko for every role. |
+| One-line installer (existing NixOS or live ISO, unattended flags, resume) | `scripts/install.sh`, `scripts/bare-metal-install.sh`, `scripts/lib/*`, `template/disko-layout.nix`, `disko` input | Change | Same experience, rebuilt as `vexctl install` (ADR 0018): the `disko` package from nixpkgs, one layout per role, no flake input. |
 | Migrate an existing system to stateless | `scripts/migrate-to-stateless.sh` | Drop | Role changes are reinstalls. |
 | Cache-aware update (stops before hours-long builds) | `pkgs/vexos-update`, `just update`, `just update-all` | Change | Moves into `vexctl update` and `update-all`: they move to the newest release tag and block with a reason in the JSON output instead of a text prefix (ADR 0016). |
 | Config-only deploy | `pkgs/vexos-deploy`, `just deploy` | Drop | A release-pinned host updates through `update` (ADR 0016). |
@@ -256,7 +256,8 @@ Every module is opt-in (`vexos.server.<name>.enable`). Overlapping services are 
 
 | Input | Proposal | Reason |
 |---|---|---|
-| nixpkgs, nixpkgs-unstable, home-manager, sops-nix, disko | Keep | |
+| nixpkgs, nixpkgs-unstable, home-manager, sops-nix | Keep | |
+| disko | Change | Not a flake input: the installer runs the `disko` package from nixpkgs (ADR 0018). |
 | impermanence | Keep | Ephemeral role. |
 | up, vexportal, vextheater, vex-vpn, gliff, vexos-ai, vexboard, skills | Keep | Your own projects. |
 | proxmox-nixos | Keep | |

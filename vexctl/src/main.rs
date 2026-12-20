@@ -1,5 +1,6 @@
 //! vexctl: the only tool that writes the host state file.
 
+mod install;
 mod migrate;
 mod path;
 mod service;
@@ -126,6 +127,8 @@ enum Command {
     },
     /// Make the host's age key for secrets and print its public recipient.
     SecretsInit,
+    /// Install VexOS: partition a disk from a live ISO, or switch an installed NixOS over.
+    Install(Box<install::InstallArgs>),
     /// Bring the file to the format version this vexctl reads.
     Migrate {
         /// Change nothing; fail when a migration is pending.
@@ -297,6 +300,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
         }
         Command::Service { action } => service(cli, action),
         Command::SecretsInit => secrets_init(cli),
+        Command::Install(args) => install(cli, args),
         Command::Status => status(cli),
         Command::Rebuild { dry_run } => rebuild(cli, *dry_run),
         Command::Update { check } => update(cli, false, *check),
@@ -379,6 +383,182 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
         o.insert("enabled".into(), json!(on));
     }
     Ok(outcome)
+}
+
+/// Install VexOS (docs/adr/0018-installer.md). On a live ISO: partition the
+/// disk (or resume an earlier attempt on it), generate the hardware
+/// configuration, write the state file and wrapper flake, `nixos-install`. On an
+/// installed NixOS: keep its hardware configuration, set the rest aside, write
+/// the same two files and rebuild. Either way the user's password is set from a
+/// hash and root stays locked.
+fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
+    use install::{Ask, Mode};
+    if !args.dry_run {
+        system::require_root()?;
+    }
+    let facts = install::Facts::detect();
+    let mode = args.mode.unwrap_or_else(|| facts.mode());
+    let env = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
+    let a = install::collect(
+        args,
+        mode,
+        &facts,
+        &env,
+        &mut install::Tty,
+        &install::mkpasswd,
+    )?;
+
+    // Everything is checked before the first change.
+    let doc = install::state(&a, state::current_version(), &args.state_version);
+    let problems = state::validate(&doc)?;
+    if !problems.is_empty() {
+        return Err(state::Invalid(problems).into());
+    }
+    let (flake_dir, state_file) = match mode {
+        Mode::Iso => {
+            let dir = args.root.join("etc/nixos");
+            (dir.clone(), dir.join("vexos.json"))
+        }
+        Mode::Existing => (cli.flake.clone(), cli.file.clone()),
+    };
+    let layout = match mode {
+        Mode::Iso => Some(install::layout(&args.profiles_dir, &a.role)?),
+        Mode::Existing => None,
+    };
+    let write_files = || -> Result<()> {
+        fs::create_dir_all(&flake_dir)
+            .with_context(|| format!("cannot create {}", flake_dir.display()))?;
+        state::write_checked(&state_file, &doc)?;
+        fs::copy(&args.template, flake_dir.join("flake.nix"))
+            .with_context(|| format!("cannot write {}", flake_dir.join("flake.nix").display()))?;
+        Ok(())
+    };
+    let login = format!("{}:{}\n", a.user, a.password_hash);
+
+    let mut run = Runner {
+        dry_run: args.dry_run,
+        json: cli.json,
+        steps: vec![],
+    };
+    let mut resumed = false;
+    let mut rebuilt: Vec<Value> = vec![];
+    let mut before_rebuild = 0;
+    match mode {
+        Mode::Iso => {
+            let disk = a.disk.clone().unwrap_or_default();
+            let layout = layout.unwrap_or_default();
+            if !args.dry_run && !Path::new(&disk).exists() {
+                bail!("{disk} does not exist");
+            }
+            if !a.wipe {
+                resumed = system::capture(&install::lsblk_step(&disk))
+                    .ok()
+                    .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                    .is_some_and(|v| install::resumable(&v));
+            }
+            if resumed && !args.yes && !args.dry_run {
+                let q = format!(
+                    "An earlier install attempt is on {disk}. Resume it (yes), or erase the disk and start over (no)?"
+                );
+                resumed = install::Tty.line(&q, Some("yes"))?.starts_with(['y', 'Y']);
+            }
+            if !resumed && !args.yes && !args.dry_run {
+                let q = format!("This ERASES {disk}. Type the disk path to continue");
+                if install::Tty.line(&q, None)? != disk {
+                    bail!("not confirmed; nothing was changed");
+                }
+            }
+            run.exec(install::disko_step(&a, &layout, &args.root, resumed))?;
+            if resumed && !args.dry_run {
+                let old = fs::read_to_string(&state_file)
+                    .ok()
+                    .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+                install::check_resume_role(old.as_ref(), &a.role)?;
+            }
+            run.exec(install::generate_config_step(&args.root))?;
+            if !args.dry_run {
+                write_files()?;
+                // Not used: the wrapper flake is the configuration.
+                let _ = fs::remove_file(flake_dir.join("configuration.nix"));
+            }
+            run.exec(install::lock_step(&flake_dir))?;
+            run.exec(install::install_step(&flake_dir, &args.root))?;
+            run.exec_stdin(install::chpasswd_step(Some(&args.root)), &login)?;
+        }
+        Mode::Existing => {
+            if !args.dry_run {
+                let aside = files_aside(&flake_dir)?;
+                write_files()?;
+                if let Some(dir) = aside {
+                    eprintln!(
+                        "The previous files in {} are in {}",
+                        flake_dir.display(),
+                        dir.display()
+                    );
+                }
+            }
+            run.exec(install::lock_step(&flake_dir))?;
+            before_rebuild = run.steps.len();
+            let outcome = rebuild(cli, args.dry_run)?;
+            if let Some(Value::Array(s)) = outcome.fields.get("steps") {
+                rebuilt = s.clone();
+            }
+            run.exec_stdin(install::chpasswd_step(None), &login)?;
+            run.exec(install::lock_root_step())?;
+        }
+    }
+    if a.reboot {
+        run.exec(step(["reboot"]))?;
+    }
+    let mut steps: Vec<Value> = run.steps.iter().map(|s| json!(s)).collect();
+    for (i, s) in rebuilt.into_iter().enumerate() {
+        steps.insert(before_rebuild + i, s);
+    }
+    let text = steps
+        .iter()
+        .filter_map(|s| s.as_array())
+        .map(|s| {
+            s.iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(Outcome::ok(
+        text,
+        json!({
+            "mode": mode.as_str(),
+            "resume": resumed,
+            "role": a.role,
+            "hostName": a.hostname,
+            "steps": steps,
+        }),
+    ))
+}
+
+/// Move the regular files of an installed system's flake directory, but its
+/// hardware configuration, into `<dir>.pre-vexos-<time>`. None when there were none.
+fn files_aside(dir: &Path) -> Result<Option<PathBuf>> {
+    let files = install::files_to_back_up(dir)?;
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    let aside = dir.with_file_name(format!("{name}.pre-vexos-{secs}"));
+    fs::create_dir_all(&aside)?;
+    for f in files {
+        let to = aside.join(f.file_name().unwrap_or_default());
+        fs::rename(&f, &to).with_context(|| format!("cannot move {}", f.display()))?;
+    }
+    Ok(Some(aside))
 }
 
 /// Create the host's ed25519 key when it has none (that needs write access to
@@ -470,6 +650,14 @@ impl Runner {
     fn exec(&mut self, step: Step) -> Result<()> {
         if !self.dry_run {
             system::run(&step, self.json)?;
+        }
+        self.steps.push(step);
+        Ok(())
+    }
+
+    fn exec_stdin(&mut self, step: Step, input: &str) -> Result<()> {
+        if !self.dry_run {
+            system::run_with_stdin(&step, input, self.json)?;
         }
         self.steps.push(step);
         Ok(())
