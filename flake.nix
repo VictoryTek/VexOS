@@ -22,21 +22,24 @@
 
       # The installer: `vexctl install` with the tools it runs and this
       # release's disk layouts and wrapper flake (docs/adr/0018-installer.md).
+      installerTools = with pkgs; [
+        disko
+        mkpasswd
+        nixos-install-tools
+        util-linux
+        btrfs-progs
+        dosfstools
+        systemd
+        git
+        nix
+      ];
       installer = pkgs.writeShellApplication {
         name = "vexos-install";
-        runtimeInputs = with pkgs; [
-          vexctl.package
-          disko
-          mkpasswd
-          nixos-install-tools
-          util-linux
-          btrfs-progs
-          dosfstools
-          systemd
-          git
-          nix
-        ];
+        runtimeInputs = [ vexctl.package ] ++ installerTools;
         text = ''
+          # disko evaluates its layout against <nixpkgs>, which a flake-only
+          # system does not define.
+          export NIX_PATH="nixpkgs=${pkgs.path}''${NIX_PATH:+:$NIX_PATH}"
           exec vexctl install \
             --profiles-dir ${./profiles} \
             --template ${./template/flake.nix} \
@@ -76,6 +79,24 @@
         vexctl-lint = vexctl.lint;
         vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
         vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
+        vm-upgrade = import ./tests/vm/upgrade.nix {
+          inherit
+            pkgs
+            nixpkgs
+            sops-nix
+            vexos
+            ;
+        };
+        vm-installer = import ./tests/vm/installer.nix {
+          inherit
+            pkgs
+            vexos
+            self
+            sops-nix
+            installerTools
+            ;
+          vexctl = vexctl.package;
+        };
       };
 
       formatter.${system} = pkgs.nixfmt;

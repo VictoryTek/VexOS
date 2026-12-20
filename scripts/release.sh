@@ -19,3 +19,4 @@ sed -i "s/^\( *version = \"\).*\(\";\)$/\1$version\2/" "$repo/vexctl/package.nix
 sed -i "/^name = \"vexctl\"$/{n;s/^version = \".*\"$/version = \"$version\"/}" "$repo/vexctl/Cargo.lock"
 "$repo/scripts/ci/check-release.sh"
 echo "release: now commit, merge, then: git tag v$version <merge commit> && git push origin v$version"
+echo "release: after tagging, point tests/vm/previous-release.json at the new tag (rev and narHash: nix flake prefetch --json github:VictoryTek/VexOS/v$version)"
