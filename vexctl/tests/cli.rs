@@ -1002,6 +1002,15 @@ fn install_adds_a_reboot_only_when_asked() {
 }
 
 #[test]
+fn install_can_stop_after_formatting_the_disk() {
+    let o = install_dry_run(&["--mode", "iso", "--disk", "/dev/vdz", "--stop-after-format"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let steps = commands(&json_out(&o));
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert!(steps[0].starts_with("disko "), "{steps:?}");
+}
+
+#[test]
 fn unattended_install_without_an_answer_names_the_flag() {
     let o = install_dry_run(&["--mode", "iso"]);
     assert!(!o.status.success());

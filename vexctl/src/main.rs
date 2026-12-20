@@ -489,6 +489,12 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
                 }
             }
             run.exec(install::disko_step(&a, &layout, &args.root, resumed))?;
+            if args.stop_after_format {
+                return Ok(Outcome::ok(
+                    "stopped after formatting",
+                    json!({ "mode": "iso", "resume": resumed, "steps": run.steps }),
+                ));
+            }
             if resumed && !args.dry_run {
                 let old = fs::read_to_string(&state_file)
                     .ok()

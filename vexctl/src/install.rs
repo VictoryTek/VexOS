@@ -107,6 +107,9 @@ pub struct InstallArgs {
     /// The NixOS release this build installs, for example 26.11.
     #[arg(long, hide = true)]
     pub state_version: String,
+    /// Stop after the disk is formatted (the resume test).
+    #[arg(long, hide = true)]
+    pub stop_after_format: bool,
 }
 
 /// What the running machine reveals; the defaults come from here.
