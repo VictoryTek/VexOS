@@ -506,32 +506,58 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
             run.exec_stdin(install::chpasswd_step(Some(&args.root)), &login)?;
         }
         Mode::Existing => {
+            let profile = system::profile_system(&cli.profile_dir);
+            let before = fs::read_link(&profile).ok();
+            let mut aside = None;
             if !args.dry_run {
-                let aside = files_aside(&flake_dir)?;
+                let moved = files_aside(&flake_dir)?;
                 if let Err(e) = write_files() {
-                    aside.restore();
+                    rollback(&moved, &flake_dir, &state_file);
                     return Err(e);
                 }
-                if let Some(dir) = &aside.dir {
+                if let Some(dir) = &moved.dir {
                     eprintln!(
                         "The previous files in {} are in {}",
                         flake_dir.display(),
                         dir.display()
                     );
                 }
+                aside = Some(moved);
             }
-            run.exec(install::lock_step(&flake_dir))?;
-            before_rebuild = run.steps.len();
-            let outcome = rebuild(cli, args.dry_run)?;
-            if let Some(Value::Array(s)) = outcome.fields.get("steps") {
-                rebuilt = s.clone();
+            let built = (|| -> Result<()> {
+                run.exec(install::lock_step(&flake_dir))?;
+                before_rebuild = run.steps.len();
+                let outcome = rebuild(cli, args.dry_run)?;
+                if let Some(Value::Array(s)) = outcome.fields.get("steps") {
+                    rebuilt = s.clone();
+                }
+                Ok(())
+            })();
+            if let Err(e) = built {
+                // A build that failed before the system changed leaves nothing
+                // behind: the old files return and the install can be run again.
+                if let Some(moved) = &aside {
+                    if fs::read_link(&profile).ok() == before {
+                        rollback(moved, &flake_dir, &state_file);
+                        return Err(
+                            e.context("the previous files are back in place; nothing changed")
+                        );
+                    }
+                }
+                return Err(e);
             }
             // A rebuild that only takes effect at the next boot has not created the user yet.
             if !args.dry_run && system::capture(&step(["id", "-u", &a.user])).is_err() {
                 run.exec(install::useradd_step(&a.user))?;
             }
-            run.exec_stdin(install::chpasswd_step(None), &login)?;
-            run.exec(install::lock_root_step())?;
+            let user = a.user.clone();
+            (|| -> Result<()> {
+                run.exec_stdin(install::chpasswd_step(None), &login)?;
+                run.exec(install::lock_root_step())
+            })()
+            .with_context(|| {
+                format!("the system is switched but not finished: run `passwd {user}` and `passwd -l root`")
+            })?;
         }
     }
     if a.reboot {
@@ -562,6 +588,18 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
             "steps": steps,
         }),
     ))
+}
+
+/// Undo `files_aside` and the files written after it.
+fn rollback(aside: &Aside, flake_dir: &Path, state_file: &Path) {
+    for f in [
+        state_file,
+        &flake_dir.join("flake.nix"),
+        &flake_dir.join("flake.lock"),
+    ] {
+        let _ = fs::remove_file(f);
+    }
+    aside.restore();
 }
 
 /// What `files_aside` moved, so a failed install can put it back.
@@ -1042,4 +1080,30 @@ fn render(steps: &[Step]) -> String {
         .map(|s| s.join(" "))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rollback_restores_the_old_files_and_removes_the_new_ones() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("nixos");
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        fs::write(dir.join("hardware-configuration.nix"), "hw").unwrap();
+        fs::write(dir.join("flake.nix"), "old").unwrap();
+
+        let moved = files_aside(&dir).unwrap();
+        assert!(!dir.join("flake.nix").exists() && !dir.join(".git").exists());
+        fs::write(dir.join("flake.nix"), "new").unwrap();
+        fs::write(dir.join("vexos.json"), "{}").unwrap();
+        fs::write(dir.join("flake.lock"), "{}").unwrap();
+
+        rollback(&moved, &dir, &dir.join("vexos.json"));
+        assert_eq!(fs::read_to_string(dir.join("flake.nix")).unwrap(), "old");
+        assert!(dir.join(".git").is_dir());
+        assert!(dir.join("hardware-configuration.nix").exists());
+        assert!(!dir.join("vexos.json").exists() && !dir.join("flake.lock").exists());
+    }
 }
