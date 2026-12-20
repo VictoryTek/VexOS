@@ -115,7 +115,8 @@ pub struct Facts {
     pub virt: Option<String>,
     pub timezone: Option<String>,
     pub mounts: String,
-    pub has_hardware_config: bool,
+    /// `/etc/NIXOS`, which every NixOS system has.
+    pub nixos: bool,
 }
 
 impl Facts {
@@ -126,16 +127,17 @@ impl Facts {
             virt: capture(step(["systemd-detect-virt"])).filter(|v| v != "none"),
             timezone: capture(step(["timedatectl", "show", "-p", "Timezone", "--value"])),
             mounts: fs::read_to_string("/proc/mounts").unwrap_or_default(),
-            has_hardware_config: Path::new("/etc/nixos/hardware-configuration.nix").exists(),
+            nixos: Path::new("/etc/NIXOS").exists(),
         }
     }
 
-    /// A live ISO has no hardware configuration yet and a root held in memory.
+    /// A NixOS live ISO keeps its root in memory. Every other machine is an
+    /// installed one: the disk it runs from is never offered for erasing.
     pub fn mode(&self) -> Mode {
-        if self.has_hardware_config && !root_in_memory(&self.mounts) {
-            Mode::Existing
-        } else {
+        if self.nixos && root_in_memory(&self.mounts) {
             Mode::Iso
+        } else {
+            Mode::Existing
         }
     }
 
@@ -169,7 +171,7 @@ pub trait Ask {
 pub struct Tty;
 
 impl Tty {
-    fn read(&self, question: &str) -> Result<String> {
+    fn read(&self, question: &str, trim: bool) -> Result<String> {
         let mut out = fs::OpenOptions::new()
             .write(true)
             .open("/dev/tty")
@@ -178,7 +180,8 @@ impl Tty {
         out.flush()?;
         let mut line = String::new();
         BufReader::new(fs::File::open("/dev/tty")?).read_line(&mut line)?;
-        Ok(line.trim().to_string())
+        let line = line.trim_end_matches(['\n', '\r']);
+        Ok(if trim { line.trim() } else { line }.to_string())
     }
 
     fn echo(&self, on: bool) -> Result<()> {
@@ -195,7 +198,7 @@ impl Ask for Tty {
     fn line(&mut self, question: &str, default: Option<&str>) -> Result<String> {
         loop {
             let hint = default.map(|d| format!(" [{d}]")).unwrap_or_default();
-            let answer = self.read(&format!("{question}{hint}: "))?;
+            let answer = self.read(&format!("{question}{hint}: "), true)?;
             match (answer.is_empty(), default) {
                 (false, _) => return Ok(answer),
                 (true, Some(d)) => return Ok(d.to_string()),
@@ -206,7 +209,7 @@ impl Ask for Tty {
 
     fn secret(&mut self, question: &str) -> Result<String> {
         self.echo(false)?;
-        let answer = self.read(&format!("{question}: "));
+        let answer = self.read(&format!("{question}: "), false);
         self.echo(true)?;
         println!();
         answer
@@ -308,6 +311,10 @@ impl Resolver<'_> {
             .clone()
             .or_else(|| (self.env)("VEXOS_ANSWER_PASSWORD_HASH"))
         {
+            // A plain password here would be stored as the hash and lock the user out.
+            if !v.starts_with('$') {
+                bail!("--password-hash must be a crypt(3) hash starting with $ (make one with `mkpasswd -m yescrypt`)");
+            }
             return Ok(v);
         }
         if self.yes {
@@ -560,19 +567,52 @@ pub fn lock_root_step() -> Step {
     step(["passwd", "-l", "root"])
 }
 
-/// The files of `dir` an existing system keeps out of the way: everything but
-/// the hardware configuration.
+/// What an existing system keeps out of the way: every file and directory of
+/// `dir` (a `.git` included, which would hide the new flake from Nix) but the
+/// hardware configuration.
 pub fn files_to_back_up(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = vec![];
     for entry in fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
         let p = entry?.path();
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
-        if p.is_file() && name.as_deref() != Some("hardware-configuration.nix") {
+        if p.file_name()
+            .is_some_and(|n| n != "hardware-configuration.nix")
+        {
             out.push(p);
         }
     }
     out.sort();
     Ok(out)
+}
+
+/// The stable `/dev/disk/by-id` name of `disk`, so a rebuild after the disks
+/// are renumbered still finds the boot disk. Falls back to `disk` itself.
+pub fn by_id(dir: &Path, disk: &Path) -> String {
+    let Ok(real) = fs::canonicalize(disk) else {
+        return disk.to_string_lossy().into_owned();
+    };
+    let mut names: Vec<PathBuf> = fs::read_dir(dir)
+        .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
+        .unwrap_or_default();
+    names.sort();
+    let matches = |p: &PathBuf| fs::canonicalize(p).is_ok_and(|r| r == real);
+    let plain = |p: &PathBuf| {
+        p.file_name().is_some_and(|n| {
+            !n.to_string_lossy().starts_with("wwn-")
+                && !n.to_string_lossy().starts_with("nvme-eui.")
+        })
+    };
+    names
+        .iter()
+        .filter(|p| matches(p))
+        .find(|p| plain(p))
+        .or_else(|| names.iter().find(|p| matches(p)))
+        .unwrap_or(&disk.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub fn useradd_step(user: &str) -> Step {
+    step(["useradd", "--create-home", user])
 }
 
 #[cfg(test)]
@@ -606,7 +646,7 @@ mod tests {
             virt: Some("kvm".into()),
             timezone: Some("Europe/Berlin".into()),
             mounts: String::new(),
-            has_hardware_config: false,
+            nixos: true,
         }
     }
 
@@ -738,12 +778,13 @@ mod tests {
     #[test]
     fn modes_follow_the_root_file_system() {
         let mut f = facts();
-        assert_eq!(f.mode(), Mode::Iso);
-        f.has_hardware_config = true;
         f.mounts = "/dev/sda2 / ext4 rw 0 0\n".into();
         assert_eq!(f.mode(), Mode::Existing);
         f.mounts = "tmpfs / tmpfs rw 0 0\n".into();
         assert_eq!(f.mode(), Mode::Iso);
+        // Only a NixOS live system may erase a disk.
+        f.nixos = false;
+        assert_eq!(f.mode(), Mode::Existing);
     }
 
     fn lsblk(esp: &str, root: &str) -> Value {
@@ -794,7 +835,7 @@ mod tests {
     }
 
     #[test]
-    fn backups_skip_the_hardware_configuration() {
+    fn backups_take_directories_and_git_but_not_the_hardware_configuration() {
         let dir = tempfile::tempdir().unwrap();
         for f in [
             "hardware-configuration.nix",
@@ -803,11 +844,44 @@ mod tests {
         ] {
             fs::write(dir.path().join(f), "").unwrap();
         }
+        fs::create_dir(dir.path().join(".git")).unwrap();
+        fs::create_dir(dir.path().join("secrets")).unwrap();
         let names: Vec<_> = files_to_back_up(dir.path())
             .unwrap()
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(names, ["configuration.nix", "flake.nix"]);
+        assert_eq!(names, [".git", "configuration.nix", "flake.nix", "secrets"]);
+    }
+
+    #[test]
+    fn the_boot_disk_gets_its_stable_by_id_name() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let disk = dir.path().join("sda");
+        fs::write(&disk, "").unwrap();
+        let ids = dir.path().join("by-id");
+        fs::create_dir(&ids).unwrap();
+        symlink(&disk, ids.join("wwn-0x1")).unwrap();
+        symlink(&disk, ids.join("ata-MODEL_SERIAL")).unwrap();
+        assert_eq!(
+            by_id(&ids, &disk),
+            ids.join("ata-MODEL_SERIAL").to_string_lossy()
+        );
+        assert_eq!(
+            by_id(&ids, Path::new("/dev/nonexistent")),
+            "/dev/nonexistent"
+        );
+        let other = dir.path().join("sdb");
+        fs::write(&other, "").unwrap();
+        assert_eq!(by_id(&ids, &other), other.to_string_lossy());
+    }
+
+    #[test]
+    fn a_plain_password_is_not_accepted_as_a_hash() {
+        let mut a = args();
+        a.password_hash = Some("hunter2".into());
+        let e = run(&a, Mode::Iso, &no_env).unwrap_err().to_string();
+        assert!(e.contains("starting with $"), "{e}");
     }
 }

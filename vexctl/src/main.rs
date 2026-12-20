@@ -399,7 +399,7 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
     let facts = install::Facts::detect();
     let mode = args.mode.unwrap_or_else(|| facts.mode());
     let env = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
-    let a = install::collect(
+    let mut a = install::collect(
         args,
         mode,
         &facts,
@@ -407,6 +407,12 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
         &mut install::Tty,
         &install::mkpasswd,
     )?;
+    // The boot loader finds its disk by a name that survives renumbering.
+    if !args.dry_run {
+        a.boot_device = a
+            .boot_device
+            .map(|d| install::by_id(Path::new("/dev/disk/by-id"), Path::new(&d)));
+    }
 
     // Everything is checked before the first change.
     let doc = install::state(&a, state::current_version(), &args.state_version);
@@ -433,6 +439,20 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
             .with_context(|| format!("cannot write {}", flake_dir.join("flake.nix").display()))?;
         Ok(())
     };
+    if mode == Mode::Existing && !args.dry_run {
+        if !flake_dir.join("hardware-configuration.nix").is_file() {
+            bail!(
+                "{} has no hardware-configuration.nix: this is not an installed NixOS to switch over; boot the NixOS live ISO and run the installer there",
+                flake_dir.display()
+            );
+        }
+        if state_file.exists() {
+            bail!(
+                "{} exists: this machine already runs VexOS; change it with vexctl set, update or rebuild",
+                state_file.display()
+            );
+        }
+    }
     let login = format!("{}:{}\n", a.user, a.password_hash);
 
     let mut run = Runner {
@@ -488,8 +508,11 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
         Mode::Existing => {
             if !args.dry_run {
                 let aside = files_aside(&flake_dir)?;
-                write_files()?;
-                if let Some(dir) = aside {
+                if let Err(e) = write_files() {
+                    aside.restore();
+                    return Err(e);
+                }
+                if let Some(dir) = &aside.dir {
                     eprintln!(
                         "The previous files in {} are in {}",
                         flake_dir.display(),
@@ -502,6 +525,10 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
             let outcome = rebuild(cli, args.dry_run)?;
             if let Some(Value::Array(s)) = outcome.fields.get("steps") {
                 rebuilt = s.clone();
+            }
+            // A rebuild that only takes effect at the next boot has not created the user yet.
+            if !args.dry_run && system::capture(&step(["id", "-u", &a.user])).is_err() {
+                run.exec(install::useradd_step(&a.user))?;
             }
             run.exec_stdin(install::chpasswd_step(None), &login)?;
             run.exec(install::lock_root_step())?;
@@ -537,12 +564,29 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
     ))
 }
 
-/// Move the regular files of an installed system's flake directory, but its
-/// hardware configuration, into `<dir>.pre-vexos-<time>`. None when there were none.
-fn files_aside(dir: &Path) -> Result<Option<PathBuf>> {
+/// What `files_aside` moved, so a failed install can put it back.
+struct Aside {
+    dir: Option<PathBuf>,
+    moved: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Aside {
+    fn restore(&self) {
+        for (from, to) in &self.moved {
+            let _ = fs::rename(to, from);
+        }
+    }
+}
+
+/// Move everything in an installed system's flake directory but its hardware
+/// configuration into `<dir>.pre-vexos-<time>`.
+fn files_aside(dir: &Path) -> Result<Aside> {
     let files = install::files_to_back_up(dir)?;
     if files.is_empty() {
-        return Ok(None);
+        return Ok(Aside {
+            dir: None,
+            moved: vec![],
+        });
     }
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -554,11 +598,19 @@ fn files_aside(dir: &Path) -> Result<Option<PathBuf>> {
         .unwrap_or_default();
     let aside = dir.with_file_name(format!("{name}.pre-vexos-{secs}"));
     fs::create_dir_all(&aside)?;
+    let mut out = Aside {
+        dir: Some(aside.clone()),
+        moved: vec![],
+    };
     for f in files {
         let to = aside.join(f.file_name().unwrap_or_default());
-        fs::rename(&f, &to).with_context(|| format!("cannot move {}", f.display()))?;
+        if let Err(e) = fs::rename(&f, &to) {
+            out.restore();
+            return Err(e).with_context(|| format!("cannot move {}", f.display()));
+        }
+        out.moved.push((f, to));
     }
-    Ok(Some(aside))
+    Ok(out)
 }
 
 /// Create the host's ed25519 key when it has none (that needs write access to
