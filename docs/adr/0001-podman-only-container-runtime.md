@@ -19,4 +19,4 @@ VexOS runs every container on Podman, on every role. Podman's Docker-compatible 
 
 ## Enforced by
 
-`core/containers.nix` asserts that `virtualisation.docker.enable` is off and `virtualisation.oci-containers.backend` is `podman`, so evaluation fails otherwise. `scripts/ci/test-lints.sh` checks both failures.
+`core/containers.nix` asserts that `virtualisation.docker.enable` and `virtualisation.docker.rootless.enable` are off and `virtualisation.oci-containers.backend` is `podman`, so evaluation fails otherwise. `scripts/ci/test-lints.sh` checks both failures.

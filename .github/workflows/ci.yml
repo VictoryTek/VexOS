@@ -33,7 +33,7 @@ jobs:
         run: nix shell --inputs-from . nixpkgs#shellcheck -c shellcheck $(git ls-files 'scripts/*.sh')
       - name: Structural lints
         run: scripts/ci/lint.sh
-      - name: Lints reject broken trees
+      - name: Lints reject broken trees and Docker
         run: scripts/ci/test-lints.sh
       - name: Documentation links
         run: scripts/ci/check-doc-refs.sh

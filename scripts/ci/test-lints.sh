@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Each lint must reject the broken trees in tests/lint/, for the reason the
 # tree was built to show; a lint that passes everything enforces nothing.
+# Systems that break an evaluation-time rule must also fail to evaluate.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -76,7 +77,8 @@ runtime_case() {
     nix eval "$repo#nixosConfigurations.desktop-qemu.extendModules" --apply \
     "e: (e { modules = [ { $module } ]; }).config.system.build.toplevel.drvPath"
 }
-runtime_case "virtualisation.docker.enable = true;" "Podman is the only container runtime"
-runtime_case 'virtualisation.oci-containers.backend = "docker";' "Podman is the only container runtime"
+runtime_case "virtualisation.docker.enable = true;" "virtualisation.docker.enable is set"
+runtime_case "virtualisation.docker.rootless.enable = true;" "virtualisation.docker.rootless.enable is set"
+runtime_case 'virtualisation.oci-containers.backend = "docker";' 'virtualisation.oci-containers.backend is "docker"'
 
 exit "$status"
