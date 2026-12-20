@@ -22,6 +22,8 @@ let
       ../schema/vexos.schema.json
       ../tests/fixtures
       ../tests/schema-invalid
+      ../profiles
+      ../template/flake.nix
     ];
   };
   common = {

@@ -136,6 +136,29 @@ pub fn run(step: &Step, quiet_stdout: bool) -> Result<()> {
     Ok(())
 }
 
+/// Run `step` with `input` on its stdin; the input stays out of the process list.
+pub fn run_with_stdin(step: &Step, input: &str, quiet_stdout: bool) -> Result<()> {
+    use std::io::Write;
+    let (prog, args) = step.split_first().expect("a step has a program");
+    let mut cmd = Command::new(prog);
+    cmd.args(args).stdin(Stdio::piped());
+    if quiet_stdout {
+        cmd.stdout(Stdio::from(std::io::stderr().as_fd().try_clone_to_owned()?));
+    }
+    let mut child = cmd.spawn().with_context(|| format!("cannot run {prog}"))?;
+    child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(input.as_bytes())
+        .with_context(|| format!("cannot write to {prog}"))?;
+    let status = child.wait()?;
+    if !status.success() {
+        bail!("`{}` failed ({status})", step.join(" "));
+    }
+    Ok(())
+}
+
 /// Run `step` and return what it printed.
 pub fn capture(step: &Step) -> Result<String> {
     let (prog, args) = step.split_first().expect("a step has a program");

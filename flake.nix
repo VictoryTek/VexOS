@@ -19,6 +19,31 @@
       pkgs = nixpkgs.legacyPackages.${system};
       vexos = import ./lib { inherit nixpkgs sops-nix; };
       vexctl = pkgs.callPackage ./vexctl/package.nix { };
+
+      # The installer: `vexctl install` with the tools it runs and this
+      # release's disk layouts and wrapper flake (docs/adr/0018-installer.md).
+      installer = pkgs.writeShellApplication {
+        name = "vexos-install";
+        runtimeInputs = with pkgs; [
+          vexctl.package
+          disko
+          mkpasswd
+          nixos-install-tools
+          util-linux
+          btrfs-progs
+          dosfstools
+          systemd
+          git
+          nix
+        ];
+        text = ''
+          exec vexctl install \
+            --profiles-dir ${./profiles} \
+            --template ${./template/flake.nix} \
+            --state-version ${pkgs.lib.trivial.release} \
+            "$@"
+        '';
+      };
     in
     {
       lib = {
@@ -33,6 +58,7 @@
       packages.${system} = {
         vexctl = vexctl.package;
         default = vexctl.package;
+        inherit installer;
       };
 
       devShells.${system}.default = pkgs.mkShell {

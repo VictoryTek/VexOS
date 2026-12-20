@@ -21,6 +21,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0015. No hosted binary cache until Harmonia](0015-no-hosted-binary-cache.md) (accepted)
 - [0016. Recipes: a thin `vex` command over vexctl](0016-vex-recipes.md) (accepted)
 - [0017. Service catalog in the state file, read by vexctl](0017-service-catalog.md) (accepted)
+- [0018. One installer: `vexctl install`, disko for the disk](0018-installer.md) (proposed)
 
 ## Template
 

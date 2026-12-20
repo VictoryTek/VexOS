@@ -906,3 +906,126 @@ fn secrets_init_creates_a_missing_key_first() {
     assert_eq!(v["created"], true);
     assert!(key.exists() && keys.path().join("ssh_host_ed25519_key.pub").exists());
 }
+
+// ---- install ---------------------------------------------------------------
+
+fn install_dry_run(extra: &[&str]) -> Output {
+    let profiles = repo().join("profiles");
+    let template = repo().join("template/flake.nix");
+    let dir = tempfile::tempdir().unwrap();
+    Command::new(env!("CARGO_BIN_EXE_vexctl"))
+        .arg("--file")
+        .arg(dir.path().join("vexos.json"))
+        .arg("--flake")
+        .arg(dir.path())
+        .arg("--json")
+        .args(["install", "--dry-run", "--yes"])
+        .args(["--role", "desktop", "--hostname", "box", "--user", "vex"])
+        .args(["--password-hash", "$y$j9T$salt$hash"])
+        .args(["--locale", "en_US.UTF-8", "--timezone", "UTC"])
+        .args(["--platform", "qemu", "--state-version", "26.11"])
+        .args(["--firmware", "uefi"])
+        .arg("--profiles-dir")
+        .arg(profiles)
+        .arg("--template")
+        .arg(template)
+        .args(extra)
+        .output()
+        .unwrap()
+}
+
+fn commands(v: &Value) -> Vec<String> {
+    v["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            s.as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn install_on_a_live_iso_lists_partition_install_and_password_steps() {
+    let o = install_dry_run(&["--mode", "iso", "--disk", "/dev/vdz"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v = json_out(&o);
+    assert_eq!(v["mode"], "iso");
+    assert_eq!(v["resume"], false);
+    let c = commands(&v);
+    assert!(
+        c[0].starts_with("disko --mode destroy,format,mount --yes-wipe-all-disks"),
+        "{c:?}"
+    );
+    assert!(c[0].contains("--argstr disk /dev/vdz"), "{c:?}");
+    assert!(c[0].ends_with("profiles/desktop/disk-layout.nix"), "{c:?}");
+    assert!(
+        c.iter()
+            .any(|s| s.starts_with("nixos-generate-config --root /mnt")),
+        "{c:?}"
+    );
+    assert!(
+        c.iter()
+            .any(|s| s.contains("nixos-install") && s.contains("--no-root-passwd")),
+        "{c:?}"
+    );
+    let last = c.last().unwrap();
+    assert_eq!(last, "nixos-enter --root /mnt -- chpasswd -e");
+    // The hash goes in on stdin, never in a command line.
+    assert!(!c.iter().any(|s| s.contains("hash")), "{c:?}");
+}
+
+#[test]
+fn install_on_an_installed_system_rebuilds_and_locks_root() {
+    let o = install_dry_run(&["--mode", "existing"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let v = json_out(&o);
+    assert_eq!(v["mode"], "existing");
+    let c = commands(&v);
+    assert!(c[0].contains("flake lock"), "{c:?}");
+    assert!(
+        c.iter().any(|s| s.starts_with("nix build --no-link")),
+        "{c:?}"
+    );
+    assert_eq!(&c[c.len() - 2..], ["chpasswd -e", "passwd -l root"]);
+}
+
+#[test]
+fn install_adds_a_reboot_only_when_asked() {
+    let o = install_dry_run(&["--mode", "iso", "--disk", "/dev/vdz", "--reboot"]);
+    assert_eq!(commands(&json_out(&o)).last().unwrap(), "reboot");
+}
+
+#[test]
+fn unattended_install_without_an_answer_names_the_flag() {
+    let o = install_dry_run(&["--mode", "iso"]);
+    assert!(!o.status.success());
+    let v = json_out(&o);
+    assert!(
+        v["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--disk"),
+        "{v}"
+    );
+}
+
+#[test]
+fn install_refuses_a_state_that_fails_the_schema() {
+    let o = install_dry_run(&[
+        "--mode",
+        "existing",
+        "--ssh-password-login",
+        "yes",
+        "--bootloader",
+        "grub",
+    ]);
+    assert!(!o.status.success(), "grub on UEFI must fail the schema");
+    let o = install_dry_run(&["--mode", "iso", "--disk", "/dev/vdz", "--role", "gaming"]);
+    assert!(!o.status.success());
+}

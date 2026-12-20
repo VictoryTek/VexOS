@@ -2,7 +2,8 @@
 # Structural lints (docs/adr/0005-declarative-over-imperative.md,
 # docs/adr/0006-one-choice-per-category.md,
 # docs/adr/0011-layers-and-one-way-imports.md,
-# docs/adr/0007-no-personal-data-and-sops-secrets.md).
+# docs/adr/0007-no-personal-data-and-sops-secrets.md,
+# docs/adr/0018-installer.md).
 #
 #   scripts/ci/lint.sh [ROOT]
 #
@@ -113,6 +114,16 @@ for f in "${files[@]}"; do
     fail "$f:$line mentions /etc/nixos/secrets; use config.sops.secrets.<name>.path"
   done < <(grep -n '/etc/nixos/secrets' "$root/$f" || true)
 done
+
+# 7. Every role has a disk layout the installer applies
+#    (docs/adr/0018-installer.md).
+if [[ -d "$root/profiles" ]]; then
+  for d in "$root"/profiles/*/; do
+    [[ -d "$d" ]] || continue
+    [[ -f "$d/disk-layout.nix" ]] ||
+      fail "profiles/$(basename "$d")/ has no disk-layout.nix (the installer needs one per role)"
+  done
+fi
 
 if ((errors)); then
   echo "lint: $errors problem(s)" >&2

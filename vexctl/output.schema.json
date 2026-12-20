@@ -25,6 +25,8 @@
     "hostName": { "type": "string" },
     "gpu": { "type": "string" },
     "platform": { "type": "string" },
+    "mode": { "enum": ["iso", "existing"], "description": "install: a live ISO (partitions a disk) or an installed NixOS (switched in place)." },
+    "resume": { "type": "boolean", "description": "install: true when an earlier attempt's disk layout was reused." },
     "services": {
       "type": "array",
       "description": "service list: every service the release has, and whether it is on.",
