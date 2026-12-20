@@ -1,5 +1,5 @@
 # The last release runs, then the system switches to the candidate on the same
-# state file (docs/adr/0009-test-strategy.md, docs/adr/0013-release-channel-and-fleet-repo.md).
+# state file (docs/adr/0009-ci-builds-and-tests.md, docs/adr/0013-releases-and-fleet.md).
 #
 # Both systems are built here from the release's source (tests/vm/previous-release.json)
 # and from this checkout; the VM has no network, so `vexctl update`'s lookup of
@@ -7,6 +7,9 @@
 # covers is the part only a running system shows: switching a live
 # system from the last release's configuration to the candidate's, and the
 # services answering afterwards.
+#
+# Both systems are evaluated with this checkout's nixpkgs and sops-nix (a test
+# harness node has one nixpkgs), so a nixpkgs bump between releases is not covered.
 #
 # The pin moves to the new release's tag after each release is tagged.
 {
@@ -96,7 +99,7 @@ pkgs.testers.runNixOSTest (
 
       with subtest("the candidate's services answer"):
           machine.wait_for_unit("sshd.service")
-          machine.succeed("systemctl is-active sshd.service")
+          machine.wait_for_open_port(22)
           machine.succeed("id ${state.user.name}")
           root_hash = machine.succeed("getent shadow root | cut -d: -f2").strip()
           assert root_hash.startswith("!") or root_hash == "*", f"root is not locked: {root_hash!r}"

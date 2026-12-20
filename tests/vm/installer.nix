@@ -1,5 +1,5 @@
 # `vexctl install` on a live system with an empty disk, then a boot from that
-# disk (docs/adr/0009-test-strategy.md, docs/adr/0018-installer.md).
+# disk (docs/adr/0009-ci-builds-and-tests.md, docs/adr/0018-installer.md).
 #
 # Offline: the installed system is the one this test builds ahead of time. The
 # test supplies what the real installer would read from the machine and the
