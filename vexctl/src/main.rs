@@ -552,7 +552,7 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
                 }
                 let user = &a.user;
                 return Err(e.context(format!(
-                    "the system profile changed but the activation did not finish: run `vexctl rebuild`, then `passwd {user}` and `passwd -l root`"
+                    "the system profile changed but the activation did not finish: run `vexctl rebuild`, then `useradd --create-home {user}` if `id {user}` fails, `passwd {user}` and `passwd -l root`"
                 )));
             }
             let user = a.user.clone();
@@ -565,7 +565,7 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
                 run.exec(install::lock_root_step())
             })()
             .with_context(|| {
-                format!("the system is switched but not finished: run `passwd {user}` and `passwd -l root`")
+                format!("the system is switched but not finished: run `useradd --create-home {user}` if `id {user}` fails, `passwd {user}` and `passwd -l root`")
             })?;
         }
     }
