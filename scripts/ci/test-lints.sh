@@ -68,4 +68,15 @@ else
   status=1
 fi
 
+# A system that enables Docker or a non-Podman OCI backend must not evaluate
+# (docs/adr/0001-podman-only-container-runtime.md).
+runtime_case() {
+  local module="$1" pattern="$2"
+  expect_fail "evaluation with $module" "$pattern" \
+    nix eval "$repo#nixosConfigurations.desktop-qemu.extendModules" --apply \
+    "e: (e { modules = [ { $module } ]; }).config.system.build.toplevel.drvPath"
+}
+runtime_case "virtualisation.docker.enable = true;" "Podman is the only container runtime"
+runtime_case 'virtualisation.oci-containers.backend = "docker";' "Podman is the only container runtime"
+
 exit "$status"
