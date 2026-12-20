@@ -544,14 +544,17 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
                         );
                     }
                 }
-                return Err(e);
-            }
-            // A rebuild that only takes effect at the next boot has not created the user yet.
-            if !args.dry_run && system::capture(&step(["id", "-u", &a.user])).is_err() {
-                run.exec(install::useradd_step(&a.user))?;
+                let user = &a.user;
+                return Err(e.context(format!(
+                    "the system profile changed but the activation did not finish: run `vexctl rebuild`, then `passwd {user}` and `passwd -l root`"
+                )));
             }
             let user = a.user.clone();
             (|| -> Result<()> {
+                // A rebuild that only takes effect at the next boot has not created the user yet.
+                if !args.dry_run && system::capture(&step(["id", "-u", &a.user])).is_err() {
+                    run.exec(install::useradd_step(&a.user))?;
+                }
                 run.exec_stdin(install::chpasswd_step(None), &login)?;
                 run.exec(install::lock_root_step())
             })()
@@ -600,6 +603,10 @@ fn rollback(aside: &Aside, flake_dir: &Path, state_file: &Path) {
         let _ = fs::remove_file(f);
     }
     aside.restore();
+    if let Some(dir) = &aside.dir {
+        // Only an empty directory goes.
+        let _ = fs::remove_dir(dir);
+    }
 }
 
 /// What `files_aside` moved, so a failed install can put it back.
@@ -1101,6 +1108,10 @@ mod tests {
         fs::write(dir.join("flake.lock"), "{}").unwrap();
 
         rollback(&moved, &dir, &dir.join("vexos.json"));
+        assert!(
+            !moved.dir.as_ref().unwrap().exists(),
+            "the empty backup directory is removed"
+        );
         assert_eq!(fs::read_to_string(dir.join("flake.nix")).unwrap(), "old");
         assert!(dir.join(".git").is_dir());
         assert!(dir.join("hardware-configuration.nix").exists());
