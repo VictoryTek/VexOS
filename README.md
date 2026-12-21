@@ -13,3 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/VictoryTek/VexOS/main/scripts/insta
 It asks for the role, disk, host name, user, password, locale and time zone. For an unattended install give every answer as a flag and add `--yes`; the flags go after `bash -s --`, and `--help` lists them.
 
 Work in progress: the first release is not tagged yet, so the installer cannot find a release to run.
+
+## Options
+
+Every `vexos.json` option is listed in [docs/options.md](docs/options.md).

@@ -50,7 +50,12 @@
     in
     {
       lib = {
-        inherit (vexos) mkVexosSystem vexosModules schema;
+        inherit (vexos)
+          mkVexosSystem
+          vexosModules
+          schema
+          optionDocs
+          ;
       };
 
       # One system per test fixture. CI evaluates these; real machines build

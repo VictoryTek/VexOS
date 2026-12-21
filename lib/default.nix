@@ -97,6 +97,7 @@ let
     );
 
   schema = import ./schema.nix { inherit lib schemaVersion; };
+  optionDocs = import ./option-docs.nix { inherit lib; };
 in
 {
   inherit
@@ -105,5 +106,6 @@ in
     fixtureSystems
     isolationChecks
     schema
+    optionDocs
     ;
 }
