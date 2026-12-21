@@ -79,30 +79,33 @@
         ];
       };
 
-      checks.${system} = vexos.isolationChecks // {
-        vexctl = vexctl.package;
-        vexctl-lint = vexctl.lint;
-        vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
-        vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
-        vm-upgrade = import ./tests/vm/upgrade.nix {
-          inherit
-            pkgs
-            nixpkgs
-            sops-nix
-            vexos
-            ;
-        };
-        vm-installer = import ./tests/vm/installer.nix {
-          inherit
-            pkgs
-            vexos
-            self
-            sops-nix
-            installerTools
-            ;
+      checks.${system} =
+        vexos.isolationChecks
+        // vexos.gpuDisplayChecks
+        // {
           vexctl = vexctl.package;
+          vexctl-lint = vexctl.lint;
+          vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
+          vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
+          vm-upgrade = import ./tests/vm/upgrade.nix {
+            inherit
+              pkgs
+              nixpkgs
+              sops-nix
+              vexos
+              ;
+          };
+          vm-installer = import ./tests/vm/installer.nix {
+            inherit
+              pkgs
+              vexos
+              self
+              sops-nix
+              installerTools
+              ;
+            vexctl = vexctl.package;
+          };
         };
-      };
 
       formatter.${system} = pkgs.nixfmt;
     };

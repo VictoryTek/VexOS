@@ -12,6 +12,10 @@
     ./security.nix
     ./users.nix
     ./vex.nix
+    ./gpu/base.nix
+    ./gpu/amd.nix
+    ./gpu/nvidia.nix
+    ./gpu/intel.nix
     ./platform/metal.nix
     ./platform/qemu.nix
   ];

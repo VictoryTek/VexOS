@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos",
+  "role": "desktop",
+  "nvidia": { "branch": "legacy_535" },
+  "user": { "name": "vex" }
+}
