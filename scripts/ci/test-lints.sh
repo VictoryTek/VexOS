@@ -36,6 +36,7 @@ lint_case implicit-input "flake input 'implicit' is named by no decision record"
 lint_case unrecorded-profile "profiles/unrecorded/ is named by no decision record"
 lint_case superseded-profile "profiles/superseded/ is named by no decision record"
 lint_case layout-missing "profiles/nolayout/ has no disk-layout.nix"
+lint_case history-comment "comment describes history"
 lint_case plaintext-secret-dir "mentions /etc/nixos/secrets"
 lint_case plaintext-secret-path "sets a secret-file option to a literal path"
 if "$repo/scripts/ci/lint.sh" "$repo/tests/lint/sops-secret-ok" >/dev/null 2>&1; then
@@ -56,6 +57,8 @@ expect_fail "fixture check on tests/lint/fixtures-missing" "no fixture in tests/
   "$repo/scripts/ci/check-fixtures.sh" "$repo/tests/lint/fixtures-missing/schema.json" "$repo/tests/lint/fixtures-missing/fixtures"
 expect_fail "fixture check on a schema without an enum" "has no enum for 'role'" \
   "$repo/scripts/ci/check-fixtures.sh" "$repo/tests/lint/fixtures-no-enum.json" "$repo/tests/lint/fixtures-missing/fixtures"
+expect_fail "option docs check on tests/lint/options-stale.md" "is out of date" \
+  "$repo/scripts/ci/check-option-docs.sh" "$repo/tests/lint/options-stale.md"
 expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \
   "$repo/scripts/ci/check-doc-refs.sh" "$repo/tests/lint/broken-link.md"
 expect_fail "recipe check on a removed and a renamed-parameter recipe" "'rollback' from the last release is missing" \

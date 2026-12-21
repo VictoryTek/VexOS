@@ -1,0 +1,21 @@
+# Options
+
+Generated from `core/options.nix` by `scripts/ci/check-option-docs.sh --write`; do not edit by hand.
+Each option is a key of `vexos.json`.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `vexos.boot.device` | `null or non-empty string` | `null` | Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios. |
+| `vexos.boot.firmware` | `one of "uefi", "bios"` | `"uefi"` | Firmware the machine boots with. |
+| `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |
+| `vexos.gpu` | `value "none" (singular enum)` | `"none"` | Graphics driver family. |
+| `vexos.hostName` | `string matching the pattern [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?` | required | Network host name. |
+| `vexos.kernel` | `one of "latest", "lts"` | `"lts"` | Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default. |
+| `vexos.locale` | `string matching the pattern [A-Za-z_]+(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?` | `"en_US.UTF-8"` | System locale, for example en_US.UTF-8. Set at install. |
+| `vexos.platform` | `one of "metal", "qemu"` | `"metal"` | What the system runs on: real hardware or a QEMU/KVM guest. |
+| `vexos.role` | `value "desktop" (singular enum)` | required | What the machine is for. Changing it means a reinstall. |
+| `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |
+| `vexos.stateVersion` | `string matching the pattern [0-9]{2}\.[0-9]{2}` | required | NixOS release this machine was first installed with. Set once by the installer and never changed. |
+| `vexos.timeZone` | `null or non-empty string` | `null` | IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install. |
+| `vexos.user.name` | `string matching the pattern [a-z_][a-z0-9_-]{0,31}` | required | Login name of the machine's primary user. Its password is set at install, not here. |
+| `vexos.user.sshKeys` | `list of non-empty string` | `[ ]` | SSH public keys allowed to log in as the primary user. |
