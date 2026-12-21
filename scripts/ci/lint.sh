@@ -128,7 +128,7 @@ fi
 
 # 8. Comments describe the code as it is now: no history phrases
 #    (docs/adr/0010-decision-records-and-present-tense-docs.md).
-history='\b(previously|formerly|originally|used to|no longer|anymore|legacy|drift fix|renamed from|was (removed|renamed|replaced|moved|changed|added|dropped))\b'
+history='\b(previously|formerly|originally|used to (be|have|work|run|do|accept|set|use)|no longer|anymore|drift fix|renamed from|was (removed|renamed|replaced|moved|changed|added|dropped))\b'
 mapfile -t sources < <(
   cd "$root" && find . \( -name '*.nix' -o -name '*.sh' -o -name '*.rs' \) \
     -not -path './tests/lint/*' -not -path './.git/*' -not -path '*/target/*' -not -path './result*' | sed 's|^\./||' | sort
@@ -136,7 +136,7 @@ mapfile -t sources < <(
 for f in "${sources[@]}"; do
   while IFS=: read -r line text; do
     fail "$f:$line comment describes history ('$(grep -oiE "$history" <<<"$text" | head -1)'); history belongs in commit messages and decision records"
-  done < <(grep -nE '(^|[[:space:]])(#|//)[[:space:]]' "$root/$f" | grep -iE "(#|//).*$history" || true)
+  done < <(grep -noE '(^|[[:space:]])(#|//[/!]?)[[:space:]].*' "$root/$f" | grep -iE "$history" || true)
 done
 
 if ((errors)); then

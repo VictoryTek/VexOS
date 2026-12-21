@@ -1,7 +1,7 @@
 # Options
 
 Generated from `core/options.nix` by `scripts/ci/check-option-docs.sh --write`; do not edit by hand.
-Each option is a key of `vexos.json`.
+Each option is a key of `vexos.json`. A default is the one in `core/`; a role may set its own.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
