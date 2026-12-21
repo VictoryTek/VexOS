@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos",
+  "role": "desktop",
+  "display": "no",
+  "user": { "name": "vex" }
+}

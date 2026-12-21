@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-nvidia-legacy",
+  "role": "desktop",
+  "gpu": "nvidia",
+  "platform": "metal",
+  "nvidia": { "branch": "legacy_580" },
+  "user": { "name": "vex" }
+}

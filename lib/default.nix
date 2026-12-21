@@ -96,6 +96,65 @@ let
       }) profiles
     );
 
+  # The `display` switch of each GPU module, checked on the evaluated options
+  # with display on and off. No server role exists yet to build a headless
+  # system, so these evaluate the desktop profile and read options only.
+  gpuDisplayChecks =
+    let
+      system =
+        gpu: display:
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = {
+            version = schemaVersion;
+            stateVersion = "26.11";
+            hostName = "isolation";
+            role = "desktop";
+            inherit gpu display;
+            user.name = "vex";
+          };
+        }).config;
+      has = list: x: builtins.elem x list;
+      # What each GPU module changes between display on and display off.
+      probes = {
+        amd = c: {
+          "amdgpu in the initrd" = has c.boot.initrd.kernelModules "amdgpu";
+          "LACT" = c.services.lact.enable;
+        };
+        nvidia = c: {
+          "KMS modesetting" = c.hardware.nvidia.modesetting.enable;
+        };
+        intel = c: {
+          "i915 in the initrd" = has c.boot.initrd.kernelModules "i915";
+        };
+      };
+      # What each GPU module keeps with no display.
+      kept = {
+        amd = c: c.environment.variables.AMD_VULKAN_ICD == "RADV";
+        nvidia = c: has c.services.xserver.videoDrivers "nvidia";
+        intel = c: has c.boot.kernelParams "i915.enable_guc=3";
+      };
+    in
+    lib.mapAttrs' (
+      gpu: probe:
+      let
+        on = system gpu true;
+        off = system gpu false;
+        wrong =
+          lib.attrNames (lib.filterAttrs (_: v: !v) (probe on))
+          ++ lib.attrNames (lib.filterAttrs (_: v: v) (probe off))
+          ++ lib.optional (!kept.${gpu} off) "the headless basics";
+      in
+      lib.nameValuePair "gpu-display-${gpu}" (
+        nixpkgs.legacyPackages.x86_64-linux.runCommand "gpu-display-${gpu}" { } (
+          if wrong == [ ] then
+            "touch $out"
+          else
+            "echo 'gpu ${gpu}: wrong with display on or off: ${lib.concatStringsSep ", " wrong}' >&2; exit 1"
+        )
+      )
+    ) probes;
+
   schema = import ./schema.nix { inherit lib schemaVersion; };
   optionDocs = import ./option-docs.nix { inherit lib; };
 in
@@ -105,6 +164,7 @@ in
     vexosModules
     fixtureSystems
     isolationChecks
+    gpuDisplayChecks
     schema
     optionDocs
     ;

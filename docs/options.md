@@ -8,10 +8,12 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.boot.device` | `null or non-empty string` | `null` | Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios. |
 | `vexos.boot.firmware` | `one of "uefi", "bios"` | `"uefi"` | Firmware the machine boots with. |
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |
-| `vexos.gpu` | `value "none" (singular enum)` | `"none"` | Graphics driver family. |
+| `vexos.display` | `boolean` | `true` | Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs. |
+| `vexos.gpu` | `one of "none", "amd", "nvidia", "intel"` | `"none"` | Graphics driver family. |
 | `vexos.hostName` | `string matching the pattern [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?` | required | Network host name. |
 | `vexos.kernel` | `one of "latest", "lts"` | `"lts"` | Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default. |
 | `vexos.locale` | `string matching the pattern [A-Za-z_]+(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?` | `"en_US.UTF-8"` | System locale, for example en_US.UTF-8. Set at install. |
+| `vexos.nvidia.branch` | `one of "latest", "legacy_580"` | `"latest"` | NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs. |
 | `vexos.platform` | `one of "metal", "qemu"` | `"metal"` | What the system runs on: real hardware or a QEMU/KVM guest. |
 | `vexos.role` | `value "desktop" (singular enum)` | required | What the machine is for. Changing it means a reinstall. |
 | `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |

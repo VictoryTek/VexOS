@@ -4,6 +4,7 @@
   "stateVersion": "26.11",
   "hostName": "vexos-vm",
   "role": "desktop",
+  "gpu": "none",
   "platform": "qemu",
   "locale": "de_DE.UTF-8",
   "timeZone": "Europe/Berlin",

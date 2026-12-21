@@ -27,9 +27,29 @@ in
     };
 
     gpu = mkOption {
-      type = types.enum [ "none" ];
+      type = types.enum [
+        "none"
+        "amd"
+        "nvidia"
+        "intel"
+      ];
       default = "none";
       description = "Graphics driver family.";
+    };
+
+    nvidia.branch = mkOption {
+      type = types.enum [
+        "latest"
+        "legacy_580"
+      ];
+      default = "latest";
+      description = "NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs.";
+    };
+
+    display = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs.";
     };
 
     platform = mkOption {
