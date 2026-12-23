@@ -3,3 +3,4 @@
 # One per line: <path> <why no declarative option works>
 core/boot-discovery.nix Firmware entries for other disks need a runtime scan of their partitions; no declarative option lists them.
 core/hardware/asus.nix Boot-time Aura setup, resume-time keyboard lighting and the battery limit write device state at runtime; asusd's only declarative option is the raw text of its RON config, whose layout changes between asusd releases and cannot be tested without ASUS hardware.
+core/notify.nix The notify-failure@ template is the OnFailure handler that posts to ntfy when another unit fails; reacting to a runtime event has no declarative option.

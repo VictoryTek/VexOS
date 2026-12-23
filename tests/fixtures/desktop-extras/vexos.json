@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-extras",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "swap": { "enable": false },
+  "audit": { "enable": true },
+  "notify": { "ntfyUrl": "https://ntfy.example.org/vexos", "tokenFile": "/etc/nixos/ntfy-token" },
+  "user": { "name": "vex" }
+}

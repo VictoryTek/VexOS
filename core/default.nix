@@ -4,13 +4,18 @@
     ./options.nix
     ./boot.nix
     ./boot-discovery.nix
+    ./appimage.nix
+    ./branding.nix
     ./containers.nix
     ./kernel.nix
     ./locale.nix
     ./network.nix
+    ./nosleep.nix
+    ./notify.nix
     ./nix.nix
     ./secrets.nix
     ./security.nix
+    ./system.nix
     ./users.nix
     ./vex.nix
     ./gpu/base.nix

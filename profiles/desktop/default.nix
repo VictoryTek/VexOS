@@ -1,7 +1,10 @@
 # Desktop role: GNOME on GDM.
 { config, lib, ... }:
 {
-  imports = [ ../../core ];
+  imports = [
+    ../../core
+    ./security.nix
+  ];
 
   vexos.kernel = lib.mkDefault "latest";
 

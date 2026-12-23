@@ -89,6 +89,37 @@ pkgs.testers.runNixOSTest {
         refusal = machine.fail("su vex -c 'vexctl rebuild' 2>&1")
         assert "run it as root" in refusal, refusal
 
+    with subtest("performance tuning is applied"):
+        assert machine.succeed("sysctl -n vm.swappiness").strip() == "10"
+        assert machine.succeed("sysctl -n net.ipv4.tcp_congestion_control").strip() == "bbr"
+        assert machine.succeed("sysctl -n fs.inotify.max_user_watches").strip() == "524288"
+        machine.succeed("zramctl | grep -q lz4")
+        machine.succeed("findmnt -n -o FSTYPE /tmp | grep -qx tmpfs")
+        machine.fail("swapon --show=NAME --noheadings | grep -q /var/lib/swapfile")
+
+    with subtest("suspend and hibernation are refused"):
+        machine.fail("systemctl suspend")
+        machine.fail("systemctl hibernate")
+
+    with subtest("AppArmor and fail2ban run, auditd stays off"):
+        machine.succeed("systemctl is-active apparmor.service")
+        machine.wait_for_unit("fail2ban.service")
+        machine.succeed("fail2ban-client status | grep -q sshd")
+        machine.fail("systemctl is-active auditd.service")
+
+    with subtest("os-release carries the VexOS identity"):
+        osrel = machine.succeed("cat /etc/os-release")
+        for line in ['ID=vexos', 'NAME=VexOS', 'LOGO="vexos-logo"']:
+            assert line in osrel, f"os-release lacks {line!r}: {osrel}"
+        machine.succeed("test -f /run/current-system/sw/share/pixmaps/vex.png")
+        machine.succeed("test -f /run/current-system/sw/share/backgrounds/vexos/vex-bb-dark.jxl")
+
+    with subtest("vexos-notify does nothing without a topic, AppImages are handled"):
+        machine.succeed("vexos-notify 'hello'")
+        machine.succeed("command -v appimage-run")
+        machine.succeed("systemctl cat nix-gc.service | grep -q 'journalctl --vacuum-time=14d'")
+        machine.succeed("systemctl cat notify-failure@x.service | grep -q 'vexos-notify'")
+
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(
             "ss -Hltn | awk '{print $4}' | grep -v -e '^127\\.' -e '^\\[::1\\]' | sed 's/.*://' | sort -u"
