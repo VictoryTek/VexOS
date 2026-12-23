@@ -117,11 +117,11 @@ in
       ntfyUrl = mkOption {
         type = types.nullOr types.nonEmptyStr;
         default = null;
-        description = "ntfy topic URL that system events (failed units) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off.";
+        description = "ntfy topic URL that system events (a failed nix-gc run, and any unit with an OnFailure=notify-failure@%n.service line) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off.";
       };
 
       tokenFile = mkOption {
-        type = types.nullOr types.nonEmptyStr;
+        type = types.nullOr (types.strMatching "/.+");
         default = null;
         description = "Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json.";
       };

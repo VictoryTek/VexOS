@@ -36,7 +36,8 @@ in
         "fs.inotify.max_user_instances" = 8192;
         "net.core.rmem_max" = 16777216;
         "net.core.wmem_max" = 16777216;
-        "kernel.sysrq" = 1;
+        # Sync, remount read-only and reboot only: enough to recover from a lockup.
+        "kernel.sysrq" = 176;
       };
 
       boot.tmp = {

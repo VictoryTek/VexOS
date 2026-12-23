@@ -195,7 +195,7 @@
               "type": "string"
             }
           ],
-          "description": "ntfy topic URL that system events (failed units) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off."
+          "description": "ntfy topic URL that system events (a failed nix-gc run, and any unit with an OnFailure=notify-failure@%n.service line) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off."
         },
         "tokenFile": {
           "anyOf": [
@@ -203,7 +203,7 @@
               "type": "null"
             },
             {
-              "minLength": 1,
+              "pattern": "^(?:/.+)$",
               "type": "string"
             }
           ],

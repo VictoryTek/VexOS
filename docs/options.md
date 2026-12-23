@@ -17,8 +17,8 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.hostName` | `string matching the pattern [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?` | required | Network host name. |
 | `vexos.kernel` | `one of "latest", "lts"` | `"lts"` | Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default. |
 | `vexos.locale` | `string matching the pattern [A-Za-z_]+(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?` | `"en_US.UTF-8"` | System locale, for example en_US.UTF-8. Set at install. |
-| `vexos.notify.ntfyUrl` | `null or non-empty string` | `null` | ntfy topic URL that system events (failed units) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off. |
-| `vexos.notify.tokenFile` | `null or non-empty string` | `null` | Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json. |
+| `vexos.notify.ntfyUrl` | `null or non-empty string` | `null` | ntfy topic URL that system events (a failed nix-gc run, and any unit with an OnFailure=notify-failure@%n.service line) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off. |
+| `vexos.notify.tokenFile` | `null or string matching the pattern /.+` | `null` | Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json. |
 | `vexos.nvidia.branch` | `one of "latest", "legacy_580"` | `"latest"` | NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs. |
 | `vexos.platform` | `one of "metal", "qemu"` | `"metal"` | What the system runs on: real hardware or a QEMU/KVM guest. |
 | `vexos.role` | `value "desktop" (singular enum)` | required | What the machine is for. Changing it means a reinstall. |

@@ -9,12 +9,6 @@
       "flakes"
     ];
 
-    # The machine's own administrators; they may pass extra substituters.
-    trusted-users = [
-      "root"
-      "@wheel"
-    ];
-
     auto-optimise-store = true;
 
     # One build at a time, each on every core: no out-of-memory kills on small machines.
@@ -44,6 +38,7 @@
 
   # After each collection, trim the journal to the same window. A failure
   # here (the leading "-") never fails nix-gc.service.
+  systemd.services.nix-gc.onFailure = [ "notify-failure@%n.service" ];
   systemd.services.nix-gc.serviceConfig.ExecStartPost =
     "-${config.systemd.package}/bin/journalctl --vacuum-time=14d";
 }

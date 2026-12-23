@@ -119,6 +119,8 @@ pkgs.testers.runNixOSTest {
         machine.succeed("command -v appimage-run")
         machine.succeed("systemctl cat nix-gc.service | grep -q 'journalctl --vacuum-time=14d'")
         machine.succeed("systemctl cat notify-failure@x.service | grep -q 'vexos-notify'")
+        machine.succeed("systemctl cat nix-gc.service | grep -q notify-failure")
+        machine.succeed("test -e /etc/vexos/gdm-logo.png && test -e /etc/dconf/profile/gdm")
 
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(
