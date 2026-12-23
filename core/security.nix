@@ -1,6 +1,11 @@
 # Security defaults every role keeps (docs/adr/0007-no-personal-data-and-sops-secrets.md).
 # tests/vm/desktop.nix asserts them on a running system.
-{ config, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   services.openssh = {
     enable = true;
@@ -14,4 +19,15 @@
   # Root is locked; administration goes through the primary user's sudo.
   users.users.root.hashedPassword = "!";
   security.sudo.wheelNeedsPassword = true;
+
+  # AppArmor confines what ships a profile; unconfined programs keep running.
+  security.apparmor = {
+    enable = true;
+    killUnconfinedConfinables = false;
+    packages = [ pkgs.apparmor-profiles ];
+  };
+  environment.systemPackages = [ pkgs.apparmor-utils ];
+
+  # The audit daemon with the NixOS default rule set (no rules loaded at boot).
+  security.auditd.enable = config.vexos.audit.enable;
 }

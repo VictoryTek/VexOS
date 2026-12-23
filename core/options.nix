@@ -101,6 +101,32 @@ in
       description = "Allow password login over SSH for the primary user. Off by default; root can never log in over SSH.";
     };
 
+    swap.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = "An 8 GiB swap file at /var/lib/swapfile on top of the compressed RAM swap. Ignored in a QEMU guest, which never gets one.";
+    };
+
+    audit.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Run the audit daemon (auditd), which records security events to /var/log/audit.";
+    };
+
+    notify = {
+      ntfyUrl = mkOption {
+        type = types.nullOr types.nonEmptyStr;
+        default = null;
+        description = "ntfy topic URL that system events (a failed nix-gc run, and any unit with an OnFailure=notify-failure@%n.service line) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off.";
+      };
+
+      tokenFile = mkOption {
+        type = types.nullOr (types.strMatching "/.+");
+        default = null;
+        description = "Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json.";
+      };
+    };
+
     kernel = mkOption {
       type = types.enum [
         "latest"

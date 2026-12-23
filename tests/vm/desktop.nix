@@ -1,6 +1,22 @@
 # Desktop role on a QEMU VM: boots to the GNOME login screen, and the security
 # defaults hold on the running system (docs/adr/0007-no-personal-data-and-sops-secrets.md).
 { pkgs, vexos }:
+let
+  # Answers one POST and records the Authorization header and the body.
+  fakeNtfy = pkgs.writeText "fake-ntfy.py" ''
+    import http.server
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            with open("/tmp/got", "w") as f:
+                f.write(self.headers.get("Authorization", "none") + "|" + body)
+            self.send_response(200)
+            self.end_headers()
+
+    http.server.HTTPServer(("127.0.0.1", 8765), Handler).handle_request()
+  '';
+in
 pkgs.testers.runNixOSTest {
   name = "vexos-desktop";
 
@@ -24,15 +40,23 @@ pkgs.testers.runNixOSTest {
   };
 
   # Same system with SSH password login switched on by the setting.
-  nodes.sshpw = {
-    imports = vexos.vexosModules {
-      hardware = ../stub-hardware.nix;
-      state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json)) // {
-        ssh.passwordLogin = true;
+  nodes.sshpw =
+    { config, ... }:
+    {
+      imports = vexos.vexosModules {
+        hardware = ../stub-hardware.nix;
+        state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json)) // {
+          ssh.passwordLogin = true;
+        };
       };
+      users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
+      # A topic and token on this node: the token path of vexos-notify.
+      vexos.notify = {
+        ntfyUrl = "http://127.0.0.1:8765/topic";
+        tokenFile = "${config.environment.etc."ntfy-token".source}";
+      };
+      environment.etc."ntfy-token".text = "secret123";
     };
-    users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
-  };
 
   testScript = ''
     machine.wait_for_unit("multi-user.target")
@@ -88,6 +112,45 @@ pkgs.testers.runNixOSTest {
         assert '"role":"desktop"' in status.replace(" ", ""), status
         refusal = machine.fail("su vex -c 'vexctl rebuild' 2>&1")
         assert "run it as root" in refusal, refusal
+
+    with subtest("performance tuning is applied"):
+        assert machine.succeed("sysctl -n vm.swappiness").strip() == "10"
+        assert machine.succeed("sysctl -n net.ipv4.tcp_congestion_control").strip() == "bbr"
+        assert machine.succeed("sysctl -n fs.inotify.max_user_watches").strip() == "524288"
+        machine.succeed("zramctl | grep -q lz4")
+        machine.succeed("findmnt -n -o FSTYPE /tmp | grep -qx tmpfs")
+        machine.fail("swapon --show=NAME --noheadings | grep -q /var/lib/swapfile")
+
+    with subtest("suspend and hibernation are refused"):
+        machine.fail("systemctl suspend")
+        machine.fail("systemctl hibernate")
+
+    with subtest("AppArmor and fail2ban run, auditd stays off"):
+        machine.succeed("systemctl is-active apparmor.service")
+        machine.wait_for_unit("fail2ban.service")
+        machine.succeed("fail2ban-client status | grep -q sshd")
+        machine.fail("systemctl is-active auditd.service")
+
+    with subtest("os-release carries the VexOS identity"):
+        osrel = machine.succeed("cat /etc/os-release")
+        for line in ['ID=vexos', 'NAME=VexOS', 'LOGO="vexos-logo"']:
+            assert line in osrel, f"os-release lacks {line!r}: {osrel}"
+        machine.succeed("test -f /run/current-system/sw/share/pixmaps/vex.png")
+        machine.succeed("test -f /run/current-system/sw/share/backgrounds/vexos/vex-bb-dark.jxl")
+
+    with subtest("vexos-notify does nothing without a topic, AppImages are handled"):
+        machine.succeed("vexos-notify 'hello'")
+        machine.succeed("command -v appimage-run")
+        machine.succeed("systemctl cat nix-gc.service | grep -q 'journalctl --vacuum-time=14d'")
+        machine.succeed("systemctl cat notify-failure@x.service | grep -q 'vexos-notify'")
+        machine.succeed("systemctl cat nix-gc.service | grep -q notify-failure")
+        machine.succeed("test -e /etc/vexos/gdm-logo.png && test -e /etc/dconf/profile/gdm")
+
+    with subtest("vexos-notify sends the token as a bearer header, not on the command line"):
+        sshpw.succeed("systemd-run --unit=fake-ntfy ${pkgs.python3}/bin/python3 ${fakeNtfy}")
+        sshpw.wait_until_succeeds("ss -Hltn | grep -q 8765")
+        sshpw.succeed("vexos-notify 'unit failed'")
+        sshpw.wait_until_succeeds("grep -qx 'Bearer secret123|unit failed' /tmp/got")
 
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(
