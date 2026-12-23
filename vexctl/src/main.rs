@@ -2,6 +2,7 @@
 
 mod install;
 mod migrate;
+mod network;
 mod path;
 mod service;
 mod state;
@@ -125,6 +126,16 @@ enum Command {
         #[command(subcommand)]
         action: ServiceAction,
     },
+    /// Set or remove the static IPv4 address of the wired network.
+    StaticIp {
+        #[command(subcommand)]
+        action: StaticIpAction,
+    },
+    /// List, attach or detach NFS and CIFS shares from another machine.
+    RemoteStorage {
+        #[command(subcommand)]
+        action: RemoteStorageAction,
+    },
     /// Make the host's age key for secrets and print its public recipient.
     SecretsInit,
     /// Install VexOS: partition a disk from a live ISO, or switch an installed NixOS over.
@@ -151,6 +162,75 @@ enum ServiceAction {
     /// Turn a service off.
     Disable {
         name: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum StaticIpAction {
+    /// Use this address on the wired network instead of DHCP.
+    Set {
+        /// IPv4 address with prefix length, for example 192.168.1.10/24.
+        address: String,
+        /// Default IPv4 gateway.
+        gateway: String,
+        /// DNS server; repeat for more. Without any, 1.1.1.1 and 9.9.9.9 apply.
+        #[arg(long)]
+        dns: Vec<String>,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Go back to DHCP.
+    Remove {
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+}
+
+#[derive(Clone, clap::ValueEnum)]
+enum ShareType {
+    Nfs,
+    Cifs,
+}
+
+#[derive(Subcommand)]
+enum RemoteStorageAction {
+    /// Every share and where it mounts.
+    List,
+    /// Mount a share. One on the same mount point is replaced.
+    Attach {
+        #[arg(long = "type", value_enum)]
+        kind: ShareType,
+        /// Host name or IP address of the file server.
+        #[arg(long)]
+        server: String,
+        /// NFS export path, or CIFS share name.
+        #[arg(long)]
+        export: String,
+        /// Absolute local directory to mount on.
+        #[arg(long)]
+        mount_point: String,
+        /// CIFS: file on this machine with username= and password= lines.
+        #[arg(long)]
+        credentials_file: Option<String>,
+        /// CIFS: local user id the files belong to.
+        #[arg(long)]
+        uid: Option<u64>,
+        /// Group id with write access on the server.
+        #[arg(long)]
+        gid: Option<u64>,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Unmount a share and forget it.
+    Detach {
+        /// The share's mount point.
+        mount_point: String,
         /// Build and activate the system after the change.
         #[arg(long)]
         rebuild: bool,
@@ -299,6 +379,8 @@ fn run(cli: &Cli) -> Result<Outcome> {
             )?)
         }
         Command::Service { action } => service(cli, action),
+        Command::StaticIp { action } => static_ip(cli, action),
+        Command::RemoteStorage { action } => remote_storage(cli, action),
         Command::SecretsInit => secrets_init(cli),
         Command::Install(args) => install(cli, args),
         Command::Status => status(cli),
@@ -383,6 +465,94 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
         o.insert("enabled".into(), json!(on));
     }
     Ok(outcome)
+}
+
+fn static_ip(cli: &Cli, action: &StaticIpAction) -> Result<Outcome> {
+    let rebuild_now = match action {
+        StaticIpAction::Set { rebuild, .. } | StaticIpAction::Remove { rebuild } => *rebuild,
+    };
+    if rebuild_now {
+        system::require_root()?;
+    }
+    let mut doc = state::load(&cli.file)?;
+    let (changed, text) = match action {
+        StaticIpAction::Set {
+            address,
+            gateway,
+            dns,
+            ..
+        } => (
+            network::set_static_ip(&mut doc, address, gateway, dns)?,
+            format!("static address {address} set"),
+        ),
+        StaticIpAction::Remove { .. } => (
+            network::remove_static_ip(&mut doc)?,
+            "static address removed, DHCP applies".to_string(),
+        ),
+    };
+    if changed {
+        state::write_checked(&cli.file, &doc)?;
+    }
+    after_change(cli, text, changed, rebuild_now)
+}
+
+fn remote_storage(cli: &Cli, action: &RemoteStorageAction) -> Result<Outcome> {
+    let rebuild_now = match action {
+        RemoteStorageAction::List => false,
+        RemoteStorageAction::Attach { rebuild, .. }
+        | RemoteStorageAction::Detach { rebuild, .. } => *rebuild,
+    };
+    if rebuild_now {
+        system::require_root()?;
+    }
+    let mut doc = state::load(&cli.file)?;
+    let (changed, text) = match action {
+        RemoteStorageAction::List => {
+            let list = network::shares(&doc);
+            let text = list
+                .iter()
+                .map(network::describe)
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Ok(Outcome::ok(text, json!({ "remoteStorage": list })));
+        }
+        RemoteStorageAction::Attach {
+            kind,
+            server,
+            export,
+            mount_point,
+            credentials_file,
+            uid,
+            gid,
+            ..
+        } => {
+            let share = network::Share {
+                kind: match kind {
+                    ShareType::Nfs => "nfs",
+                    ShareType::Cifs => "cifs",
+                }
+                .into(),
+                server: server.clone(),
+                export: export.clone(),
+                mount_point: mount_point.clone(),
+                credentials_file: credentials_file.clone(),
+                uid: *uid,
+                gid: *gid,
+            };
+            (
+                network::attach(&mut doc, &share)?,
+                format!("{mount_point} attached"),
+            )
+        }
+        RemoteStorageAction::Detach { mount_point, .. } => (
+            network::detach(&mut doc, mount_point)?,
+            format!("{mount_point} detached"),
+        ),
+    };
+    if changed {
+        state::write_checked(&cli.file, &doc)?;
+    }
+    after_change(cli, text, changed, rebuild_now)
 }
 
 /// Install VexOS (docs/adr/0018-installer.md). On a live ISO: partition the

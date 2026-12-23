@@ -49,6 +49,8 @@ let
           (typeSchema type.nestedTypes.elemType)
         ];
       }
+    else if name == "submodule" then
+      objectSchema (removeAttrs (type.getSubOptions [ ]) [ "_module" ])
     else
       throw "lib/schema.nix: no JSON Schema mapping for option type `${name}`";
 

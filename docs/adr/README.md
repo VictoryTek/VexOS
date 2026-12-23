@@ -25,6 +25,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0019. GPU modules in core, switched by `gpu` and `display`](0019-gpu-modules.md) (accepted)
 - [0020. Migration from vexos-nix: a one-time import, in place where the role allows](0020-migration-from-vexos-nix.md) (proposed)
 - [0021. Vendor hardware support as opt-in `hardware.*` settings in core](0021-vendor-hardware-opt-ins.md) (accepted)
+- [0022. Network settings: static IP, Tailscale and remote storage in the state file](0022-network-settings.md) (accepted)
 
 ## Template
 

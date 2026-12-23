@@ -37,6 +37,11 @@
         "additionalProperties": false
       }
     },
+    "remoteStorage": {
+      "type": "array",
+      "description": "remote-storage list: the configured shares, as in the state file.",
+      "items": { "type": "object" }
+    },
     "service": { "type": "string", "description": "service enable/disable: the service changed." },
     "enabled": { "type": "boolean", "description": "service enable/disable: whether it is on now." },
     "ageRecipient": { "type": "string", "description": "secrets-init: the age public key derived from the host's SSH key." },

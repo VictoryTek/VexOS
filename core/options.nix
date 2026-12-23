@@ -101,6 +101,89 @@ in
       description = "Allow password login over SSH for the primary user. Off by default; root can never log in over SSH.";
     };
 
+    network.staticWired = mkOption {
+      type = types.nullOr (
+        types.submodule {
+          options = {
+            address = mkOption {
+              type = types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}";
+              example = "192.168.1.10/24";
+              description = "IPv4 address with prefix length.";
+            };
+            gateway = mkOption {
+              type = types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}";
+              example = "192.168.1.1";
+              description = "Default IPv4 gateway.";
+            };
+            dns = mkOption {
+              type = types.listOf (types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}");
+              default = [
+                "1.1.1.1"
+                "9.9.9.9"
+              ];
+              description = "IPv4 DNS servers.";
+            };
+          };
+        }
+      );
+      default = null;
+      description = "A static IPv4 address for the wired network. Null uses DHCP. The profile has no interface name, so it applies to any wired interface and survives a kernel renaming it.";
+    };
+
+    tailscale.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted.";
+    };
+
+    storage.remote = mkOption {
+      type = types.listOf (
+        types.submodule {
+          options = {
+            type = mkOption {
+              type = types.enum [
+                "nfs"
+                "cifs"
+              ];
+              description = "Protocol: nfs, or cifs (SMB).";
+            };
+            server = mkOption {
+              type = types.strMatching "[A-Za-z0-9]([A-Za-z0-9.:-]*[A-Za-z0-9])?";
+              example = "192.168.1.20";
+              description = "Host name or IP address of the file server.";
+            };
+            export = mkOption {
+              type = types.strMatching "/?[A-Za-z0-9][A-Za-z0-9 ._/$-]*";
+              example = "/tank/media";
+              description = "NFS export path, or CIFS share name.";
+            };
+            mountPoint = mkOption {
+              type = types.strMatching "/[A-Za-z0-9._/-]+";
+              example = "/mnt/nas-media";
+              description = "Absolute local directory the share is mounted on.";
+            };
+            credentialsFile = mkOption {
+              type = types.nullOr (types.strMatching "/[A-Za-z0-9._/-]+");
+              default = null;
+              description = "CIFS only, required there: absolute path of a file on the machine with username= and password= lines. The file never enters the state file or the Nix store.";
+            };
+            uid = mkOption {
+              type = types.nullOr types.ints.unsigned;
+              default = null;
+              description = "CIFS only: local user id the files appear to belong to (default root). The owner can write.";
+            };
+            gid = mkOption {
+              type = types.nullOr types.ints.unsigned;
+              default = null;
+              description = "Group id that has write access on the server. Declares a local media group with this id, which the files belong to on CIFS; on NFS the server's export must grant it. Every entry that sets it uses the same value.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = "NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach` adds one.";
+    };
+
     swap.enable = mkOption {
       type = types.bool;
       default = true;

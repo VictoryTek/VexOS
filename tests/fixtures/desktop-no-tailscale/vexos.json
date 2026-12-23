@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-no-tailscale",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "tailscale": { "enable": false },
+  "user": { "name": "vex" }
+}

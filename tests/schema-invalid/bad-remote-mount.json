@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos",
+  "role": "desktop",
+  "storage": { "remote": [ { "type": "smb", "server": "nas", "export": "x", "mountPoint": "mnt/x" } ] },
+  "user": { "name": "vex" }
+}
