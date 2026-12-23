@@ -24,6 +24,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0018. One installer: `vexctl install`, disko for the disk](0018-installer.md) (proposed)
 - [0019. GPU modules in core, switched by `gpu` and `display`](0019-gpu-modules.md) (accepted)
 - [0020. Migration from vexos-nix: a one-time import, in place where the role allows](0020-migration-from-vexos-nix.md) (proposed)
+- [0021. Vendor hardware support as opt-in `hardware.*` settings in core](0021-vendor-hardware-opt-ins.md) (accepted)
 
 ## Template
 

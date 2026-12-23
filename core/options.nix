@@ -61,6 +61,28 @@ in
       description = "What the system runs on: real hardware or a QEMU/KVM guest.";
     };
 
+    hardware = {
+      asus = {
+        enable = mkOption {
+          type = types.bool;
+          default = false;
+          description = "ASUS ROG/TUF laptop support: asusd, supergfxd, asusctl, keyboard lighting. Needs ASUS WMI/ACPI interfaces; leave off on ASUS desktop boards and in VMs.";
+        };
+
+        batteryChargeLimit = mkOption {
+          type = types.ints.between 20 100;
+          default = 100;
+          description = "Highest battery charge in percent when hardware.asus.enable is set, applied at every boot. 100 means no limit; 80 suits a daily driver.";
+        };
+      };
+
+      razer.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Razer peripheral support: the OpenRazer driver and daemon for the primary user, and the Polychromatic GUI.";
+      };
+    };
+
     locale = mkOption {
       type = types.strMatching "[A-Za-z_]+(\\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?";
       default = "en_US.UTF-8";

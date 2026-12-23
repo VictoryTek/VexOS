@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-asus",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "hardware": { "asus": { "enable": true, "batteryChargeLimit": 80 } },
+  "user": { "name": "vex" }
+}

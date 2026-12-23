@@ -14,6 +14,7 @@ let
     type:
     let
       name = type.name;
+      bounds = builtins.match "integer between (-?[0-9]+) and (-?[0-9]+).*" type.description;
     in
     if name == "enum" then
       { enum = type.functor.payload.values; }
@@ -26,6 +27,13 @@ let
         type = "string";
         # Nix matches the whole string; JSON Schema patterns match anywhere.
         pattern = "^(?:${type.functor.payload.pattern})$";
+      }
+    else if name == "intBetween" then
+      {
+        type = "integer";
+        # ints.between keeps its bounds only in the description text.
+        minimum = lib.toInt (builtins.head bounds);
+        maximum = lib.toInt (builtins.elemAt bounds 1);
       }
     else if name == "int" || lib.hasPrefix "int" name || lib.hasPrefix "unsignedInt" name then
       { type = "integer"; }
