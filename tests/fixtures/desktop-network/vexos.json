@@ -12,7 +12,7 @@
   "storage": {
     "remote": [
       { "type": "nfs", "server": "192.168.1.20", "export": "/tank/media", "mountPoint": "/mnt/nas-media", "gid": 3000 },
-      { "type": "cifs", "server": "nas.local", "export": "backup", "mountPoint": "/mnt/nas-backup", "credentialsFile": "/etc/nixos/nas-credentials", "uid": 1000, "gid": 3000 }
+      { "type": "cifs", "server": "nas.local", "export": "backup", "mountPoint": "/mnt/nas-backup", "credentialsFile": "/var/lib/vexos/nas-credentials", "uid": 1000, "gid": 3000 }
     ]
   },
   "user": { "name": "vex" }

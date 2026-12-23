@@ -25,7 +25,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.role` | `value "desktop" (singular enum)` | required | What the machine is for. Changing it means a reinstall. |
 | `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |
 | `vexos.stateVersion` | `string matching the pattern [0-9]{2}\.[0-9]{2}` | required | NixOS release this machine was first installed with. Set once by the installer and never changed. |
-| `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach` adds one. |
+| `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one. |
 | `vexos.swap.enable` | `boolean` | `true` | An 8 GiB swap file at /var/lib/swapfile on top of the compressed RAM swap. Ignored in a QEMU guest, which never gets one. |
 | `vexos.tailscale.enable` | `boolean` | `true` | Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted. |
 | `vexos.timeZone` | `null or non-empty string` | `null` | IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install. |

@@ -195,11 +195,12 @@ pkgs.testers.runNixOSTest {
         for line in ["autoconnect-priority=10", "address1=192.168.1.10/24,192.168.1.1", "dns=192.168.1.1;1.1.1.1;"]:
             assert line in profile, f"static profile lacks {line!r}: {profile}"
         assert "interface-name" not in profile, profile
+        network.wait_until_succeeds("nmcli -g IP4.ADDRESS connection show 'Wired Static' | grep -q '192.168.1.10/24'")
         fstab = open("${networkFstab}").read()
         assert "192.168.1.20:/tank/media /mnt/nas-media nfs" in fstab, fstab
         assert "//nas.local/backup /mnt/nas-backup cifs" in fstab, fstab
         assert "x-systemd.automount" in fstab and "nofail" in fstab, fstab
-        assert "credentials=/etc/nixos/nas-credentials" in fstab, fstab
+        assert "credentials=/var/lib/vexos/nas-credentials" in fstab, fstab
         network.succeed("getent group media | grep -q ':3000:'")
 
     with subtest("only SSH listens on TCP beyond loopback"):

@@ -1,7 +1,12 @@
 # Networking every role keeps (docs/adr/0022-network-settings.md): NetworkManager,
 # systemd-resolved, Avahi, the firewall and Tailscale. SSH is in security.nix.
 # tests/vm/desktop.nix asserts the services on a running system.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.vexos;
   static = cfg.network.staticWired;
@@ -76,9 +81,20 @@ in
     openFirewall = true;
     # A subnet another node advertises that overlaps the LAN would route all LAN
     # traffic into the tunnel.
-    extraUpFlags = [ "--accept-routes=false" ];
+    extraSetFlags = [ "--accept-routes=false" ];
   };
   systemd.services.tailscaled.serviceConfig.Restart = "on-failure";
+
+  # A rebuild that changes the wired profile takes effect now: drop a stale static
+  # profile when none is declared, then bring the declared one up.
+  systemd.services.NetworkManager-ensure-profiles.serviceConfig = {
+    ExecStartPre = lib.optional (
+      static == null
+    ) "${pkgs.coreutils}/bin/rm -f /run/NetworkManager/system-connections/wired-static.nmconnection";
+    ExecStartPost = "-${config.networking.networkmanager.package}/bin/nmcli --wait 15 connection up id '${
+      if static == null then "Wired Fallback" else "Wired Static"
+    }'";
+  };
 
   programs.vex.fragments = [ ./network.just ] ++ lib.optional cfg.tailscale.enable ./tailscale.just;
 }

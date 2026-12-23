@@ -1133,7 +1133,7 @@ fn remote_storage_attach_list_and_detach() {
             "--mount-point",
             "/mnt/nas-backup",
             "--credentials-file",
-            "/etc/nixos/nas-credentials",
+            "/var/lib/vexos/nas-credentials",
         ],
     );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));

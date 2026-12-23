@@ -54,6 +54,17 @@ pub fn attach(state: &mut Value, share: &Share) -> Result<bool> {
     if share.kind == "cifs" && share.credentials_file.is_none() {
         bail!("a cifs share needs --credentials-file: a file on this machine with username= and password= lines");
     }
+    if let Some(f) = &share.credentials_file {
+        if f.starts_with("/etc/nixos/") {
+            bail!("{f} is inside /etc/nixos, which a flake build can copy into the world-readable Nix store; keep the credentials elsewhere, for example /var/lib/vexos/");
+        }
+    }
+    if share.kind == "nfs" && !share.export.starts_with('/') {
+        bail!("an NFS export is an absolute path such as /tank/media");
+    }
+    if share.kind == "cifs" && share.export.contains('/') {
+        bail!("a CIFS share is a name such as media, without slashes");
+    }
     if share.kind == "nfs" && (share.credentials_file.is_some() || share.uid.is_some()) {
         bail!("--credentials-file and --uid apply to cifs only; an NFS server decides ownership");
     }
@@ -200,11 +211,29 @@ mod tests {
         let mut s = json!({});
         let mut cifs = nfs("/mnt/c");
         cifs.kind = "cifs".into();
+        cifs.export = "media".into();
         assert!(attach(&mut s, &cifs).is_err());
-        cifs.credentials_file = Some("/etc/nixos/nas-credentials".into());
+        cifs.credentials_file = Some("/var/lib/vexos/nas-credentials".into());
         assert!(attach(&mut s, &cifs).unwrap());
         let mut n = nfs("/mnt/n");
         n.credentials_file = Some("/x".into());
+        assert!(attach(&mut s, &n).is_err());
+    }
+
+    #[test]
+    fn credentials_stay_out_of_etc_nixos_and_exports_match_the_protocol() {
+        let mut s = json!({});
+        let mut c = nfs("/mnt/c");
+        c.kind = "cifs".into();
+        c.export = "media".into();
+        c.credentials_file = Some("/etc/nixos/nas-credentials".into());
+        assert!(attach(&mut s, &c).is_err());
+        c.credentials_file = Some("/var/lib/vexos/nas-credentials".into());
+        assert!(attach(&mut s, &c).unwrap());
+        c.export = "a/b".into();
+        assert!(attach(&mut s, &c).is_err());
+        let mut n = nfs("/mnt/n");
+        n.export = "tank".into();
         assert!(attach(&mut s, &n).is_err());
     }
 

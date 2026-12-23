@@ -4,6 +4,9 @@
 let
   inherit (lib) mkOption types;
 
+  octet = "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+  ipv4 = "(${octet}\\.){3}${octet}";
+
   # A role exists when profiles/<role>/ exists.
   roles = lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../profiles)
@@ -106,17 +109,17 @@ in
         types.submodule {
           options = {
             address = mkOption {
-              type = types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}";
+              type = types.strMatching "${ipv4}/(3[0-2]|[12]?[0-9])";
               example = "192.168.1.10/24";
               description = "IPv4 address with prefix length.";
             };
             gateway = mkOption {
-              type = types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}";
+              type = types.strMatching ipv4;
               example = "192.168.1.1";
               description = "Default IPv4 gateway.";
             };
             dns = mkOption {
-              type = types.listOf (types.strMatching "([0-9]{1,3}\\.){3}[0-9]{1,3}");
+              type = types.listOf (types.strMatching ipv4);
               default = [
                 "1.1.1.1"
                 "9.9.9.9"
@@ -153,7 +156,7 @@ in
               description = "Host name or IP address of the file server.";
             };
             export = mkOption {
-              type = types.strMatching "/?[A-Za-z0-9][A-Za-z0-9 ._/$-]*";
+              type = types.strMatching "/|/?[A-Za-z0-9][A-Za-z0-9 ._/$-]*";
               example = "/tank/media";
               description = "NFS export path, or CIFS share name.";
             };
@@ -165,7 +168,7 @@ in
             credentialsFile = mkOption {
               type = types.nullOr (types.strMatching "/[A-Za-z0-9._/-]+");
               default = null;
-              description = "CIFS only, required there: absolute path of a file on the machine with username= and password= lines. The file never enters the state file or the Nix store.";
+              description = "CIFS only, required there: absolute path of a file on the machine with username= and password= lines, outside /etc/nixos (a flake directory without git is copied into the Nix store). The file never enters the state file.";
             };
             uid = mkOption {
               type = types.nullOr types.ints.unsigned;
@@ -181,7 +184,7 @@ in
         }
       );
       default = [ ];
-      description = "NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach` adds one.";
+      description = "NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one.";
     };
 
     swap.enable = mkOption {
