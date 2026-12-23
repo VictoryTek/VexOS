@@ -3,6 +3,7 @@
   imports = [
     ./options.nix
     ./boot.nix
+    ./boot-discovery.nix
     ./containers.nix
     ./kernel.nix
     ./locale.nix

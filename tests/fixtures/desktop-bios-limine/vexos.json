@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-bios",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "kernel": "lts",
+  "boot": { "loader": "limine", "firmware": "bios", "device": "/dev/sda" },
+  "user": { "name": "vex" }
+}

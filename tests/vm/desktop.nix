@@ -69,6 +69,11 @@ pkgs.testers.runNixOSTest {
         assert "de_DE.UTF-8" in machine.succeed("localectl status"), "locale not applied"
         assert "Europe/Berlin" in machine.succeed("timedatectl show -p Timezone --value"), "timezone not applied"
 
+    with subtest("boot discovery runs on UEFI"):
+        machine.wait_until_succeeds("systemctl show -p Result --value vexos-boot-discovery.service | grep -qx success")
+        machine.succeed("systemctl is-active vexos-boot-discovery.path")
+        machine.succeed("journalctl -u vexos-boot-discovery --no-pager | grep -q 'boot-discovery. done'")
+
     with subtest("no SSH keys are baked into the build"):
         machine.fail("test -s /root/.ssh/authorized_keys")
         machine.fail("find /etc/ssh/authorized_keys.d -type f -size +0 | grep .")
