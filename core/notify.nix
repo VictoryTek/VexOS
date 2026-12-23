@@ -21,14 +21,19 @@ let
         ''
           message="''${1:-}"
           title="''${2:-VexOS}"
-          auth=()
-          ${lib.optionalString (cfg.tokenFile != null) ''
-            if token=$(cat ${lib.escapeShellArg cfg.tokenFile} 2>/dev/null); then
-              # The header goes through a pipe, not the command line, so ps never shows the token.
-              auth=(-H @<(printf 'Authorization: Bearer %s\n' "$token"))
-            fi
-          ''}
-          curl -sf -X POST -H "X-Title: $title" "''${auth[@]}" -d "$message" ${lib.escapeShellArg cfg.ntfyUrl} >/dev/null 2>&1 || true
+          post() { curl -sf -X POST -H "X-Title: $title" "$@" -d "$message" ${lib.escapeShellArg cfg.ntfyUrl} >/dev/null 2>&1 || true; }
+          ${
+            if cfg.tokenFile == null then
+              "post"
+            else
+              ''
+                # The header goes in on stdin, not the command line, so ps never shows the token.
+                if token=$(cat ${lib.escapeShellArg cfg.tokenFile} 2>/dev/null); then
+                  printf 'Authorization: Bearer %s\n' "$token" | post -H @-
+                else
+                  post
+                fi''
+          }
         '';
   };
 in

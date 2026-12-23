@@ -68,7 +68,6 @@ in
   # GDM reads its logo from a system dconf profile; the /etc path stays stable across rebuilds.
   environment.etc."vexos/gdm-logo.png".source = assets + "/pixmaps/gdm-logo.png";
   programs.dconf.profiles.gdm = lib.mkIf config.services.displayManager.gdm.enable {
-    enableUserDb = lib.mkDefault false;
     databases = [ { settings."org/gnome/login-screen".logo = "/etc/vexos/gdm-logo.png"; } ];
   };
 

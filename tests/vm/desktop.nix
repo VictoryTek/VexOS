@@ -1,6 +1,22 @@
 # Desktop role on a QEMU VM: boots to the GNOME login screen, and the security
 # defaults hold on the running system (docs/adr/0007-no-personal-data-and-sops-secrets.md).
 { pkgs, vexos }:
+let
+  # Answers one POST and records the Authorization header and the body.
+  fakeNtfy = pkgs.writeText "fake-ntfy.py" ''
+    import http.server
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            with open("/tmp/got", "w") as f:
+                f.write(self.headers.get("Authorization", "none") + "|" + body)
+            self.send_response(200)
+            self.end_headers()
+
+    http.server.HTTPServer(("127.0.0.1", 8765), Handler).handle_request()
+  '';
+in
 pkgs.testers.runNixOSTest {
   name = "vexos-desktop";
 
@@ -24,15 +40,23 @@ pkgs.testers.runNixOSTest {
   };
 
   # Same system with SSH password login switched on by the setting.
-  nodes.sshpw = {
-    imports = vexos.vexosModules {
-      hardware = ../stub-hardware.nix;
-      state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json)) // {
-        ssh.passwordLogin = true;
+  nodes.sshpw =
+    { config, ... }:
+    {
+      imports = vexos.vexosModules {
+        hardware = ../stub-hardware.nix;
+        state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json)) // {
+          ssh.passwordLogin = true;
+        };
       };
+      users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
+      # A topic and token on this node: the token path of vexos-notify.
+      vexos.notify = {
+        ntfyUrl = "http://127.0.0.1:8765/topic";
+        tokenFile = "${config.environment.etc."ntfy-token".source}";
+      };
+      environment.etc."ntfy-token".text = "secret123";
     };
-    users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
-  };
 
   testScript = ''
     machine.wait_for_unit("multi-user.target")
@@ -121,6 +145,12 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl cat notify-failure@x.service | grep -q 'vexos-notify'")
         machine.succeed("systemctl cat nix-gc.service | grep -q notify-failure")
         machine.succeed("test -e /etc/vexos/gdm-logo.png && test -e /etc/dconf/profile/gdm")
+
+    with subtest("vexos-notify sends the token as a bearer header, not on the command line"):
+        sshpw.succeed("systemd-run --unit=fake-ntfy ${pkgs.python3}/bin/python3 ${fakeNtfy}")
+        sshpw.wait_until_succeeds("ss -Hltn | grep -q 8765")
+        sshpw.succeed("vexos-notify 'unit failed'")
+        sshpw.wait_until_succeeds("grep -qx 'Bearer secret123|unit failed' /tmp/got")
 
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(
