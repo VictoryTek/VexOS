@@ -13,8 +13,6 @@
     hardware.openrazer = {
       enable = true;
       users = [ config.vexos.user.name ];
-      syncEffectsEnabled = true;
-      devicesOffOnScreensaver = true;
     };
     environment.systemPackages = [ pkgs.polychromatic ];
   };

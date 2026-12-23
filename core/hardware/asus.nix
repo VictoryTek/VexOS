@@ -90,6 +90,13 @@ let
 in
 {
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.vexos.platform != "qemu";
+        message = "vexos.hardware.asus.enable needs an ASUS laptop; asusd and supergfxd fail in a QEMU guest.";
+      }
+    ];
+
     # asusd also turns supergfxd on; it is explicit so it stays on.
     services.asusd.enable = true;
     services.supergfxd.enable = true;
@@ -147,11 +154,12 @@ in
       };
     };
 
+    # Ordered after asusd, which restores its own saved threshold when it starts.
     # The kernel's power_supply threshold, written at every boot: the path
     # asusd uses itself. A machine without BAT0 skips with a message.
     systemd.services.asus-battery-charge-limit = lib.mkIf (cfg.batteryChargeLimit < 100) {
       description = "Set ASUS battery charge limit to ${toString cfg.batteryChargeLimit}%";
-      after = [ "multi-user.target" ];
+      after = [ "asusd.service" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
         Type = "oneshot";

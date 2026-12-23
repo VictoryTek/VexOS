@@ -3,6 +3,6 @@
   "stateVersion": "26.11",
   "hostName": "vexos",
   "role": "desktop",
-  "hardware": { "asus": { "batteryChargeLimit": "high" } },
+  "hardware": { "asus": { "batteryChargeLimit": 101 } },
   "user": { "name": "vex" }
 }

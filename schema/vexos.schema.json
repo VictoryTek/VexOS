@@ -127,6 +127,8 @@
           "properties": {
             "batteryChargeLimit": {
               "description": "Highest battery charge in percent when hardware.asus.enable is set, applied at every boot. 100 means no limit; 80 suits a daily driver.",
+              "maximum": 100,
+              "minimum": 20,
               "type": "integer"
             },
             "enable": {
