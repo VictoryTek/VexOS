@@ -119,6 +119,39 @@
         "intel"
       ]
     },
+    "hardware": {
+      "additionalProperties": false,
+      "properties": {
+        "asus": {
+          "additionalProperties": false,
+          "properties": {
+            "batteryChargeLimit": {
+              "description": "Highest battery charge in percent when hardware.asus.enable is set, applied at every boot. 100 means no limit; 80 suits a daily driver.",
+              "type": "integer"
+            },
+            "enable": {
+              "description": "ASUS ROG/TUF laptop support: asusd, supergfxd, asusctl, keyboard lighting. Needs ASUS WMI/ACPI interfaces; leave off on ASUS desktop boards and in VMs.",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "razer": {
+          "additionalProperties": false,
+          "properties": {
+            "enable": {
+              "description": "Razer peripheral support: the OpenRazer driver and daemon for the primary user, and the Polychromatic GUI.",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
     "hostName": {
       "description": "Network host name.",
       "pattern": "^(?:[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)$",

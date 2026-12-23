@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-razer",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "hardware": { "razer": { "enable": true } },
+  "user": { "name": "vex" }
+}

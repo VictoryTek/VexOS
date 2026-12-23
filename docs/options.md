@@ -10,6 +10,9 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |
 | `vexos.display` | `boolean` | `true` | Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs. |
 | `vexos.gpu` | `one of "none", "amd", "nvidia", "intel"` | `"none"` | Graphics driver family. |
+| `vexos.hardware.asus.batteryChargeLimit` | `integer between 20 and 100 (both inclusive)` | `100` | Highest battery charge in percent when hardware.asus.enable is set, applied at every boot. 100 means no limit; 80 suits a daily driver. |
+| `vexos.hardware.asus.enable` | `boolean` | `false` | ASUS ROG/TUF laptop support: asusd, supergfxd, asusctl, keyboard lighting. Needs ASUS WMI/ACPI interfaces; leave off on ASUS desktop boards and in VMs. |
+| `vexos.hardware.razer.enable` | `boolean` | `false` | Razer peripheral support: the OpenRazer driver and daemon for the primary user, and the Polychromatic GUI. |
 | `vexos.hostName` | `string matching the pattern [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?` | required | Network host name. |
 | `vexos.kernel` | `one of "latest", "lts"` | `"lts"` | Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default. |
 | `vexos.locale` | `string matching the pattern [A-Za-z_]+(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?` | `"en_US.UTF-8"` | System locale, for example en_US.UTF-8. Set at install. |

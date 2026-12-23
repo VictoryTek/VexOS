@@ -17,6 +17,8 @@
     ./gpu/amd.nix
     ./gpu/nvidia.nix
     ./gpu/intel.nix
+    ./hardware/asus.nix
+    ./hardware/razer.nix
     ./platform/metal.nix
     ./platform/qemu.nix
   ];

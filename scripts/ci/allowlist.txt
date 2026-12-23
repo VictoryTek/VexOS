@@ -2,3 +2,4 @@
 # one-shot services (docs/adr/0005-declarative-over-imperative.md).
 # One per line: <path> <why no declarative option works>
 core/boot-discovery.nix Firmware entries for other disks need a runtime scan of their partitions; no declarative option lists them.
+core/hardware/asus.nix Boot-time Aura setup, resume-time keyboard lighting and the battery limit write device state at runtime; asusd has no declarative option for them.
