@@ -1,0 +1,84 @@
+name: Brave Origin Pin — Weekly
+
+# Brave Origin is a pinned release binary (pkgs/brave-origin/default.nix,
+# docs/adr/0026-desktop-packages-and-browsers.md). Each week this finds the
+# newest stable Linux release, rewrites version and hash, builds the
+# brave-origin check (a new binary can break autoPatchelf) and opens a pull request.
+
+on:
+  schedule:
+    - cron: '0 5 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump the pin
+        id: bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pkg=pkgs/brave-origin/default.nix
+          current=$(grep -oP '^\s*version\s*=\s*"\K[^"]+' "$pkg")
+          # Stable zips are named brave-origin-<digits>...; beta and nightly carry a word first.
+          latest=$(
+            for page in 1 2; do
+              curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+                "https://api.github.com/repos/brave/brave-browser/releases?per_page=100&page=$page"
+            done \
+              | jq -r '.[].assets[].name' \
+              | grep -oP '^brave-origin-\K[0-9]+\.[0-9]+\.[0-9]+(?=-linux-amd64\.zip$)' \
+              | sort -V | tail -1
+          ) || true
+          if [ -z "$latest" ] || [ "$latest" = "$current" ]; then
+            echo "pin left at $current"
+            exit 0
+          fi
+          url="https://github.com/brave/brave-browser/releases/download/v${latest}/brave-origin-${latest}-linux-amd64.zip"
+          hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url --unpack "$url")")
+          sed -i \
+            -e "s|^\(\s*version\s*=\s*\)\"${current}\"|\1\"${latest}\"|" \
+            -e "s|^\(\s*hash\s*=\s*\)\"sha256-[^\"]*\"|\1\"${hash}\"|" \
+            "$pkg"
+          grep -q "\"${latest}\"" "$pkg" && grep -q "\"${hash}\"" "$pkg"
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build the bumped package
+        if: steps.bump.outputs.version != ''
+        run: nix build --no-link .#checks.x86_64-linux.brave-origin
+
+      - name: Open a pull request
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch="chore/brave-origin-bump"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git add pkgs/brave-origin/default.nix
+          git commit -m "chore(brave-origin): bump to $VERSION"
+          git push --force origin "$branch"
+          # A pull request opened with GITHUB_TOKEN starts no workflows; run CI by hand.
+          if [ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --title "chore(brave-origin): bump to $VERSION" \
+              --body "Weekly bump of the pinned Brave Origin release. The brave-origin check passed."
+          else
+            gh pr edit "$branch" --title "chore(brave-origin): bump to $VERSION"
+          fi
+          gh workflow run ci.yml --ref "$branch"

@@ -7,6 +7,7 @@
     ./appimage.nix
     ./audio.nix
     ./branding.nix
+    ./browsers.nix
     ./containers.nix
     ./desktop-common.nix
     ./flatpak.nix
@@ -18,8 +19,10 @@
     ./network-discovery.nix
     ./nosleep.nix
     ./notify.nix
+    ./packages.nix
     ./nix.nix
     ./secrets.nix
+    ./shell.nix
     ./storage-remote.nix
     ./security.nix
     ./system.nix

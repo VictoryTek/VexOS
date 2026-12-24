@@ -79,6 +79,7 @@ in
             apps = [
               "org.gnome.TextEditor.desktop"
               "org.gnome.Papers.desktop"
+              "marktext.desktop"
               "net.cozic.joplin_desktop.desktop"
               "ai.storyteller.wordcraft.desktop"
               "ai.storyteller.gridcraft.desktop"

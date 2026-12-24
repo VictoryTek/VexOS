@@ -137,6 +137,20 @@ pkgs.testers.runNixOSTest {
         machine.succeed("fc-match monospace | grep -qi 'FiraCode'")
         machine.succeed("id -nG vex | grep -qw audio")
 
+    with subtest("packages, browsers and shell setup"):
+        for tool in ["btop", "rsync", "gparted", "mpv", "localsend_app", "brave-origin", "librewolf", "popsicle", "direnv"]:
+            machine.succeed(f"command -v {tool}")
+        machine.succeed("test -e /run/current-system/sw/share/applications/org.gnome.Boxes.desktop")
+        policy = machine.succeed("cat /etc/brave/policies/managed/vexos.json")
+        assert "nngceckbapebfimnlniiiahkandclblb" in policy and "normal_installed" in policy, policy
+        machine.succeed("grep -rq smart-https-revived $(dirname $(readlink -f $(command -v librewolf)))/..")
+        machine.succeed("grep -q 'x-scheme-handler/https=brave-origin.desktop' /etc/xdg/mimeapps.list")
+        machine.succeed("test -e /etc/systemd/user/vexos-brave-clear-stale-lock.service")
+        assert machine.succeed("bash -ic 'alias ll'").startswith("alias ll="), "ll alias missing"
+        machine.succeed("git config --system init.defaultBranch | grep -qx main")
+        assert "tss" in machine.succeed("bash -ic 'alias'"), "tailscale aliases missing"
+        network.fail("bash -ic 'alias tss'")
+
     with subtest("vex lists the core and the module recipes"):
         recipes = machine.succeed("vex --list")
         for name in ["status", "rebuild", "update", "update-all", "rollback", "rollforward", "clean", "set-hostname", "ssh", "reboot", "shutdown", "fragment-recipe"]:

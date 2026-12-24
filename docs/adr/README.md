@@ -29,6 +29,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0023. GNOME desktop baseline in core, role settings in profiles](0023-gnome-desktop-baseline.md) (accepted)
 - [0024. gliff remote desktop](0024-gliff-remote-desktop.md) (accepted)
 - [0025. Declarative Flatpak through nix-flatpak](0025-declarative-flatpak.md) (accepted)
+- [0026. Desktop packages, browsers and shell without home-manager](0026-desktop-packages-and-browsers.md) (accepted)
 
 ## Template
 
