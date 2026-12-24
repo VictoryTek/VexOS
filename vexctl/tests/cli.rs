@@ -1038,3 +1038,171 @@ fn install_refuses_a_state_that_fails_the_schema() {
     let o = install_dry_run(&["--mode", "iso", "--disk", "/dev/vdz", "--role", "gaming"]);
     assert!(!o.status.success());
 }
+
+fn state_of(f: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(f).unwrap()).unwrap()
+}
+
+#[test]
+fn static_ip_set_and_remove_write_the_state_file() {
+    let (_d, f) = fixture();
+    let o = vexctl(
+        &f,
+        &[
+            "static-ip",
+            "set",
+            "192.168.1.10/24",
+            "192.168.1.1",
+            "--dns",
+            "192.168.1.1",
+            "--dns",
+            "9.9.9.9",
+            "--json",
+        ],
+    );
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(json_out(&o)["changed"], true);
+    assert_eq!(
+        state_of(&f)["network"]["staticWired"],
+        serde_json::json!({
+            "address": "192.168.1.10/24",
+            "gateway": "192.168.1.1",
+            "dns": ["192.168.1.1", "9.9.9.9"]
+        })
+    );
+    assert!(vexctl(&f, &["validate"]).status.success());
+
+    let o = vexctl(&f, &["static-ip", "remove", "--json"]);
+    assert_eq!(json_out(&o)["changed"], true);
+    assert!(state_of(&f).get("network").is_none());
+    let again = vexctl(&f, &["static-ip", "remove", "--json"]);
+    assert_eq!(json_out(&again)["changed"], false);
+}
+
+#[test]
+fn a_malformed_static_address_is_refused_and_writes_nothing() {
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    for (address, gateway) in [("192.168.1.10", "192.168.1.1"), ("192.168.1.10/24", "gw")] {
+        let o = vexctl(&f, &["static-ip", "set", address, gateway, "--json"]);
+        assert_eq!(o.status.code(), Some(1));
+        let v = json_out(&o);
+        assert!(v["errors"][0]["path"]
+            .as_str()
+            .unwrap()
+            .starts_with("/network/staticWired"));
+    }
+    assert_eq!(fs::read_to_string(&f).unwrap(), before);
+}
+
+fn attach(f: &Path, extra: &[&str]) -> Output {
+    let mut args = vec!["remote-storage", "attach", "--json"];
+    args.extend_from_slice(extra);
+    vexctl(f, &args)
+}
+
+#[test]
+fn remote_storage_attach_list_and_detach() {
+    let (_d, f) = fixture();
+    let o = attach(
+        &f,
+        &[
+            "--type",
+            "nfs",
+            "--server",
+            "192.168.1.20",
+            "--export",
+            "/tank/media",
+            "--mount-point",
+            "/mnt/nas-media",
+            "--gid",
+            "3000",
+        ],
+    );
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(json_out(&o)["changed"], true);
+    let o = attach(
+        &f,
+        &[
+            "--type",
+            "cifs",
+            "--server",
+            "nas.local",
+            "--export",
+            "backup",
+            "--mount-point",
+            "/mnt/nas-backup",
+            "--credentials-file",
+            "/var/lib/vexos/nas-credentials",
+        ],
+    );
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(vexctl(&f, &["validate"]).status.success());
+
+    let v = json_out(&vexctl(&f, &["remote-storage", "list", "--json"]));
+    assert_eq!(v["remoteStorage"].as_array().unwrap().len(), 2);
+    let text =
+        String::from_utf8_lossy(&vexctl(&f, &["remote-storage", "list"]).stdout).into_owned();
+    assert_eq!(
+        text,
+        "/mnt/nas-media nfs 192.168.1.20:/tank/media\n/mnt/nas-backup cifs //nas.local/backup\n"
+    );
+
+    let o = vexctl(
+        &f,
+        &["remote-storage", "detach", "/mnt/nas-media", "--json"],
+    );
+    assert_eq!(json_out(&o)["changed"], true);
+    let o = vexctl(
+        &f,
+        &["remote-storage", "detach", "/mnt/nas-backup", "--json"],
+    );
+    assert_eq!(json_out(&o)["changed"], true);
+    assert!(state_of(&f).get("storage").is_none());
+    let o = vexctl(
+        &f,
+        &["remote-storage", "detach", "/mnt/nas-backup", "--json"],
+    );
+    assert_eq!(json_out(&o)["changed"], false);
+}
+
+#[test]
+fn remote_storage_refuses_what_the_module_would_refuse() {
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    // CIFS without a credentials file.
+    let o = attach(
+        &f,
+        &[
+            "--type",
+            "cifs",
+            "--server",
+            "nas",
+            "--export",
+            "x",
+            "--mount-point",
+            "/mnt/x",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(1));
+    assert!(json_out(&o)["errors"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("--credentials-file"));
+    // A mount point that is not absolute fails the schema.
+    let o = attach(
+        &f,
+        &[
+            "--type",
+            "nfs",
+            "--server",
+            "nas",
+            "--export",
+            "/x",
+            "--mount-point",
+            "mnt/x",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(&f).unwrap(), before);
+}

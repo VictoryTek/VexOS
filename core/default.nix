@@ -10,10 +10,12 @@
     ./kernel.nix
     ./locale.nix
     ./network.nix
+    ./network-discovery.nix
     ./nosleep.nix
     ./notify.nix
     ./nix.nix
     ./secrets.nix
+    ./storage-remote.nix
     ./security.nix
     ./system.nix
     ./users.nix

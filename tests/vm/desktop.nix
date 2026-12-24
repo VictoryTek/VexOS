@@ -16,6 +16,18 @@ let
 
     http.server.HTTPServer(("127.0.0.1", 8765), Handler).handle_request()
   '';
+  networkArgs = {
+    hardware = ../stub-hardware.nix;
+    state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-network/vexos.json)) // {
+      platform = "qemu";
+      tailscale.enable = false;
+    };
+  };
+  # The test VM replaces fileSystems with its own, so the fstab the fixture builds
+  # is read from an ordinary system.
+  networkFstab = pkgs.writeText "network-fstab" (
+    (vexos.mkVexosSystem networkArgs).config.environment.etc.fstab.text
+  );
 in
 pkgs.testers.runNixOSTest {
   name = "vexos-desktop";
@@ -57,6 +69,12 @@ pkgs.testers.runNixOSTest {
       };
       environment.etc."ntfy-token".text = "secret123";
     };
+
+  # Static IP, NFS and CIFS shares, Tailscale off, from the state file.
+  nodes.network = {
+    imports = vexos.vexosModules networkArgs;
+    users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
+  };
 
   testScript = ''
     machine.wait_for_unit("multi-user.target")
@@ -151,6 +169,39 @@ pkgs.testers.runNixOSTest {
         sshpw.wait_until_succeeds("ss -Hltn | grep -q 8765")
         sshpw.succeed("vexos-notify 'unit failed'")
         sshpw.wait_until_succeeds("grep -qx 'Bearer secret123|unit failed' /tmp/got")
+
+    with subtest("network services run and the firewall is up"):
+        for unit in ["NetworkManager.service", "systemd-resolved.service", "avahi-daemon.service", "tailscaled.service", "firewall.service"]:
+            machine.wait_for_unit(unit)
+        machine.succeed("nmcli -t -f NAME connection show | grep -qx 'Wired Fallback'")
+        machine.fail("nmcli -t -f NAME connection show | grep -qx 'Wired Static'")
+        machine.succeed("resolvectl status | grep -m1 Protocols | grep -q -- '-mDNS'")
+        machine.succeed("systemctl is-enabled tailscaled.service")
+        machine.succeed("test -s /etc/samba/smb.conf")
+        machine.succeed("systemctl is-active samba-wsdd.service")
+
+    with subtest("vex lists the network and storage recipes, tailscale only when it runs"):
+        recipes = machine.succeed("vex --list")
+        for name in ["static-ip-set", "static-ip-remove", "setup-tailscale", "remote-storage-list", "remote-storage-attach-nfs", "remote-storage-attach-cifs", "remote-storage-detach"]:
+            assert name in recipes, f"vex --list lacks {name!r}: {recipes}"
+        network.wait_for_unit("multi-user.target")
+        assert "setup-tailscale" not in network.succeed("vex --list")
+        network.fail("systemctl is-active tailscaled.service")
+
+    with subtest("the state file's static address and shares reach the system"):
+        network.wait_for_unit("NetworkManager.service")
+        network.wait_until_succeeds("test -e /run/NetworkManager/system-connections/wired-static.nmconnection")
+        profile = network.succeed("cat /run/NetworkManager/system-connections/wired-static.nmconnection")
+        for line in ["autoconnect-priority=10", "address1=192.168.1.10/24,192.168.1.1", "dns=192.168.1.1;1.1.1.1;"]:
+            assert line in profile, f"static profile lacks {line!r}: {profile}"
+        assert "interface-name" not in profile, profile
+        network.wait_until_succeeds("nmcli -g IP4.ADDRESS connection show 'Wired Static' | grep -q '192.168.1.10/24'")
+        fstab = open("${networkFstab}").read()
+        assert "192.168.1.20:/tank/media /mnt/nas-media nfs" in fstab, fstab
+        assert "//nas.local/backup /mnt/nas-backup cifs" in fstab, fstab
+        assert "x-systemd.automount" in fstab and "nofail" in fstab, fstab
+        assert "credentials=/var/lib/vexos/nas-credentials" in fstab, fstab
+        network.succeed("getent group media | grep -q ':3000:'")
 
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(

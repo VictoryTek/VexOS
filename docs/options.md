@@ -17,6 +17,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.hostName` | `string matching the pattern [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?` | required | Network host name. |
 | `vexos.kernel` | `one of "latest", "lts"` | `"lts"` | Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default. |
 | `vexos.locale` | `string matching the pattern [A-Za-z_]+(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?` | `"en_US.UTF-8"` | System locale, for example en_US.UTF-8. Set at install. |
+| `vexos.network.staticWired` | `null or (submodule)` | `null` | A static IPv4 address for the wired network. Null uses DHCP. The profile has no interface name, so it applies to any wired interface and survives a kernel renaming it. |
 | `vexos.notify.ntfyUrl` | `null or non-empty string` | `null` | ntfy topic URL that system events (a failed nix-gc run, and any unit with an OnFailure=notify-failure@%n.service line) are posted to, for example https://ntfy.sh/<random-topic>. Null turns notifications off. |
 | `vexos.notify.tokenFile` | `null or string matching the pattern /.+` | `null` | Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json. |
 | `vexos.nvidia.branch` | `one of "latest", "legacy_580"` | `"latest"` | NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs. |
@@ -24,7 +25,9 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.role` | `value "desktop" (singular enum)` | required | What the machine is for. Changing it means a reinstall. |
 | `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |
 | `vexos.stateVersion` | `string matching the pattern [0-9]{2}\.[0-9]{2}` | required | NixOS release this machine was first installed with. Set once by the installer and never changed. |
+| `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one. |
 | `vexos.swap.enable` | `boolean` | `true` | An 8 GiB swap file at /var/lib/swapfile on top of the compressed RAM swap. Ignored in a QEMU guest, which never gets one. |
+| `vexos.tailscale.enable` | `boolean` | `true` | Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted. |
 | `vexos.timeZone` | `null or non-empty string` | `null` | IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install. |
 | `vexos.user.name` | `string matching the pattern [a-z_][a-z0-9_-]{0,31}` | required | Login name of the machine's primary user. Its password is set at install, not here. |
 | `vexos.user.sshKeys` | `list of non-empty string` | `[ ]` | SSH public keys allowed to log in as the primary user. |

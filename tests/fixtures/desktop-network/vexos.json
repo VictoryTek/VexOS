@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-network",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "network": {
+    "staticWired": { "address": "192.168.1.10/24", "gateway": "192.168.1.1", "dns": ["192.168.1.1", "1.1.1.1"] }
+  },
+  "storage": {
+    "remote": [
+      { "type": "nfs", "server": "192.168.1.20", "export": "/tank/media", "mountPoint": "/mnt/nas-media", "gid": 3000 },
+      { "type": "cifs", "server": "nas.local", "export": "backup", "mountPoint": "/mnt/nas-backup", "credentialsFile": "/var/lib/vexos/nas-credentials", "uid": 1000, "gid": 3000 }
+    ]
+  },
+  "user": { "name": "vex" }
+}
