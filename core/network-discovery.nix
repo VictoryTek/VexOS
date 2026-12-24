@@ -39,7 +39,11 @@
     # libsmbclient broadcasts on UDP 137 and the answers come from other
     # addresses; the helper lets conntrack accept them.
     networking.firewall.extraCommands = ''
-      iptables -t raw -A OUTPUT -p udp -m udp --dport 137 -j CT --helper netbios-ns
+      iptables -t raw -C OUTPUT -p udp -m udp --dport 137 -j CT --helper netbios-ns 2>/dev/null ||
+        iptables -t raw -A OUTPUT -p udp -m udp --dport 137 -j CT --helper netbios-ns
+    '';
+    networking.firewall.extraStopCommands = ''
+      iptables -t raw -D OUTPUT -p udp -m udp --dport 137 -j CT --helper netbios-ns 2>/dev/null || true
     '';
   };
 }

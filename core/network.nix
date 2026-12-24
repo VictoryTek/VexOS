@@ -83,7 +83,6 @@ in
     # traffic into the tunnel.
     extraSetFlags = [ "--accept-routes=false" ];
   };
-  systemd.services.tailscaled.serviceConfig.Restart = "on-failure";
 
   # A rebuild that changes the wired setting takes effect now: drop a stale static
   # profile when none is declared, then bring the declared one up. A boot

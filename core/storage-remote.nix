@@ -36,7 +36,7 @@ let
   mountOptions =
     r:
     if r.type == "nfs" then
-      [ "nfsvers=4.2" ] ++ lazy
+      lazy
     else
       [
         "credentials=${r.credentialsFile}"
