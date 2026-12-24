@@ -3,11 +3,11 @@
   imports = [
     ./options.nix
     ./boot.nix
-    ./gliff.nix
     ./boot-discovery.nix
     ./appimage.nix
     ./branding.nix
     ./containers.nix
+    ./gliff.nix
     ./kernel.nix
     ./locale.nix
     ./network.nix
