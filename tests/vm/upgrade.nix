@@ -70,6 +70,8 @@ pkgs.testers.runNixOSTest (
     # Never started: its system is what `machine` switches to.
     nodes.candidate = {
       imports = vexos.vexosModules { inherit hardware state; } ++ [ common ];
+      # The VM has no network, so the Flatpak installer would fail the switch.
+      systemd.services.flatpak-managed-install.enable = false;
     };
 
     testScript = ''
