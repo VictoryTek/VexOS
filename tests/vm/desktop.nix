@@ -220,6 +220,12 @@ pkgs.testers.runNixOSTest {
         assert "credentials=/var/lib/vexos/nas-credentials" in fstab, fstab
         network.succeed("getent group media | grep -q ':3000:'")
 
+    with subtest("Flatpak is managed declaratively, with the Craft apps in app folders"):
+        machine.succeed("command -v flatpak")
+        machine.succeed("systemctl cat flatpak-managed-install.service")
+        folders = machine.succeed("dconf read /org/gnome/desktop/app-folders/folders/Office/apps")
+        assert "ai.storyteller.wordcraft.desktop" in folders, folders
+
     with subtest("gliff is installed"):
         machine.succeed("command -v gliff-server")
 

@@ -25,6 +25,7 @@ run scripts/ci/check-fixtures.sh
 run scripts/ci/check-release.sh
 run scripts/ci/check-recipes.sh
 run scripts/ci/eval-systems.sh
+run nix build --no-link .#checks.x86_64-linux.craft-apps
 run scripts/ci/check-cache.sh
 run scripts/ci/check-template.sh
 run nix build --no-link .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint

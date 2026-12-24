@@ -13,17 +13,27 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
+  inputs.nix-flatpak.url = "github:gmodena/nix-flatpak";
+
   outputs =
     {
       self,
       nixpkgs,
       sops-nix,
       gliff,
+      nix-flatpak,
     }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      vexos = import ./lib { inherit nixpkgs sops-nix gliff; };
+      vexos = import ./lib {
+        inherit
+          nixpkgs
+          sops-nix
+          gliff
+          nix-flatpak
+          ;
+      };
       vexctl = pkgs.callPackage ./vexctl/package.nix { };
 
       # The installer: `vexctl install` with the tools it runs and this
@@ -91,6 +101,19 @@
         // {
           vexctl = vexctl.package;
           vexctl-lint = vexctl.lint;
+          # A bundle holds its app ID as `app/<id>/x86_64/stable` near its start;
+          # an upstream rename would silently orphan the app-grid entries.
+          craft-apps =
+            let
+              craft = import ./pkgs/craft-apps { inherit (pkgs) lib fetchurl; };
+              verify = app: ''
+                head -c 262144 ${app.bundle} | grep -aF "app/${app.appId}/x86_64/stable" >/dev/null \
+                  || { echo "${app.appId}: bundle does not declare this app ID" >&2; exit 1; }
+              '';
+            in
+            pkgs.runCommand "craft-apps" { } (
+              pkgs.lib.concatMapStrings verify (builtins.attrValues craft) + "touch $out"
+            );
           vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
           vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
           vm-upgrade = import ./tests/vm/upgrade.nix {
@@ -108,6 +131,7 @@
               self
               sops-nix
               gliff
+              nix-flatpak
               installerTools
               ;
             vexctl = vexctl.package;

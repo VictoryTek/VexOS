@@ -10,6 +10,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.boot.firmware` | `one of "uefi", "bios"` | `"uefi"` | Firmware the machine boots with. |
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |
 | `vexos.display` | `boolean` | `true` | Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs. |
+| `vexos.flatpak.enable` | `boolean` | `true` | Manage Flatpak declaratively: Flathub, the default apps and the Craft app bundles. Only a machine with `display` on installs them. |
 | `vexos.gliff.enable` | `boolean` | `true` | Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it. |
 | `vexos.gpu` | `one of "none", "amd", "nvidia", "intel"` | `"none"` | Graphics driver family. |
 | `vexos.hardware.asus.batteryChargeLimit` | `integer between 20 and 100 (both inclusive)` | `100` | Highest battery charge in percent when hardware.asus.enable is set, applied at every boot. 100 means no limit; 80 suits a daily driver. |

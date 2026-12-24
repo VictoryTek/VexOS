@@ -101,11 +101,12 @@ in
       [
         gnome-tweaks
         dconf-editor
-        gnome-extension-manager
         # The system dconf profile names these before the user session starts.
         bibata-cursors
         kora-icon-theme
       ]
+      # The Flatpak set carries Extension Manager (core/flatpak.nix).
+      ++ lib.optional (!config.vexos.flatpak.enable) gnome-extension-manager
       ++ extensions;
   };
 }

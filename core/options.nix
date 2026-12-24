@@ -145,6 +145,12 @@ in
       description = "Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it.";
     };
 
+    flatpak.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Manage Flatpak declaratively: Flathub, the default apps and the Craft app bundles. Only a machine with `display` on installs them.";
+    };
+
     storage.remote = mkOption {
       type = types.listOf (
         types.submodule {

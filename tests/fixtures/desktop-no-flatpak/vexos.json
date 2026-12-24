@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-no-flatpak",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "flatpak": { "enable": false },
+  "user": { "name": "vex" }
+}

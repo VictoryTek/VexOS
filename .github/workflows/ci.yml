@@ -62,6 +62,8 @@ jobs:
         run: echo "list=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames)" >>"$GITHUB_OUTPUT"
       - name: Fixtures and isolation checks (pure)
         run: scripts/ci/eval-systems.sh
+      - name: Craft app bundles declare their app IDs
+        run: nix build --no-link .#checks.x86_64-linux.craft-apps
       - name: Binary cache settings
         run: scripts/ci/check-cache.sh
       - name: Shipped wrapper template

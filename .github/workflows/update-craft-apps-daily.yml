@@ -1,0 +1,82 @@
+name: Craft Apps Pins — Daily
+
+# The Craft apps ship only as `.flatpak` bundles on GitHub releases and are pinned
+# in pkgs/craft-apps/pins.json (docs/adr/0025-declarative-flatpak.md). Each day
+# this finds the newest non-prerelease of every pinned app, rewrites its pin,
+# builds the `craft-apps` check (every bundle must still declare its app ID) and
+# opens a pull request.
+
+on:
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump the pins
+        id: bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pins=pkgs/craft-apps/pins.json
+          changed=""
+          for name in $(jq -r 'keys[]' "$pins"); do
+            current=$(jq -r --arg n "$name" '.[$n].version' "$pins")
+            owner=$(jq -r --arg n "$name" '.[$n].owner // "storytold"' "$pins")
+            # /releases/latest excludes drafts and prereleases.
+            tag=$(gh api "repos/${owner}/${name}/releases/latest" --jq '.tag_name // empty') || true
+            if [ -z "$tag" ]; then
+              echo "warning: no latest release for ${name}; pin left alone"
+              continue
+            fi
+            latest="${tag#v}"
+            [ "$latest" = "$current" ] && continue
+            url="https://github.com/${owner}/${name}/releases/download/${tag}/${name}-${latest}-linux-x86_64.flatpak"
+            hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url "$url")")
+            jq --arg n "$name" --arg v "$latest" --arg h "$hash" \
+              '.[$n].version = $v | .[$n].hash = $h' "$pins" > "$pins.new"
+            mv "$pins.new" "$pins"
+            changed="${changed:+$changed, }${name} ${latest}"
+          done
+          echo "summary=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Check the bundles still declare their app IDs
+        if: steps.bump.outputs.summary != ''
+        run: nix build --no-link .#checks.x86_64-linux.craft-apps
+
+      - name: Open a pull request
+        if: steps.bump.outputs.summary != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUMMARY: ${{ steps.bump.outputs.summary }}
+        run: |
+          set -euo pipefail
+          branch="chore/craft-apps-bump"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git add pkgs/craft-apps/pins.json
+          git commit -m "chore(craft-apps): bump $SUMMARY"
+          git push --force origin "$branch"
+          # A pull request opened with GITHUB_TOKEN starts no workflows; run CI by hand.
+          if [ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --title "chore(craft-apps): bump $SUMMARY" \
+              --body "Daily bump of the pinned Craft app bundles. The craft-apps check passed."
+          else
+            gh pr edit "$branch" --title "chore(craft-apps): bump $SUMMARY"
+          fi
+          gh workflow run ci.yml --ref "$branch"
