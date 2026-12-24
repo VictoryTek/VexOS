@@ -121,6 +121,17 @@
       "description": "Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs.",
       "type": "boolean"
     },
+    "gliff": {
+      "additionalProperties": false,
+      "properties": {
+        "enable": {
+          "description": "Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it.",
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
     "gpu": {
       "description": "Graphics driver family.",
       "enum": [

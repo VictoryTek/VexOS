@@ -139,6 +139,12 @@ in
       description = "Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted.";
     };
 
+    gliff.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it.";
+    };
+
     storage.remote = mkOption {
       type = types.listOf (
         types.submodule {

@@ -14,6 +14,7 @@
   vexos,
   self,
   sops-nix,
+  gliff,
   installerTools,
   vexctl,
 }:
@@ -175,7 +176,7 @@ pkgs.testers.runNixOSTest {
         installed.config.system.build.toplevel
         pkgs.stdenv
         # The flake inputs `nix flake lock` and the evaluation read.
-        (pkgs.writeText "installer-inputs" "${self} ${pkgs.path} ${sops-nix}")
+        (pkgs.writeText "installer-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff}")
         (diskoScript "destroy,format,mount")
         (diskoScript "mount")
       ];

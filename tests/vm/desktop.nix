@@ -203,6 +203,9 @@ pkgs.testers.runNixOSTest {
         assert "credentials=/var/lib/vexos/nas-credentials" in fstab, fstab
         network.succeed("getent group media | grep -q ':3000:'")
 
+    with subtest("gliff is installed and opens no port"):
+        machine.succeed("command -v gliff-server")
+
     with subtest("only SSH listens on TCP beyond loopback"):
         listening = machine.succeed(
             "ss -Hltn | awk '{print $4}' | grep -v -e '^127\\.' -e '^\\[::1\\]' | sed 's/.*://' | sort -u"

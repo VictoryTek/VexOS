@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-no-gliff",
+  "role": "desktop",
+  "gpu": "none",
+  "platform": "metal",
+  "gliff": { "enable": false },
+  "user": { "name": "vex" }
+}

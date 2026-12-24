@@ -3,6 +3,7 @@
   imports = [
     ./options.nix
     ./boot.nix
+    ./gliff.nix
     ./boot-discovery.nix
     ./appimage.nix
     ./branding.nix
