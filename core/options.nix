@@ -145,6 +145,20 @@ in
       description = "Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it.";
     };
 
+    htpc = {
+      cec.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "HTPC TV remote input over HDMI-CEC: the TV remote's arrows, Select, Back and Home control the launcher. Needs a CEC adapter such as a Pulse-Eight USB-CEC. Only the htpc role acts on it.";
+      };
+
+      gamepadHomeButton = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Map the gamepad Guide button to the launcher's home key. Only the htpc role acts on it.";
+      };
+    };
+
     flatpak.enable = mkOption {
       type = types.bool;
       default = true;

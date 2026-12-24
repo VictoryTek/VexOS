@@ -16,6 +16,7 @@
   sops-nix,
   gliff,
   nix-flatpak,
+  vextheater,
   installerTools,
   vexctl,
 }:
@@ -177,7 +178,7 @@ pkgs.testers.runNixOSTest {
         installed.config.system.build.toplevel
         pkgs.stdenv
         # The flake inputs `nix flake lock` and the evaluation read.
-        (pkgs.writeText "installer-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff} ${nix-flatpak}")
+        (pkgs.writeText "installer-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff} ${nix-flatpak} ${vextheater}")
         (diskoScript "destroy,format,mount")
         (diskoScript "mount")
       ];
