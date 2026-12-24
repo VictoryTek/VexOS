@@ -120,6 +120,23 @@ pkgs.testers.runNixOSTest {
         machine.fail("test -s /root/.ssh/authorized_keys")
         machine.fail("find /etc/ssh/authorized_keys.d -type f -size +0 | grep .")
 
+    with subtest("GNOME baseline: extensions, accent, dock"):
+        enabled = machine.succeed("DCONF_PROFILE=user dconf read /org/gnome/shell/enabled-extensions")
+        for uuid in ["appindicatorsupport@rgcjonas.gmail.com", "dash-to-dock@micxgx.gmail.com", "caffeine@patapon.info", "blur-my-shell@aunetx", "tiling-assistant@leleat-on-github", "tailscale-status@maxgallup.github.com"]:
+            assert uuid in enabled, f"{uuid} not enabled: {enabled}"
+        assert "'blue'" in machine.succeed("DCONF_PROFILE=user dconf read /org/gnome/desktop/interface/accent-color")
+        assert "'LEFT'" in machine.succeed("DCONF_PROFILE=user dconf read /org/gnome/shell/extensions/dash-to-dock/dock-position")
+        network.fail("DCONF_PROFILE=user dconf read /org/gnome/shell/enabled-extensions | grep -q tailscale-status")
+
+    with subtest("audio, Bluetooth, printing and fonts"):
+        machine.succeed("systemctl cat bluetooth.service")
+        machine.succeed("systemctl is-enabled cups.socket")
+        machine.succeed("systemctl cat rtkit-daemon.service")
+        machine.succeed("grep -Rq 'default.clock.quantum.*64' /etc/pipewire/pipewire.conf.d/")
+        machine.succeed("test -e /etc/systemd/user/wireplumber.service")
+        machine.succeed("fc-match monospace | grep -qi 'FiraCode'")
+        machine.succeed("id -nG vex | grep -qw audio")
+
     with subtest("vex lists the core and the module recipes"):
         recipes = machine.succeed("vex --list")
         for name in ["status", "rebuild", "update", "update-all", "rollback", "rollforward", "clean", "set-hostname", "ssh", "reboot", "shutdown", "fragment-recipe"]:

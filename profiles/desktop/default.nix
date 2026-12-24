@@ -3,6 +3,7 @@
 {
   imports = [
     ../../core
+    ./gnome.nix
     ./security.nix
   ];
 
@@ -14,7 +15,4 @@
       message = "vexos.display is false, but the desktop role always runs a desktop session.";
     }
   ];
-
-  services.desktopManager.gnome.enable = true;
-  services.displayManager.gdm.enable = true;
 }

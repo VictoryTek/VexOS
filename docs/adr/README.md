@@ -26,7 +26,8 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0020. Migration from vexos-nix: a one-time import, in place where the role allows](0020-migration-from-vexos-nix.md) (proposed)
 - [0021. Vendor hardware support as opt-in `hardware.*` settings in core](0021-vendor-hardware-opt-ins.md) (accepted)
 - [0022. Network settings: static IP, Tailscale and remote storage in the state file](0022-network-settings.md) (accepted)
-- [0023. gliff remote desktop](0023-gliff-remote-desktop.md) (accepted)
+- [0023. GNOME desktop baseline in core, role settings in profiles](0023-gnome-desktop-baseline.md) (accepted)
+- [0024. gliff remote desktop](0024-gliff-remote-desktop.md) (accepted)
 
 ## Template
 
