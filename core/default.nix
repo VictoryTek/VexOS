@@ -9,6 +9,7 @@
     ./branding.nix
     ./containers.nix
     ./desktop-common.nix
+    ./gliff.nix
     ./gnome.nix
     ./kernel.nix
     ./locale.nix

@@ -1,5 +1,9 @@
 # The only way a VexOS system is built (docs/adr/0002-one-build-path.md).
-{ nixpkgs, sops-nix }:
+{
+  nixpkgs,
+  sops-nix,
+  gliff,
+}:
 let
   inherit (nixpkgs) lib;
 
@@ -43,6 +47,7 @@ let
       hardware
       (stateModule state)
       sops-nix.nixosModules.sops
+      gliff.nixosModules.default
     ]
     ++ lib.optional (hostDir != null && builtins.pathExists secrets) {
       sops.defaultSopsFile = secrets;

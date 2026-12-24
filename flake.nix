@@ -8,16 +8,22 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
+  inputs.gliff = {
+    url = "github:VictoryTek/gliff";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
   outputs =
     {
       self,
       nixpkgs,
       sops-nix,
+      gliff,
     }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      vexos = import ./lib { inherit nixpkgs sops-nix; };
+      vexos = import ./lib { inherit nixpkgs sops-nix gliff; };
       vexctl = pkgs.callPackage ./vexctl/package.nix { };
 
       # The installer: `vexctl install` with the tools it runs and this
@@ -101,6 +107,7 @@
               vexos
               self
               sops-nix
+              gliff
               installerTools
               ;
             vexctl = vexctl.package;
