@@ -101,6 +101,7 @@
         // {
           vexctl = vexctl.package;
           vexctl-lint = vexctl.lint;
+          brave-origin = pkgs.callPackage ./pkgs/brave-origin { };
           # A bundle holds its app ID as `app/<id>/x86_64/stable` near its start;
           # an upstream rename would silently orphan the app-grid entries.
           craft-apps =
