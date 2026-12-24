@@ -5,8 +5,11 @@
     ./boot.nix
     ./boot-discovery.nix
     ./appimage.nix
+    ./audio.nix
     ./branding.nix
     ./containers.nix
+    ./desktop-common.nix
+    ./gnome.nix
     ./kernel.nix
     ./locale.nix
     ./network.nix
