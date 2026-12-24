@@ -3,6 +3,7 @@
   nixpkgs,
   sops-nix,
   gliff,
+  nix-flatpak,
 }:
 let
   inherit (nixpkgs) lib;
@@ -48,6 +49,7 @@ let
       (stateModule state)
       sops-nix.nixosModules.sops
       gliff.nixosModules.default
+      nix-flatpak.nixosModules.nix-flatpak
     ]
     ++ lib.optional (hostDir != null && builtins.pathExists secrets) {
       sops.defaultSopsFile = secrets;

@@ -28,6 +28,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0022. Network settings: static IP, Tailscale and remote storage in the state file](0022-network-settings.md) (accepted)
 - [0023. GNOME desktop baseline in core, role settings in profiles](0023-gnome-desktop-baseline.md) (accepted)
 - [0024. gliff remote desktop](0024-gliff-remote-desktop.md) (accepted)
+- [0025. Declarative Flatpak through nix-flatpak](0025-declarative-flatpak.md) (accepted)
 
 ## Template
 

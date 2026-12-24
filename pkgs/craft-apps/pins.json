@@ -1,0 +1,28 @@
+{
+  "wordcraft": {
+    "version": "0.22.0",
+    "hash": "sha256-TgcvW/ayxkANdo/V1Rjs9QtEectc4d530yg9ABTL3ok="
+  },
+  "gridcraft": {
+    "version": "0.20.0",
+    "hash": "sha256-Yij5PYRS8tUvo0HQXIV0euFtWZfIMood0dBdvfAo/4w="
+  },
+  "pdfcraft": {
+    "version": "0.23.2",
+    "hash": "sha256-yp3vkyew6iR2Cuwq8G2rKXsni8JFytQwJutLKkdqZHU="
+  },
+  "photocraft": {
+    "version": "0.24.6",
+    "hash": "sha256-ZkpD/1r1rguJdk+n2U5nULEpcJAZRvvP4TFTGZj1GY0="
+  },
+  "craft-anything": {
+    "version": "0.7.0",
+    "hash": "sha256-hggPrZ96LdCk0NpWLTm99/M+PIRdnhROHzg963wq4p0="
+  },
+  "solidcraft": {
+    "owner": "tangency-labs",
+    "appId": "io.tangencylabs.solidcraft",
+    "version": "0.71.0",
+    "hash": "sha256-oOdpZqvddBCR9eeXpYd6rg3PoTTvj9LARpdCmt3woY4="
+  }
+}
