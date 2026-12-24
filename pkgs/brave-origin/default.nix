@@ -1,23 +1,11 @@
-# pkgs/brave-origin/default.nix
-# Brave Origin — pre-built binary package (not yet in nixpkgs).
-# Source: https://brave.com/origin/linux/
-#
-# `version` and `hash` below are bumped automatically by
-# .github/workflows/update-brave-origin-weekly.yml (weekly, plus manual
-# workflow_dispatch). Prefer that over editing by hand — it builds the result before
-# opening a pull request. To update manually anyway:
-#   1. Update `version` below.
-#   2. Run:
-#        HASH=$(nix-prefetch-url --unpack \
-#          https://github.com/brave/brave-browser/releases/download/v<VER>/brave-origin-<VER>-linux-amd64.zip)
-#        nix hash convert --hash-algo sha256 --to sri "$HASH"
-#   3. Replace `hash` with the new SRI string.
+# Brave Origin: the pre-built release binary from
+# https://brave.com/origin/linux/. `version` and `hash` are bumped by
+# .github/workflows/update-brave-origin-weekly.yml (docs/adr/0026-desktop-packages-and-browsers.md).
 {
   lib,
   stdenv,
   fetchzip,
   autoPatchelfHook,
-  makeWrapper,
   bash,
   alsa-lib,
   at-spi2-core,
@@ -74,7 +62,6 @@ stdenv.mkDerivation rec {
 
   nativeBuildInputs = [
     autoPatchelfHook
-    makeWrapper
   ];
 
   buildInputs = [
@@ -122,7 +109,6 @@ stdenv.mkDerivation rec {
 
   dontBuild = true;
   dontConfigure = true;
-  dontWrapQtApps = true;
 
   # The bundled Qt shims (libqt5_shim.so, libqt6_shim.so) are dlopened
   # optionally at runtime for native file dialogs. Chromium falls back

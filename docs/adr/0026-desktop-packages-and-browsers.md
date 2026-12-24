@@ -12,7 +12,7 @@ This adds no role, flake input or service category; it extends the desktop apps 
 
 - `core/packages.nix`: the CLI tools on every machine; GUI packages and extras (GNOME Boxes, Popsicle, MarkText) with a display.
 - `core/shell.nix`: shell aliases, direnv with nix-direnv, and git defaults, with no identity.
-- `core/browsers.nix`: Brave Origin from `pkgs/brave-origin` (a pinned release binary), and LibreWolf. Both preinstall the same extensions through browser policies (`/etc/brave/policies/managed`, LibreWolf's `extraPolicies`) with `normal_installed`, so a user can still disable or remove them. Brave Origin is the default browser through `xdg.mime`. A user service clears a Brave profile lock left by another host name (`scripts/ci/allowlist.txt`).
+- `core/browsers.nix`: Brave Origin from `pkgs/brave-origin` (a pinned release binary), and LibreWolf. Both preinstall the same extensions through browser policies (`/etc/brave/policies/managed`, LibreWolf's `extraPolicies`) with `normal_installed`, so a user can disable them but not remove them (the vexos-nix per-user files allowed removal). Brave Origin is the default browser through `xdg.mime`. A user service clears a Brave profile lock left by another host name (`scripts/ci/allowlist.txt`).
 - A weekly workflow bumps the Brave Origin pin through a pull request after building the package.
 - Not carried over: the vertical-tabs default for Brave (no policy sets it; seeding the profile needs an activation script), PhotoGIMP, and Tor Browser (it was for the stateless role, which does not exist here).
 

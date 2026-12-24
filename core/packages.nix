@@ -10,6 +10,7 @@
   config = lib.mkMerge [
     {
       environment.systemPackages = with pkgs; [
+        just
         btop
         inxi
         pciutils

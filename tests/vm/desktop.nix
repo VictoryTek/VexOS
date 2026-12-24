@@ -138,7 +138,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed("id -nG vex | grep -qw audio")
 
     with subtest("packages, browsers and shell setup"):
-        for tool in ["btop", "rsync", "gparted", "mpv", "localsend_app", "brave-origin", "librewolf", "popsicle", "direnv"]:
+        for tool in ["just", "btop", "rsync", "gparted", "mpv", "localsend_app", "brave-origin", "librewolf", "popsicle", "direnv"]:
             machine.succeed(f"command -v {tool}")
         machine.succeed("test -e /run/current-system/sw/share/applications/org.gnome.Boxes.desktop")
         policy = machine.succeed("cat /etc/brave/policies/managed/vexos.json")

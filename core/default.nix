@@ -19,8 +19,8 @@
     ./network-discovery.nix
     ./nosleep.nix
     ./notify.nix
-    ./packages.nix
     ./nix.nix
+    ./packages.nix
     ./secrets.nix
     ./shell.nix
     ./storage-remote.nix

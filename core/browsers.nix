@@ -1,7 +1,7 @@
 # Brave Origin (the default browser) and LibreWolf, each with the same
 # preinstalled extensions (docs/adr/0026-desktop-packages-and-browsers.md).
-# Both take their extensions from policies: installed once, and the user can
-# disable or remove them afterwards.
+# Both take their extensions from policies with `normal_installed`: the user
+# can disable them, but not remove them.
 {
   config,
   lib,
@@ -89,8 +89,6 @@ in
     xdg.mime.defaultApplications = lib.genAttrs [
       "x-scheme-handler/http"
       "x-scheme-handler/https"
-      "x-scheme-handler/ftp"
-      "x-scheme-handler/mailto"
       "text/html"
       "application/xhtml+xml"
     ] (_: "brave-origin.desktop");
