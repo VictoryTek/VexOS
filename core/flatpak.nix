@@ -57,6 +57,16 @@ in
         }) bundled;
     };
 
+    # The Flatpak copies replace the packaged ones: both would own one desktop ID.
+    environment.gnome.excludePackages = with pkgs; [
+      gnome-calculator
+      gnome-calendar
+      gnome-text-editor
+      loupe
+      papers
+      snapshot
+    ];
+
     programs.dconf.profiles.user.databases = [
       {
         settings = {
