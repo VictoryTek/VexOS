@@ -56,6 +56,20 @@ in
           message = "Every vexos.storage.remote entry of type cifs needs credentialsFile: a file on the machine with username= and password= lines.";
         }
         {
+          assertion = lib.all (
+            r: r.type != "cifs" || !(lib.hasPrefix "/etc/nixos/" r.credentialsFile)
+          ) shares;
+          message = "vexos.storage.remote credentialsFile must live outside /etc/nixos: a flake directory that is not a git tree is copied into the world-readable Nix store.";
+        }
+        {
+          assertion = lib.all (r: r.type != "nfs" || lib.hasPrefix "/" r.export) shares;
+          message = "An NFS export in vexos.storage.remote is an absolute path, such as /tank/media.";
+        }
+        {
+          assertion = lib.all (r: r.type != "cifs" || !(lib.hasInfix "/" r.export)) shares;
+          message = "A CIFS share in vexos.storage.remote is a name such as media, without slashes.";
+        }
+        {
           assertion = lib.length gids <= 1;
           message = "Every vexos.storage.remote entry that sets gid must use the same value; they share one local media group.";
         }

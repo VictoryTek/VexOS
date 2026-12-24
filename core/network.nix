@@ -85,15 +85,25 @@ in
   };
   systemd.services.tailscaled.serviceConfig.Restart = "on-failure";
 
-  # A rebuild that changes the wired profile takes effect now: drop a stale static
-  # profile when none is declared, then bring the declared one up.
+  # A rebuild that changes the wired setting takes effect now: drop a stale static
+  # profile when none is declared, then bring the declared one up. A boot
+  # without a static address, and a rebuild that leaves the wired setting alone,
+  # keep the active connection.
   systemd.services.NetworkManager-ensure-profiles.serviceConfig = {
     ExecStartPre = lib.optional (
       static == null
     ) "${pkgs.coreutils}/bin/rm -f /run/NetworkManager/system-connections/wired-static.nmconnection";
-    ExecStartPost = "-${config.networking.networkmanager.package}/bin/nmcli --wait 15 connection up id '${
-      if static == null then "Wired Fallback" else "Wired Static"
-    }'";
+    ExecStartPost = pkgs.writeShellScript "vexos-wired-profile-up" ''
+      stamp=/run/vexos-wired-profile
+      new=${builtins.hashString "sha256" (builtins.toJSON static)}
+      old=$(cat "$stamp" 2>/dev/null || true)
+      echo "$new" > "$stamp"
+      if [ "$old" != "$new" ] && { [ -n "$old" ] || ${if static == null then "false" else "true"}; }; then
+        ${config.networking.networkmanager.package}/bin/nmcli --wait 15 connection up id '${
+          if static == null then "Wired Fallback" else "Wired Static"
+        }' || true
+      fi
+    '';
   };
 
   programs.vex.fragments = [ ./network.just ] ++ lib.optional cfg.tailscale.enable ./tailscale.just;

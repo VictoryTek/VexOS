@@ -8,7 +8,7 @@ remote-storage-list:
 # Mount an NFS export from a server and apply it.
 [group('Storage')]
 [arg('server', pattern='[A-Za-z0-9][A-Za-z0-9.:-]*')]
-[arg('export', pattern='/[A-Za-z0-9._/-]+', help='/tank/media')]
+[arg('export', pattern='/|/?[A-Za-z0-9][A-Za-z0-9 ._/$-]*', help='/tank/media')]
 [arg('mount_point', pattern='/[A-Za-z0-9._/-]+', help='/mnt/nas-media')]
 remote-storage-attach-nfs server export mount_point:
     sudo vexctl remote-storage attach --type nfs --server {{ quote(server) }} --export {{ quote(export) }} --mount-point {{ quote(mount_point) }} --rebuild
