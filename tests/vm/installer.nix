@@ -178,7 +178,7 @@ pkgs.testers.runNixOSTest {
         installed.config.system.build.toplevel
         pkgs.stdenv
         # The flake inputs `nix flake lock` and the evaluation read.
-        (pkgs.writeText "installer-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff} ${nix-flatpak} ${vextheater}")
+        (pkgs.writeText "installer-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff} ${nix-flatpak} ${vextheater} ${vextheater.inputs.flake-utils} ${vextheater.inputs.flake-utils.inputs.systems}")
         (diskoScript "destroy,format,mount")
         (diskoScript "mount")
       ];
