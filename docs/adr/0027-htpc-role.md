@@ -15,7 +15,8 @@ This adds a role, `profiles/htpc/`, and one flake input, `inputs.vextheater`, wh
 - Two settings in the state file, both off by default and acted on only by this role: `htpc.cec.enable` (a CEC bridge service that turns remote key presses into key presses through ydotool) and `htpc.gamepadHomeButton` (the Guide button presses the home key).
 - The home key is `XF86HomePage` plus F10 for a keyboard; both are GNOME custom shortcuts that run `vextheater --home`. The Fire TV remote (Bluetooth, vendor 0171, product 0427) is remapped through a udev hwdb rule: Back sends Escape, so web apps treat it as Back.
 - The tiles are YouTube, YouTube TV, Apple TV (Brave kiosk windows with their own profiles), Plex HTPC, Twitch (VacuumStream, a Flatpak bundle pinned by hash), a Browser, Desktop Mode and a Power submenu. Further tiles come from `local.nix` through `programs.vextheater.settings`.
-- Not carried over: the Flex Launcher removed-option shims, the vexos-nix `features.nix` options, the Brave dock migration service, and the gaming, development, AI and virtualization imports, which have no VexOS counterpart yet.
+- The home key and tiles are fixed; the launcher cannot be turned off by a setting, and the Twitch tile appears only with `vexos.flatpak.enable` on.
+- Not carried over: the FreeTube and Video Downloader Flatpaks, Plex Desktop and Ghostty (Plex HTPC is the one Plex client), the `vexos.htpc.theater.*` options (`enable`, `apps`, `submenus`, `homeKey`, `extraHomeKeys`, `mkWebApp`), the Flex Launcher removed-option shims, the vexos-nix `features.nix` options, the Brave dock migration service, and the gaming, development, AI and virtualization imports, which have no VexOS counterpart yet.
 
 ## Consequences
 

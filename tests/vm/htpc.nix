@@ -30,7 +30,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("the role runs the LTS kernel and logs the user in"):
         release = machine.succeed("uname -r").strip()
-        assert not release.startswith("7."), release
+        assert release.startswith("${pkgs.linuxPackages.kernel.version}"), release
         gdm = machine.succeed("cat /etc/gdm/custom.conf")
         assert "AutomaticLoginEnable=true" in gdm and "AutomaticLogin=vex" in gdm, gdm
 
@@ -61,6 +61,9 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl cat nix-gc.service | grep -q 'IOSchedulingClass=idle'")
         machine.succeed("systemctl cat fstrim.timer | grep -q 'RandomizedDelaySec=0'")
         machine.fail("systemctl cat cups.socket")
+        machine.succeed("systemctl cat nix-optimise.timer | grep -q 'Mon \\*-\\*-\\* 04:30:00'")
+        machine.succeed("systemctl cat fstrim.timer | grep -q 'Mon \\*-\\*-\\* 05:00:00'")
+        machine.succeed("dconf read /org/gnome/software/download-updates | grep -qx false")
 
     with subtest("the CEC bridge runs only when the setting is on"):
         machine.fail("systemctl cat vexos-htpc-cec.service")
@@ -68,5 +71,6 @@ pkgs.testers.runNixOSTest {
         cec.succeed("systemctl cat vexos-htpc-cec.service | grep -q 'cec'")
         cec.succeed("systemctl cat ydotoold.service")
         cec.succeed("grep -q vexos-htpc-guide /etc/udev/rules.d/99-local.rules")
+        cec.succeed("systemctl cat vexos-htpc-guide@.service | grep -q 'ydotoold.service'")
   '';
 }

@@ -9,7 +9,7 @@ let
 in
 {
   # core/nix.nix sets "weekly" (Monday 00:00); same day, later hour.
-  nix.gc.dates = lib.mkOverride 90 "Mon *-*-* 04:00:00";
+  nix.gc.dates = "Mon *-*-* 04:00:00";
   nix.gc.persistent = true;
 
   nix.optimise = {
@@ -33,7 +33,7 @@ in
   # The role has one auto-login user, so turning the indexer off system-wide is
   # the same as turning it off for that user.
   services.gnome.localsearch.enable = false;
-  services.printing.enable = lib.mkOverride 90 false;
+  services.printing.enable = false;
 
   programs.dconf.profiles.user.databases = [
     { settings."org/gnome/software".download-updates = false; }

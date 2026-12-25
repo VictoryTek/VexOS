@@ -71,11 +71,11 @@ let
   # VacuumStream: a controller-first Twitch client (Electron, Flatpak), pinned to a
   # release asset. To update, bump version and hash together (the hash comes from
   # the release's SHA256SUMS, converted with `nix hash convert`).
-  vacuumStream = {
+  vacuumStream = rec {
     appId = "io.github.eliottness.VacuumStream";
     version = "0.2.1";
     bundle = pkgs.fetchurl {
-      url = "https://github.com/eliottness/VacuumStream/releases/download/v0.2.1/VacuumStream-0.2.1-x86_64.flatpak";
+      url = "https://github.com/eliottness/VacuumStream/releases/download/v${vacuumStream.version}/VacuumStream-${vacuumStream.version}-x86_64.flatpak";
       hash = "sha256-IRWESfdUjDwLDyiJhcqmjUHLsjja9D98QsAGKJFzx3M=";
     };
   };

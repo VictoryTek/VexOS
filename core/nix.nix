@@ -32,7 +32,7 @@
   # weekly update, short enough to keep the store small.
   nix.gc = {
     automatic = true;
-    dates = "weekly";
+    dates = lib.mkDefault "weekly";
     options = "--delete-older-than 14d";
   };
 

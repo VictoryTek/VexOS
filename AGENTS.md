@@ -1,5 +1,5 @@
 # AGENTS.md
-**VexOS** — hardware-agnostic NixOS distribution (Nix flake), rebuilt from scratch as the successor to [vexos-nix](https://github.com/VictoryTek/vexos-nix). Languages: Nix, Bash, Rust (`vexctl`). Frameworks: NixOS 26.11 (nixpkgs `nixos-26.11`). Status: skeleton (desktop role only).
+**VexOS** — hardware-agnostic NixOS distribution (Nix flake), rebuilt from scratch as the successor to [vexos-nix](https://github.com/VictoryTek/vexos-nix). Languages: Nix, Bash, Rust (`vexctl`). Frameworks: NixOS 26.11 (nixpkgs `nixos-26.11`). Status: skeleton (desktop and htpc roles).
 
 ## Commands
 
