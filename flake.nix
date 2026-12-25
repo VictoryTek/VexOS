@@ -15,6 +15,11 @@
 
   inputs.nix-flatpak.url = "github:gmodena/nix-flatpak";
 
+  inputs.vextheater = {
+    url = "github:VictoryTek/VexTheater";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
   outputs =
     {
       self,
@@ -22,6 +27,7 @@
       sops-nix,
       gliff,
       nix-flatpak,
+      vextheater,
     }:
     let
       system = "x86_64-linux";
@@ -32,6 +38,7 @@
           sops-nix
           gliff
           nix-flatpak
+          vextheater
           ;
       };
       vexctl = pkgs.callPackage ./vexctl/package.nix { };
@@ -116,6 +123,7 @@
               pkgs.lib.concatMapStrings verify (builtins.attrValues craft) + "touch $out"
             );
           vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
+          vm-htpc = import ./tests/vm/htpc.nix { inherit pkgs vexos; };
           vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
           vm-upgrade = import ./tests/vm/upgrade.nix {
             inherit
@@ -133,6 +141,7 @@
               sops-nix
               gliff
               nix-flatpak
+              vextheater
               installerTools
               ;
             vexctl = vexctl.package;

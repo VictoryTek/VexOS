@@ -17,6 +17,8 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.hardware.asus.enable` | `boolean` | `false` | ASUS ROG/TUF laptop support: asusd, supergfxd, asusctl, keyboard lighting. Needs ASUS WMI/ACPI interfaces; leave off on ASUS desktop boards and in VMs. |
 | `vexos.hardware.razer.enable` | `boolean` | `false` | Razer peripheral support: the OpenRazer driver and daemon for the primary user, and the Polychromatic GUI. |
 | `vexos.hostName` | `string matching the pattern [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?` | required | Network host name. |
+| `vexos.htpc.cec.enable` | `boolean` | `false` | HTPC TV remote input over HDMI-CEC: the TV remote's arrows, Select, Back and Home control the launcher. Needs a CEC adapter such as a Pulse-Eight USB-CEC. Only the htpc role acts on it. |
+| `vexos.htpc.gamepadHomeButton` | `boolean` | `false` | Map the gamepad Guide button to the launcher's home key. Only the htpc role acts on it. |
 | `vexos.kernel` | `one of "latest", "lts"` | `"lts"` | Kernel track: newest mainline release, or nixpkgs' default long-term release. Each role sets its own default. |
 | `vexos.locale` | `string matching the pattern [A-Za-z_]+(\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?` | `"en_US.UTF-8"` | System locale, for example en_US.UTF-8. Set at install. |
 | `vexos.network.staticWired` | `null or (submodule)` | `null` | A static IPv4 address for the wired network. Null uses DHCP. The profile has no interface name, so it applies to any wired interface and survives a kernel renaming it. |
@@ -24,7 +26,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.notify.tokenFile` | `null or string matching the pattern /.+` | `null` | Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json. |
 | `vexos.nvidia.branch` | `one of "latest", "legacy_580"` | `"latest"` | NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs. |
 | `vexos.platform` | `one of "metal", "qemu"` | `"metal"` | What the system runs on: real hardware or a QEMU/KVM guest. |
-| `vexos.role` | `value "desktop" (singular enum)` | required | What the machine is for. Changing it means a reinstall. |
+| `vexos.role` | `one of "desktop", "htpc"` | required | What the machine is for. Changing it means a reinstall. |
 | `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |
 | `vexos.stateVersion` | `string matching the pattern [0-9]{2}\.[0-9]{2}` | required | NixOS release this machine was first installed with. Set once by the installer and never changed. |
 | `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one. |

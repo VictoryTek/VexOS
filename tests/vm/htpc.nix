@@ -1,0 +1,76 @@
+# HTPC role on a QEMU VM: auto-login, the VexTheater launcher and its config,
+# the home key, the Fire TV remote map, and the CEC bridge when the setting is on
+# (docs/adr/0027-htpc-role.md).
+{ pkgs, vexos }:
+let
+  node = fixture: {
+    imports = vexos.vexosModules {
+      hardware = ../stub-hardware.nix;
+      state = builtins.fromJSON (builtins.readFile ../fixtures/${fixture}/vexos.json);
+    };
+    virtualisation = {
+      memorySize = 4096;
+      cores = 2;
+    };
+  };
+in
+pkgs.testers.runNixOSTest {
+  name = "vexos-htpc";
+
+  # The role sets nixpkgs.config (Plex HTPC is unfree).
+  node.pkgsReadOnly = false;
+
+  nodes.machine = node "htpc-qemu";
+  nodes.cec = node "htpc-cec";
+
+  testScript = ''
+    start_all()
+    machine.wait_for_unit("multi-user.target")
+    cec.wait_for_unit("multi-user.target")
+
+    with subtest("the role runs the LTS kernel and logs the user in"):
+        release = machine.succeed("uname -r").strip()
+        assert release.startswith("${pkgs.linuxPackages.kernel.version}"), release
+        gdm = machine.succeed("cat /etc/gdm/custom.conf")
+        assert "AutomaticLoginEnable=true" in gdm and "AutomaticLogin=vex" in gdm, gdm
+
+    with subtest("the launcher is installed with its config, the tiles and the Power submenu"):
+        machine.succeed("command -v vextheater")
+        machine.succeed("systemctl --global cat vextheater.service | grep -q 'StartLimitBurst=5'")
+        machine.succeed("vextheater --check-config /etc/vextheater/config.json")
+        config = machine.succeed("cat /etc/vextheater/config.json")
+        for text in ["YouTube", "Apple TV", "Plex", "Twitch", "Desktop Mode", "Shutdown", "XF86HomePage"]:
+            assert text in config, f"config.json lacks {text!r}"
+
+    with subtest("the home key is a GNOME shortcut running vextheater --home"):
+        keys = machine.succeed("dconf read /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings")
+        assert "vextheater-home-f10" in keys, keys
+        home = machine.succeed("dconf read /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vextheater-home/binding")
+        assert "XF86HomePage" in home, home
+        machine.succeed("dconf read /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vextheater-home/command | grep -q -- '--home'")
+        assert "orange" in machine.succeed("dconf read /org/gnome/desktop/interface/accent-color")
+
+    with subtest("the Fire TV remote's Back button sends Escape"):
+        keymap = machine.succeed("systemd-hwdb query evdev:input:b0005v0171p0427e0000")
+        assert "KEYBOARD_KEY_700f1=esc" in keymap, keymap
+
+    with subtest("media packages and the off-peak maintenance schedule"):
+        for tool in ["mpv", "plex-htpc", "cec-client"]:
+            machine.succeed(f"command -v {tool}")
+        machine.succeed("systemctl cat nix-gc.timer | grep -q 'Mon \\*-\\*-\\* 04:00:00'")
+        machine.succeed("systemctl cat nix-gc.service | grep -q 'IOSchedulingClass=idle'")
+        machine.succeed("systemctl cat fstrim.timer | grep -q 'RandomizedDelaySec=0'")
+        machine.fail("systemctl cat cups.socket")
+        machine.succeed("systemctl cat nix-optimise.timer | grep -q 'Mon \\*-\\*-\\* 04:30:00'")
+        machine.succeed("systemctl cat fstrim.timer | grep -q 'Mon \\*-\\*-\\* 05:00:00'")
+        machine.succeed("dconf read /org/gnome/software/download-updates | grep -qx false")
+
+    with subtest("the CEC bridge runs only when the setting is on"):
+        machine.fail("systemctl cat vexos-htpc-cec.service")
+        machine.fail("systemctl cat ydotoold.service")
+        cec.succeed("systemctl cat vexos-htpc-cec.service | grep -q 'cec'")
+        cec.succeed("systemctl cat ydotoold.service")
+        cec.succeed("grep -q vexos-htpc-guide /etc/udev/rules.d/99-local.rules")
+        cec.succeed("systemctl cat vexos-htpc-guide@.service | grep -q 'ydotoold.service'")
+  '';
+}

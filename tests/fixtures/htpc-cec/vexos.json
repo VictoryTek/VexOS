@@ -1,0 +1,20 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-htpc-cec",
+  "role": "htpc",
+  "gpu": "none",
+  "platform": "qemu",
+  "locale": "de_DE.UTF-8",
+  "timeZone": "Europe/Berlin",
+  "user": {
+    "name": "vex"
+  },
+  "htpc": {
+    "cec": {
+      "enable": true
+    },
+    "gamepadHomeButton": true
+  }
+}
