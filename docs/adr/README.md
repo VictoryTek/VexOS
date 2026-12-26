@@ -31,6 +31,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0025. Declarative Flatpak through nix-flatpak](0025-declarative-flatpak.md) (accepted)
 - [0026. Desktop packages, browsers and shell without home-manager](0026-desktop-packages-and-browsers.md) (accepted)
 - [0027. HTPC role](0027-htpc-role.md) (accepted)
+- [0028. Server role](0028-server-role.md) (accepted)
 
 ## Template
 

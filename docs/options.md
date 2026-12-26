@@ -26,7 +26,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.notify.tokenFile` | `null or string matching the pattern /.+` | `null` | Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json. |
 | `vexos.nvidia.branch` | `one of "latest", "legacy_580"` | `"latest"` | NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs. |
 | `vexos.platform` | `one of "metal", "qemu"` | `"metal"` | What the system runs on: real hardware or a QEMU/KVM guest. |
-| `vexos.role` | `one of "desktop", "htpc"` | required | What the machine is for. Changing it means a reinstall. |
+| `vexos.role` | `one of "desktop", "htpc", "server"` | required | What the machine is for. Changing it means a reinstall. |
 | `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |
 | `vexos.stateVersion` | `string matching the pattern [0-9]{2}\.[0-9]{2}` | required | NixOS release this machine was first installed with. Set once by the installer and never changed. |
 | `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one. |

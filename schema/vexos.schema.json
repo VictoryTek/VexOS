@@ -325,7 +325,8 @@
       "description": "What the machine is for. Changing it means a reinstall.",
       "enum": [
         "desktop",
-        "htpc"
+        "htpc",
+        "server"
       ]
     },
     "services": {

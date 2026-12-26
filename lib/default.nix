@@ -106,8 +106,7 @@ let
     );
 
   # The `display` switch of each GPU module, checked on the evaluated options
-  # with display on and off. No server role exists yet to build a headless
-  # system, so these evaluate the desktop profile and read options only.
+  # with display on and off, on the server role, the only one that allows it.
   gpuDisplayChecks =
     let
       system =
@@ -118,7 +117,7 @@ let
             version = schemaVersion;
             stateVersion = "26.11";
             hostName = "isolation";
-            role = "desktop";
+            role = "server";
             inherit gpu display;
             user.name = "vex";
           };

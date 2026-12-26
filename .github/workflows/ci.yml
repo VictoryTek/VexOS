@@ -112,6 +112,8 @@ jobs:
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-desktop
       - name: HTPC VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-htpc
+      - name: Server VM test
+        run: nix build --print-build-logs .#checks.x86_64-linux.vm-server
       - name: Secrets VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-secrets
       - name: Installer VM test
