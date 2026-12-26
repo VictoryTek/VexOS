@@ -9,27 +9,36 @@
   rustfmt,
 }:
 let
-  # The crate embeds the generated schema and its tests read the fixtures, so
-  # the source carries those next to the crate.
-  src = lib.fileset.toSource {
-    root = ../.;
-    fileset = lib.fileset.unions [
-      ./Cargo.toml
-      ./Cargo.lock
+  # What the installed CLI is built from. Every role installs it (core/vex.nix),
+  # so a file added here can rebuild every role (docs/adr/0012-blast-radius.md).
+  production = lib.fileset.unions [
+    ./Cargo.toml
+    ./Cargo.lock
+    ./src
+    ../schema/vexos.schema.json # embedded in the binary
+  ];
+  sources =
+    fileset:
+    lib.fileset.toSource {
+      root = ../.;
+      inherit fileset;
+    };
+  # The tests and lints also read fixtures, profiles and the wrapper flake.
+  testSrc = sources (
+    lib.fileset.unions [
+      production
       ./output.schema.json
-      ./src
       ./tests
-      ../schema/vexos.schema.json
       ../tests/fixtures
       ../tests/schema-invalid
       ../profiles
       ../template/flake.nix
-    ];
-  };
+    ]
+  );
   common = {
     pname = "vexctl";
     version = "0.1.0";
-    inherit src;
+    src = sources production;
     sourceRoot = "source/vexctl";
     cargoLock.lockFile = ./Cargo.lock;
     meta = {
@@ -39,15 +48,25 @@ let
   };
 in
 {
-  # `cargo test` runs in the check phase of the normal build.
-  # The update tests build a git repository of release tags.
-  package = rustPlatform.buildRustPackage (common // { nativeCheckInputs = [ git ]; });
+  package = rustPlatform.buildRustPackage (common // { doCheck = false; });
+
+  # `cargo test` runs in the check phase. The update tests build a git
+  # repository of release tags.
+  test = rustPlatform.buildRustPackage (
+    common
+    // {
+      pname = "vexctl-test";
+      src = testSrc;
+      nativeCheckInputs = [ git ];
+    }
+  );
 
   # rustfmt and clippy over the same sources; the output is an empty marker.
   lint = rustPlatform.buildRustPackage (
     common
     // {
       pname = "vexctl-lint";
+      src = testSrc;
       nativeBuildInputs = [
         clippy
         rustfmt
