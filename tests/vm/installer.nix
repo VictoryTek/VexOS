@@ -38,7 +38,8 @@ let
     version = 2;
     stateVersion = lib.trivial.release;
     hostName = "vexos-inst";
-    role = "desktop";
+    role = "server";
+    display = false;
     platform = "qemu";
     locale = "de_DE.UTF-8";
     timeZone = "Europe/Berlin";
@@ -119,7 +120,7 @@ let
     ${vexctl}/bin/vexctl install --mode iso --firmware uefi \
       --profiles-dir ${self}/profiles --template ${template} \
       --state-version ${lib.trivial.release} \
-      --role desktop --disk /dev/vda --hostname ${state.hostName} --user ${user} \
+      --role server --display no --disk /dev/vda --hostname ${state.hostName} --user ${user} \
       --password-hash '${hash}' --locale ${state.locale} --timezone ${state.timeZone} \
       --platform qemu --ssh-password-login yes --yes ${extra}
   '';
@@ -131,7 +132,7 @@ let
     mode:
     import "${pkgs.disko}/share/disko/cli.nix" {
       inherit pkgs mode;
-      diskoFile = ../../profiles/desktop/disk-layout.nix;
+      diskoFile = ../../profiles/server/disk-layout.nix;
       rootMountPoint = "/mnt";
       disk = "/dev/vda";
     };
@@ -260,5 +261,10 @@ pkgs.testers.runNixOSTest {
             assert setting in sshd, f"sshd -T lacks {setting!r}"
         assert "${state.hostName}" in target.succeed("hostname")
         target.succeed("vexctl status")
+
+    with subtest("the headless answer took effect: no desktop session"):
+        assert target.succeed("vexctl get display").strip() == "false"
+        target.fail("systemctl cat display-manager.service")
+        target.fail("command -v gnome-shell")
   '';
 }
