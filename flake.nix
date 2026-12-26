@@ -106,7 +106,7 @@
         vexos.isolationChecks
         // vexos.gpuDisplayChecks
         // {
-          vexctl = vexctl.package;
+          vexctl = vexctl.test;
           vexctl-lint = vexctl.lint;
           brave-origin = pkgs.callPackage ./pkgs/brave-origin { };
           # A bundle holds its app ID as `app/<id>/x86_64/stable` near its start;

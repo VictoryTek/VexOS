@@ -10,7 +10,15 @@ A change made for the server role often changed the desktop too, and the owner f
 
 CI computes each role's system derivation (`config.system.build.toplevel.drvPath`) on the base branch and on the pull request, and lists the roles whose derivation changed.
 
-A pull request that touches only one profile and changes another role's derivation fails. A pull request that changes `core/` lists every affected role, and its description must say so. A `flake.lock` update changes every role and is labelled as such.
+A pull request that touches only one profile and changes another role's derivation fails.
+
+Some inputs are shared, and a change to them may legitimately rebuild every role:
+
+- `core/`, `lib/`, and the packages in `pkgs/` that `core/` uses
+- `flake.nix` and `flake.lock`
+- what the installed CLI is built from, since every role has it: `vexctl/package.nix`, `vexctl/Cargo.toml`, `vexctl/Cargo.lock`, `vexctl/src/` and the embedded `schema/vexos.schema.json`
+
+Of the `vexctl` derivations, only the tests and lints take test data (profiles, fixtures, the wrapper flake, `vexctl/tests/`) as input, never the installed CLI. Those run as their own flake checks, so building the CLI does not run them. A pull request that changes `core/` lists every affected role, and its description must say so. A `flake.lock` update changes every role and is labelled as such.
 
 ## Consequences
 
