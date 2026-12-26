@@ -10,7 +10,7 @@
 }:
 let
   # What the installed CLI is built from. Every role installs it (core/vex.nix),
-  # so a file added here can rebuild every role (docs/adr/0012-blast-radius.md).
+  # so a file added here can rebuild every role (docs/adr/0012-blast-radius-check.md).
   production = lib.fileset.unions [
     ./Cargo.toml
     ./Cargo.lock
