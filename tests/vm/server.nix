@@ -16,7 +16,7 @@ in
 pkgs.testers.runNixOSTest {
   name = "vexos-server";
 
-  nodes.gui = node "server-qemu";
+  nodes.gui = node "server-gui";
   nodes.headless = node "server-headless";
 
   testScript = ''
