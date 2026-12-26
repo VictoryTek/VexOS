@@ -119,7 +119,7 @@ let
     NIX_PATH=nixpkgs=${pkgs.path} \
     PATH=${generateConfig}/bin:${lib.makeBinPath installerTools}:$PATH \
     ${vexctl}/bin/vexctl install --mode iso --firmware uefi \
-      --profiles-dir "$(grep -oP -- '--profiles-dir \K\S+' ${installer}/bin/vexos-install)" \
+      --profiles-dir "$(awk '$1 == "--profiles-dir" { print $2 }' ${installer}/bin/vexos-install)" \
       --template ${template} \
       --state-version ${lib.trivial.release} \
       --role server --display no --disk /dev/vda --hostname ${state.hostName} --user ${user} \
