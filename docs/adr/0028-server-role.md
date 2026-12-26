@@ -14,7 +14,7 @@ This adds a role, `profiles/server/`. No flake input and no service category is 
 - `display = false` gives a machine with no session. Core already drops, on that setting alone, GNOME and GDM, audio, Flatpak, the browsers and GUI packages, gliff, the boot splash, wallpapers and the display-only GPU settings. The role adds a large console font (`ter-v32n`, loaded in the initrd), because a KMS driver switches the console to the display's native resolution, where the default font is unreadable.
 - Both modes default `kernel` to `lts` and run fail2ban on the SSH jail with a week-long recidive ban.
 - Unlike the desktop, htpc and ephemeral roles, the role accepts both values of `display`.
-- Not carried over: forcing X11 off with `mkForce` (the installer never enables it), the home-manager files, and the vexos-nix `features.nix` imports that have no VexOS counterpart yet. The audit daemon default and the garbage-collection window are decided by the issue that tracks per-role defaults.
+- Not carried over: forcing X11 off with `mkForce` (the installer never enables it), the home-manager files, and the vexos-nix `features.nix` imports that have no VexOS counterpart yet. The audit daemon default and the garbage-collection window are decided by issue #67.
 
 ## Consequences
 

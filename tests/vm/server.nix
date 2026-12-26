@@ -34,7 +34,12 @@ pkgs.testers.runNixOSTest {
 
     with subtest("display on: GNOME on GDM with the server accent and dock"):
         gui.wait_for_unit("display-manager.service")
+        gui.succeed("systemctl cat display-manager.service | grep -q gdm")
         gui.succeed("command -v gnome-shell")
+        gui.succeed("systemctl cat flatpak-system-helper.service")
+        gui.succeed("command -v gliff-server")
+        gui.succeed("systemctl --global cat pipewire.service")
+        gui.succeed("systemctl cat plymouth-start.service")
         assert "yellow" in gui.succeed("dconf read /org/gnome/desktop/interface/accent-color")
         assert "brave-origin.desktop" in gui.succeed("dconf read /org/gnome/shell/favorite-apps")
         gui.fail("grep -q ter-v32n /etc/vconsole.conf")
