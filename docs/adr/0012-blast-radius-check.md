@@ -18,7 +18,7 @@ Some inputs are shared, and a change to them may legitimately rebuild every role
 - `flake.nix` and `flake.lock`
 - what the installed CLI is built from, since every role has it: `vexctl/package.nix`, `vexctl/Cargo.toml`, `vexctl/Cargo.lock`, `vexctl/src/` and the embedded `schema/vexos.schema.json`
 
-Test data (profiles, fixtures, the wrapper flake, `vexctl/tests/`) is never an input of the installed CLI; the `vexctl` tests and lints are what read it for the CLI. Those run as their own flake checks, so building the CLI does not run them. A pull request that changes `core/` lists every affected role, and its description must say so. A `flake.lock` update changes every role and is labelled as such.
+Of the `vexctl` derivations, only the tests and lints take test data (profiles, fixtures, the wrapper flake, `vexctl/tests/`) as input, never the installed CLI. Those run as their own flake checks, so building the CLI does not run them. A pull request that changes `core/` lists every affected role, and its description must say so. A `flake.lock` update changes every role and is labelled as such.
 
 ## Consequences
 
