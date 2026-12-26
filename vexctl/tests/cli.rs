@@ -910,6 +910,10 @@ fn secrets_init_creates_a_missing_key_first() {
 // ---- install ---------------------------------------------------------------
 
 fn install_dry_run(extra: &[&str]) -> Output {
+    install_dry_run_as("desktop", extra)
+}
+
+fn install_dry_run_as(role: &str, extra: &[&str]) -> Output {
     let profiles = repo().join("profiles");
     let template = repo().join("template/flake.nix");
     let dir = tempfile::tempdir().unwrap();
@@ -920,7 +924,7 @@ fn install_dry_run(extra: &[&str]) -> Output {
         .arg(dir.path())
         .arg("--json")
         .args(["install", "--dry-run", "--yes"])
-        .args(["--role", "desktop", "--hostname", "box", "--user", "vex"])
+        .args(["--role", role, "--hostname", "box", "--user", "vex"])
         .args(["--password-hash", "$y$j9T$salt$hash"])
         .args(["--locale", "en_US.UTF-8", "--timezone", "UTC"])
         .args(["--platform", "qemu", "--state-version", "26.11"])
@@ -1035,8 +1039,20 @@ fn install_refuses_a_state_that_fails_the_schema() {
         "grub",
     ]);
     assert!(!o.status.success(), "grub on UEFI must fail the schema");
-    let o = install_dry_run(&["--mode", "iso", "--disk", "/dev/vdz", "--role", "gaming"]);
+    let o = install_dry_run_as("gaming", &["--mode", "iso", "--disk", "/dev/vdz"]);
     assert!(!o.status.success());
+}
+
+#[test]
+fn install_takes_the_display_answer_for_a_server_only() {
+    let o = install_dry_run_as("server", &["--mode", "existing", "--display", "no"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = install_dry_run_as("desktop", &["--mode", "existing", "--display", "no"]);
+    assert!(!o.status.success(), "--display on a desktop must fail");
+    assert!(
+        String::from_utf8_lossy(&o.stdout).contains("--display only applies"),
+        "{o:?}"
+    );
 }
 
 fn state_of(f: &Path) -> Value {

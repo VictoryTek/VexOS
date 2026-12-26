@@ -73,6 +73,9 @@ pub struct InstallArgs {
     /// yes or no: allow SSH password login [default: no].
     #[arg(long)]
     pub ssh_password_login: Option<String>,
+    /// yes or no: the server role runs a desktop session [default: yes]. Server only.
+    #[arg(long)]
+    pub display: Option<String>,
     /// Reformat the disk even when an earlier attempt could be resumed.
     #[arg(long)]
     pub wipe: bool,
@@ -257,6 +260,8 @@ pub struct Answers {
     pub boot_device: Option<String>,
     pub platform: String,
     pub ssh_password_login: bool,
+    /// Whether a server runs a desktop session; no answer for other roles.
+    pub display: Option<bool>,
     pub wipe: bool,
     pub reboot: bool,
 }
@@ -351,6 +356,13 @@ pub fn collect(
         ask,
     };
     let role = r.text("ROLE", &args.role, "Role (desktop)", None)?;
+    let display = if role == "server" {
+        Some(r.yes_no("DISPLAY", &args.display, "Run a desktop session?", true)?)
+    } else if args.display.is_some() {
+        bail!("--display only applies to the server role");
+    } else {
+        None
+    };
     let disk = match mode {
         Mode::Iso => Some(r.text(
             "DISK",
@@ -424,6 +436,7 @@ pub fn collect(
         boot_device,
         platform,
         ssh_password_login,
+        display,
         wipe: args.wipe
             || env("VEXOS_ANSWER_WIPE").is_some_and(|v| matches!(v.as_str(), "yes" | "true" | "1")),
         reboot,
@@ -436,7 +449,7 @@ pub fn state(a: &Answers, version: u64, state_version: &str) -> Value {
     if let Some(device) = &a.boot_device {
         boot["device"] = json!(device);
     }
-    json!({
+    let mut doc = json!({
         "version": version,
         "stateVersion": state_version,
         "hostName": a.hostname,
@@ -447,7 +460,11 @@ pub fn state(a: &Answers, version: u64, state_version: &str) -> Value {
         "boot": boot,
         "ssh": { "passwordLogin": a.ssh_password_login },
         "user": { "name": a.user },
-    })
+    });
+    if let Some(display) = a.display {
+        doc["display"] = json!(display);
+    }
+    doc
 }
 
 /// Whether the disk holds the layout of an earlier attempt: `lsblk --json
@@ -765,6 +782,80 @@ mod tests {
         assert!(run(&a, Mode::Iso, &no_env).is_err());
         a.ssh_password_login = Some("yes".into());
         assert!(run(&a, Mode::Iso, &no_env).unwrap().ssh_password_login);
+    }
+
+    fn server_args() -> InstallArgs {
+        InstallArgs {
+            role: Some("server".into()),
+            ..args()
+        }
+    }
+
+    #[test]
+    fn a_server_runs_a_display_unless_told_otherwise() {
+        assert_eq!(
+            run(&server_args(), Mode::Iso, &no_env).unwrap().display,
+            Some(true)
+        );
+        let mut a = server_args();
+        a.display = Some("no".into());
+        assert_eq!(run(&a, Mode::Iso, &no_env).unwrap().display, Some(false));
+    }
+
+    #[test]
+    fn the_display_answer_may_come_from_the_environment_and_a_flag_beats_it() {
+        let env = |n: &str| (n == "VEXOS_ANSWER_DISPLAY").then(|| "no".to_string());
+        assert_eq!(
+            run(&server_args(), Mode::Iso, &env).unwrap().display,
+            Some(false)
+        );
+        let mut a = server_args();
+        a.display = Some("yes".into());
+        assert_eq!(run(&a, Mode::Iso, &env).unwrap().display, Some(true));
+    }
+
+    #[test]
+    fn a_server_without_yes_is_asked_about_the_display() {
+        let mut a = server_args();
+        a.yes = false;
+        a.ssh_password_login = Some("no".into());
+        a.reboot = true;
+        a.locale = Some("en_US.UTF-8".into());
+        a.timezone = Some("UTC".into());
+        a.bootloader = Some("limine".into());
+        a.platform = Some("qemu".into());
+        let got = collect(
+            &a,
+            Mode::Iso,
+            &facts(),
+            &no_env,
+            &mut script(&["no"]),
+            &hash,
+        )
+        .unwrap();
+        assert_eq!(got.display, Some(false));
+    }
+
+    #[test]
+    fn other_roles_have_no_display_answer() {
+        assert_eq!(run(&args(), Mode::Iso, &no_env).unwrap().display, None);
+        let env = |n: &str| (n == "VEXOS_ANSWER_DISPLAY").then(|| "no".to_string());
+        assert_eq!(run(&args(), Mode::Iso, &env).unwrap().display, None);
+        let mut a = args();
+        a.display = Some("no".into());
+        let e = run(&a, Mode::Iso, &no_env).unwrap_err().to_string();
+        assert!(e.contains("--display") && e.contains("server"), "{e}");
+    }
+
+    #[test]
+    fn the_state_records_the_display_for_a_server_only() {
+        let mut a = server_args();
+        a.display = Some("no".into());
+        let s = state(&run(&a, Mode::Iso, &no_env).unwrap(), 2, "26.11");
+        assert_eq!(s["display"], json!(false));
+        assert!(crate::state::validate(&s).unwrap().is_empty());
+        let s = state(&run(&args(), Mode::Iso, &no_env).unwrap(), 2, "26.11");
+        assert!(s.get("display").is_none());
     }
 
     #[test]

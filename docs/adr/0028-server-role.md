@@ -18,7 +18,7 @@ This adds a role, `profiles/server/`. No flake input and no service category is 
 
 ## Consequences
 
-- The installer writes the default `display = true`. A headless server runs `vexctl set display false --rebuild` after installing.
+- The installer asks a server whether it runs a desktop session (default yes) and writes the answer as `display`; a headless server needs no step after installing. `vexctl set display <bool> --rebuild` changes it later.
 - Switching `display` on an installed server changes packages and services but no data.
 
 ## Enforced by
