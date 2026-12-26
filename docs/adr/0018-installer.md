@@ -8,7 +8,7 @@ vexos-nix installed through `scripts/install.sh`, `scripts/bare-metal-install.sh
 
 ## Decision
 
-`vexctl install` is the installer, and `scripts/install.sh` is a short bootstrap: it finds the newest release tag and runs that release's `installer` package (`nix run github:VictoryTek/VexOS/<tag>#installer`). The package is `vexctl` with the tools it runs (`disko`, `nixos-install`, `mkpasswd`) and the release's `profiles/` and wrapper flake. Disk partitioning uses the `disko` package from `inputs.nixpkgs`, not a flake input: the installer runs the `disko` command on a layout file, and installed systems never import the disko module, because `nixos-generate-config` writes their `fileSystems` after the disk is mounted.
+`vexctl install` is the installer, and `scripts/install.sh` is a short bootstrap: it finds the newest release tag and runs that release's `installer` package (`nix run github:VictoryTek/VexOS/<tag>#installer`). The package is `vexctl` with the tools it runs (`disko`, `nixos-install`, `mkpasswd`) and the release's source, for its `profiles/`, the layouts they import from `core/`, and the wrapper flake. Disk partitioning uses the `disko` package from `inputs.nixpkgs`, not a flake input: the installer runs the `disko` command on a layout file, and installed systems never import the disko module, because `nixos-generate-config` writes their `fileSystems` after the disk is mounted.
 
 Two modes. The live-ISO mode is chosen only on a NixOS system whose root is in memory (`/etc/NIXOS` exists and `/` is tmpfs, overlay or squashfs); every other machine gets the installed-NixOS mode, so the disk a machine runs from is never offered for erasing:
 
