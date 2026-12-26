@@ -18,7 +18,7 @@ vexos-nix had one module per GPU and a second, headless copy of each, picked by 
 ## Consequences
 
 - A GPU is one value; a headless machine is `display = false`, not another module.
-- The headless path is tested before a server role exists, by reading options.
+- The headless path is tested on the server role ([ADR 0028](0028-server-role.md)), by reading options and by building the `server-headless` and `server-headless-nvidia` fixtures.
 - Hybrid graphics (PRIME) and per-GPU tuning are not covered and need their own settings later.
 
 ## Enforced by

@@ -127,7 +127,7 @@ These follow from the redesign itself. Details go in the decision records.
 
 ## 8. Server services
 
-Every module is opt-in (`vexos.server.<name>.enable`). Overlapping services are grouped by category.
+Every module is opt-in (`vexos.services.<name>.enable`). Overlapping services are grouped by category.
 
 ### Reverse proxy
 

@@ -124,6 +124,7 @@
             );
           vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
           vm-htpc = import ./tests/vm/htpc.nix { inherit pkgs vexos; };
+          vm-server = import ./tests/vm/server.nix { inherit pkgs vexos; };
           vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
           vm-upgrade = import ./tests/vm/upgrade.nix {
             inherit
