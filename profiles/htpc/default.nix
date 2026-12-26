@@ -7,7 +7,6 @@
     ./gnome.nix
     ./input.nix
     ./packages.nix
-    ./security.nix
     ./system.nix
     ./theater.nix
   ];

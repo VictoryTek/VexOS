@@ -19,7 +19,7 @@ Every answer has a flag, falls back to `VEXOS_ANSWER_<NAME>`, and otherwise is a
 
 An interrupted live-ISO install resumes: when the chosen disk holds disko's labelled ESP (vfat) and root (btrfs) partitions, the installer mounts them instead of reformatting, and keeps what an earlier attempt already downloaded into `/nix`. A resumed install for another role than the one on the disk is refused. `--wipe` forces a reformat. An installed-NixOS run is not repeated on a machine that has become a VexOS host; `vexctl set`, `update` and `rebuild` change such a machine.
 
-Every role has a layout. The desktop layout is one GPT disk that boots on UEFI and BIOS: a 1M BIOS boot partition, a 1G ESP at `/boot`, and one btrfs partition with the subvolumes `@` (`/`), `@home` and `@nix`.
+Every role has a layout. Roles that share one keep it in `core/disk-layouts/` and import it from their own `disk-layout.nix`, so the installer package ships the whole source, not only `profiles/`. The standard layout, used by the desktop, htpc and server roles, is one GPT disk that boots on UEFI and BIOS: a 1M BIOS boot partition, a 1G ESP at `/boot`, and one btrfs partition with the subvolumes `@` (`/`), `@home` and `@nix`.
 
 ## Consequences
 

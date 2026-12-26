@@ -45,6 +45,7 @@
 
       # The installer: `vexctl install` with the tools it runs and this
       # release's disk layouts and wrapper flake (docs/adr/0018-installer.md).
+      # A layout may import from core/, so the whole source ships with it.
       installerTools = with pkgs; [
         disko
         mkpasswd
@@ -64,7 +65,7 @@
           # system does not define.
           export NIX_PATH="nixpkgs=${pkgs.path}''${NIX_PATH:+:$NIX_PATH}"
           exec vexctl install \
-            --profiles-dir ${./profiles} \
+            --profiles-dir ${self}/profiles \
             --template ${./template/flake.nix} \
             --state-version ${pkgs.lib.trivial.release} \
             "$@"
@@ -143,6 +144,7 @@
               gliff
               nix-flatpak
               vextheater
+              installer
               installerTools
               ;
             vexctl = vexctl.package;

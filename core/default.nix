@@ -10,6 +10,7 @@
     ./browsers.nix
     ./containers.nix
     ./desktop-common.nix
+    ./fail2ban.nix
     ./flatpak.nix
     ./gliff.nix
     ./gnome.nix
