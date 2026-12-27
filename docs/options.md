@@ -5,7 +5,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `vexos.audit.enable` | `boolean` | `false` | Run the audit daemon (auditd), which records security events to /var/log/audit. Each role sets its own default: on for server, off for the others. |
+| `vexos.audit.enable` | `boolean` | `false` | Run the audit daemon (auditd), which records security events to /var/log/audit. Each role sets its own default: on for server, off for the others. Turning it off on a running machine stops the daemon at the next reboot. |
 | `vexos.boot.device` | `null or non-empty string` | `null` | Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios. |
 | `vexos.boot.firmware` | `one of "uefi", "bios"` | `"uefi"` | Firmware the machine boots with. |
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |

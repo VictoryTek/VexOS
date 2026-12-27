@@ -30,10 +30,11 @@
 
   # The audit daemon with the NixOS default rule set (no rules loaded at boot).
   security.auditd.enable = config.vexos.audit.enable;
-  # auditd never rotates unless told to: keep five files of 8 MiB.
+  # auditd never rotates unless told to: keep five files of 8 MiB. A
+  # machine's local.nix can set other values.
   security.auditd.settings = {
-    max_log_file = 8;
-    num_logs = 5;
-    max_log_file_action = "ROTATE";
+    max_log_file = lib.mkDefault 8;
+    num_logs = lib.mkDefault 5;
+    max_log_file_action = lib.mkDefault "ROTATE";
   };
 }
