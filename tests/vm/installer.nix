@@ -1,6 +1,9 @@
 # `vexos-install` on a live system with an empty disk, then a boot from that
 # disk (docs/adr/0009-ci-builds-and-tests.md, docs/adr/0018-installer.md).
 #
+# Debug one role with .#checks.x86_64-linux.vm-installer.entries.<role>.driver
+# or .driverInteractive (desktop, htpc or server).
+#
 # Offline: the installed system is the one this test builds ahead of time. The
 # test supplies what the real installer would read from the machine and the
 # network, and nothing else:
@@ -230,7 +233,6 @@ pkgs.testers.runNixOSTest {
     target.wait_for_unit("multi-user.target")
 
     with subtest("the installed system boots with the answers applied"):
-        check_security(target, "${user}", password_login=True)
         assert "${user}:${hash}:" in target.succeed("cat /etc/shadow")
         assert target.succeed("hostname").strip() == "${state.hostName}"
         target.succeed("vexctl status")
@@ -243,5 +245,7 @@ pkgs.testers.runNixOSTest {
         check_htpc(target, "${user}")
     else:
         check_gnome(target)
+
+    check_security(target, "${user}", password_login=True)
   '';
 }

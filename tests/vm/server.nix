@@ -56,7 +56,6 @@ pkgs.testers.runNixOSTest (
 
       kernel = "${pkgs.linuxPackages.kernel.version}"
       for m in [gui, headless]:
-          check_security(m)
           with subtest(f"{m.name}: LTS kernel and fail2ban"):
               assert m.succeed("uname -r").strip().startswith(kernel)
               m.wait_for_unit("fail2ban.service")
@@ -79,6 +78,7 @@ pkgs.testers.runNixOSTest (
 
       with subtest("display on: GNOME on GDM with the server accent and dock"):
           check_gnome(gui)
+          check_security(gui)
           gui.succeed("systemctl cat display-manager.service | grep -q gdm")
           gui.succeed("systemctl cat flatpak-system-helper.service")
           gui.succeed("command -v gliff-server")
@@ -90,6 +90,7 @@ pkgs.testers.runNixOSTest (
 
       with subtest("display off: no session, audio, Flatpak or gliff"):
           check_headless(headless)
+          check_security(headless)
           headless.fail("systemctl cat flatpak-system-helper.service")
           headless.fail("command -v gliff-server")
           headless.fail("systemctl --global cat pipewire.service")

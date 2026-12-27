@@ -29,12 +29,13 @@ pkgs.testers.runNixOSTest {
     start_all()
     machine.wait_for_unit("multi-user.target")
     cec.wait_for_unit("multi-user.target")
-    check_security(machine)
 
     with subtest("the role runs the LTS kernel and logs the user in"):
         release = machine.succeed("uname -r").strip()
         assert release.startswith("${pkgs.linuxPackages.kernel.version}"), release
         check_htpc(machine, "vex")
+
+    check_security(machine)
 
     with subtest("the launcher is installed with its config, the tiles and the Power submenu"):
         machine.succeed("command -v vextheater")
