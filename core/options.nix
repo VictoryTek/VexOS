@@ -222,7 +222,7 @@ in
     audit.enable = mkOption {
       type = types.bool;
       default = false;
-      description = "Run the audit daemon (auditd), which records security events to /var/log/audit.";
+      description = "Run the audit daemon (auditd), which records security events to /var/log/audit. Each role sets its own default: on for server, off for the others. Turning it off on a running machine stops the daemon at the next reboot.";
     };
 
     notify = {

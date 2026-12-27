@@ -65,6 +65,10 @@ pkgs.testers.runNixOSTest {
         machine.succeed("systemctl cat fstrim.timer | grep -q 'Mon \\*-\\*-\\* 05:00:00'")
         machine.succeed("dconf read /org/gnome/software/download-updates | grep -qx false")
 
+    with subtest("auditd stays off and generations are kept two weeks"):
+        machine.fail("systemctl cat auditd.service")
+        machine.succeed("systemctl cat nix-gc.service | sed -n 's/^ExecStart=//p' | xargs grep -q -- '--delete-older-than 14d'")
+
     with subtest("the CEC bridge runs only when the setting is on"):
         machine.fail("systemctl cat vexos-htpc-cec.service")
         machine.fail("systemctl cat ydotoold.service")
