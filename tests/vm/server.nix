@@ -19,7 +19,26 @@ pkgs.testers.runNixOSTest {
   nodes.gui = node "server-gui";
   nodes.headless = node "server-headless";
 
+  # A server installed with auditd off, whose next configuration leaves the
+  # role default on: the update that turns it on without a reboot.
+  nodes.optout = {
+    imports = [ (node "server-headless") ];
+    vexos.audit.enable = false;
+    system.switch.enable = true;
+    specialisation.audit.configuration.vexos.audit.enable = pkgs.lib.mkForce true;
+  };
+
   testScript = ''
+    def check_audit(m):
+        m.wait_for_unit("auditd.service")
+        m.wait_for_unit("audit-rules-nixos.service")
+        status = m.succeed("auditctl -s")
+        assert "enabled 1" in status, status
+        m.wait_until_succeeds("grep -q type= /var/log/audit/audit.log")
+        conf = m.succeed("cat /etc/audit/auditd.conf")
+        for line in ["max_log_file = 8", "num_logs = 5", "max_log_file_action = ROTATE"]:
+            assert line in conf, conf
+
     start_all()
     gui.wait_for_unit("multi-user.target")
     headless.wait_for_unit("multi-user.target")
@@ -31,6 +50,21 @@ pkgs.testers.runNixOSTest {
             m.wait_for_unit("sshd.service")
             m.wait_for_unit("fail2ban.service")
             m.succeed("fail2ban-client status recidive")
+
+        with subtest(f"{m.name}: auditd on by default, two weeks of generations"):
+            check_audit(m)
+            m.succeed("grep -q audit=1 /proc/cmdline")
+            m.succeed("systemctl cat nix-gc.service | sed -n 's/^ExecStart=//p' | xargs grep -q -- '--delete-older-than 14d'")
+
+    with subtest("opted out, then switched on by an update without a reboot"):
+        optout.wait_for_unit("multi-user.target")
+        optout.fail("systemctl cat auditd.service")
+        optout.fail("grep -q audit=1 /proc/cmdline")
+        optout.succeed("/run/current-system/specialisation/audit/bin/switch-to-configuration test")
+        optout.fail("grep -q audit=1 /proc/cmdline")
+        check_audit(optout)
+        failed = optout.succeed("systemctl --failed --no-legend")
+        assert not failed.strip(), failed
 
     with subtest("display on: GNOME on GDM with the server accent and dock"):
         gui.wait_for_unit("display-manager.service")

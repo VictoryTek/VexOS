@@ -174,6 +174,10 @@ pkgs.testers.runNixOSTest {
         machine.fail("systemctl suspend")
         machine.fail("systemctl hibernate")
 
+    with subtest("the role runs the latest kernel"):
+        release = machine.succeed("uname -r").strip()
+        assert release.startswith("${pkgs.linuxPackages_latest.kernel.version}"), release
+
     with subtest("AppArmor and fail2ban run, auditd stays off"):
         machine.succeed("systemctl is-active apparmor.service")
         machine.wait_for_unit("fail2ban.service")
@@ -190,6 +194,7 @@ pkgs.testers.runNixOSTest {
     with subtest("vexos-notify does nothing without a topic, AppImages are handled"):
         machine.succeed("vexos-notify 'hello'")
         machine.succeed("command -v appimage-run")
+        machine.succeed("systemctl cat nix-gc.service | sed -n 's/^ExecStart=//p' | xargs grep -q -- '--delete-older-than 14d'")
         machine.succeed("systemctl cat nix-gc.service | grep -q 'journalctl --vacuum-time=14d'")
         machine.succeed("systemctl cat notify-failure@x.service | grep -q 'vexos-notify'")
         machine.succeed("systemctl cat nix-gc.service | grep -q notify-failure")

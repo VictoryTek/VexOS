@@ -14,6 +14,7 @@
   ];
 
   vexos.kernel = lib.mkDefault "lts";
+  vexos.audit.enable = lib.mkDefault true;
 
   # Without a compositor the kernel console is the only screen. A KMS driver
   # switches it to the display's native resolution, where the default font is
