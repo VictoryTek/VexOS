@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Evaluate every fixture system and every isolation check, purely.
+# Evaluate all fixture systems, isolation checks and GPU display checks purely.
 #
-#   scripts/ci/eval-systems.sh [FLAKE]   prints "<name> <drvPath>" per system
+#   scripts/ci/eval-systems.sh [FLAKE]   prints "<name> <role> <drvPath>"
+# Checks use "-" in the role column.
 set -euo pipefail
 
 flake="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"

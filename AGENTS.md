@@ -3,7 +3,7 @@
 
 ## Commands
 
-- Evaluate: `scripts/ci/eval-systems.sh` (every fixture in `tests/fixtures/` and every isolation check), or one system: `nix eval .#nixosConfigurations.<fixture>.config.system.build.toplevel.drvPath`
+- Evaluate: `scripts/ci/eval-systems.sh` (every fixture in `tests/fixtures/`, isolation check and GPU display check), or one system: `nix eval .#nixosConfigurations.<fixture>.config.system.build.toplevel.drvPath`
 - Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
 - Test: `timeout 60m nix build .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-htpc .#checks.x86_64-linux.vm-server .#checks.x86_64-linux.vm-secrets .#checks.x86_64-linux.vm-installer .#checks.x86_64-linux.vm-upgrade` (VM tests, need KVM)
 - Schema and option docs: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and `scripts/ci/check-option-docs.sh --write`, and commit `schema/vexos.schema.json` and `docs/options.md`

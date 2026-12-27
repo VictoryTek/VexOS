@@ -23,4 +23,6 @@ vexos-nix had one module per GPU and a second, headless copy of each, picked by 
 
 ## Enforced by
 
-`scripts/ci/check-fixtures.sh` requires a fixture for every `gpu` value; the `desktop-amd`, `desktop-nvidia`, `desktop-nvidia-legacy` and `desktop-intel` fixtures are evaluated by `scripts/ci/eval-systems.sh`. The `gpu-display-<gpu>` checks in `lib/default.nix`, run by the same script, fail when a module's display-only settings are present without a display or missing with one.
+`scripts/ci/check-fixtures.sh` requires a fixture for every `gpu` value. `scripts/ci/eval-systems.sh` evaluates the `desktop-amd`, `desktop-nvidia`, `desktop-nvidia-legacy` and `desktop-intel` fixtures.
+
+CI and preflight both run `scripts/ci/eval-systems.sh`, which evaluates the `drvPath` of every `gpu-display-<gpu>` check. `lib/default.nix` generates one check per entry in `probes`. Evaluation fails if a display-only setting under test is present without a display or missing with one, or if a setting in `kept` is missing on a headless server.

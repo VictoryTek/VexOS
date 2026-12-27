@@ -105,8 +105,8 @@ let
       }) profiles
     );
 
-  # The `display` switch of each GPU module, checked on the evaluated options
-  # with display on and off, on the server role, the only one that allows it.
+  # Check each GPU with display on and off on the server role. CI and
+  # preflight evaluate drvPath, so a mismatch must fail during evaluation.
   gpuDisplayChecks =
     let
       system =
@@ -154,12 +154,10 @@ let
           ++ lib.optional (!kept.${gpu} off) "the headless basics";
       in
       lib.nameValuePair "gpu-display-${gpu}" (
-        nixpkgs.legacyPackages.x86_64-linux.runCommand "gpu-display-${gpu}" { } (
-          if wrong == [ ] then
-            "touch $out"
-          else
-            "echo 'gpu ${gpu}: wrong with display on or off: ${lib.concatStringsSep ", " wrong}' >&2; exit 1"
-        )
+        if wrong == [ ] then
+          nixpkgs.legacyPackages.x86_64-linux.runCommand "gpu-display-${gpu}" { } "touch $out"
+        else
+          throw "gpu ${gpu}: wrong with display on or off: ${lib.concatStringsSep ", " wrong}"
       )
     ) probes;
 
