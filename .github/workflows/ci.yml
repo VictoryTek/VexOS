@@ -117,7 +117,8 @@ jobs:
       - name: Secrets VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-secrets
       - name: Installer VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-installer
+        # Each installer VM can use 6 GiB. Run the three roles one at a time.
+        run: nix build --max-jobs 1 --print-build-logs .#checks.x86_64-linux.vm-installer
       - name: Upgrade VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-upgrade
 

@@ -20,10 +20,12 @@ pkgs.testers.runNixOSTest {
   # The role sets nixpkgs.config (Plex HTPC is unfree).
   node.pkgsReadOnly = false;
 
+  nodeDefaults = ./role-defaults.nix;
   nodes.machine = node "htpc-qemu";
   nodes.cec = node "htpc-cec";
 
   testScript = ''
+    ${builtins.readFile ./common.py}
     start_all()
     machine.wait_for_unit("multi-user.target")
     cec.wait_for_unit("multi-user.target")
@@ -31,8 +33,9 @@ pkgs.testers.runNixOSTest {
     with subtest("the role runs the LTS kernel and logs the user in"):
         release = machine.succeed("uname -r").strip()
         assert release.startswith("${pkgs.linuxPackages.kernel.version}"), release
-        gdm = machine.succeed("cat /etc/gdm/custom.conf")
-        assert "AutomaticLoginEnable=true" in gdm and "AutomaticLogin=vex" in gdm, gdm
+        check_htpc(machine, "vex")
+
+    check_security(machine)
 
     with subtest("the launcher is installed with its config, the tiles and the Power submenu"):
         machine.succeed("command -v vextheater")

@@ -135,20 +135,24 @@
               vexos
               ;
           };
-          vm-installer = import ./tests/vm/installer.nix {
-            inherit
-              pkgs
-              vexos
-              self
-              sops-nix
-              gliff
-              nix-flatpak
-              vextheater
-              installer
-              installerTools
-              ;
-            vexctl = vexctl.package;
-          };
+          vm-installer = pkgs.linkFarm "vexos-installer-tests" (
+            pkgs.lib.genAttrs [ "server" "desktop" "htpc" ] (
+              role:
+              import ./tests/vm/installer.nix {
+                inherit
+                  pkgs
+                  vexos
+                  self
+                  sops-nix
+                  gliff
+                  nix-flatpak
+                  vextheater
+                  installer
+                  role
+                  ;
+              }
+            )
+          );
         };
 
       formatter.${system} = pkgs.nixfmt;

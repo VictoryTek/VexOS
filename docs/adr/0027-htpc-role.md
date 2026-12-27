@@ -25,4 +25,4 @@ This adds a role, `profiles/htpc/`, and one flake input, `inputs.vextheater`, wh
 
 ## Enforced by
 
-Fixtures `htpc-qemu` and `htpc-cec` built by `scripts/ci/eval-systems.sh`; the `vm-htpc` test checks the launcher unit and its config, auto-login, the home-key shortcut, the Fire TV hwdb rule, the CEC unit and the LTS kernel; `scripts/ci/lint.sh` requires this record to name `profiles/htpc/` and `inputs.vextheater` and checks the profile's disk layout; `check-schema.sh` and `check-option-docs.sh` keep the schema and option docs equal to the declaration.
+Fixtures `htpc-qemu` and `htpc-cec` built by `scripts/ci/eval-systems.sh`; the `vm-htpc` test waits for the primary user's active Wayland session and running VexTheater user service, then checks the launcher config, the home-key shortcut, the Fire TV hwdb rule, the CEC unit and the LTS kernel; `scripts/ci/lint.sh` requires this record to name `profiles/htpc/` and `inputs.vextheater` and checks the profile's disk layout; `check-schema.sh` and `check-option-docs.sh` keep the schema and option docs equal to the declaration.
