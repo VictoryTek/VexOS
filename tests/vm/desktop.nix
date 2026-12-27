@@ -32,6 +32,7 @@ in
 pkgs.testers.runNixOSTest {
   name = "vexos-desktop";
 
+  nodeDefaults = ./role-defaults.nix;
   nodes.machine = {
     imports = vexos.vexosModules {
       # The test VM supplies its own disks; the stub keeps evaluation happy
@@ -45,10 +46,6 @@ pkgs.testers.runNixOSTest {
       memorySize = 4096;
       cores = 2;
     };
-    # The test harness gives root an empty password for interactive debugging
-    # (mkOverride 150 in nixos/modules/testing/test-instrumentation.nix).
-    # Undo it so the test checks the root account VexOS actually ships.
-    users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
   };
 
   # Same system with SSH password login switched on by the setting.
@@ -61,7 +58,6 @@ pkgs.testers.runNixOSTest {
           ssh.passwordLogin = true;
         };
       };
-      users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
       # A topic and token on this node: the token path of vexos-notify.
       vexos.notify = {
         ntfyUrl = "http://127.0.0.1:8765/topic";
@@ -73,52 +69,19 @@ pkgs.testers.runNixOSTest {
   # Static IP, NFS and CIFS shares, Tailscale off, from the state file.
   nodes.network = {
     imports = vexos.vexosModules networkArgs;
-    users.users.root.hashedPasswordFile = pkgs.lib.mkOverride 100 null;
   };
 
   testScript = ''
+    ${builtins.readFile ./common.py}
     machine.wait_for_unit("multi-user.target")
-    machine.wait_for_unit("display-manager.service")
-    machine.wait_until_succeeds("pgrep -f gnome-shell")
-
-    with subtest("primary user exists and can administer"):
-        machine.succeed("id vex")
-        machine.succeed("id -nG vex | grep -qw wheel")
-
-    with subtest("root is locked and no account has an empty password"):
-        root_hash = machine.succeed("getent shadow root | cut -d: -f2").strip()
-        assert root_hash.startswith("!") or root_hash == "*", f"root is not locked: {root_hash!r}"
-        machine.fail("getent shadow | awk -F: '$2 == \"\"' | grep .")
-
-    with subtest("SSH allows keys only, never root"):
-        machine.wait_for_unit("sshd.service")
-        sshd = machine.succeed("sshd -T -f /etc/ssh/sshd_config").lower().splitlines()
-        for setting in [
-            "passwordauthentication no",
-            "kbdinteractiveauthentication no",
-            "permitrootlogin no",
-            "permitemptypasswords no",
-        ]:
-            assert setting in sshd, f"sshd -T lacks {setting!r}; first lines: {sshd[:6]}"
-
-    with subtest("vexos.ssh.passwordLogin turns password login on, root login stays off"):
-        sshpw.wait_for_unit("sshd.service")
-        sshd = sshpw.succeed("sshd -T -f /etc/ssh/sshd_config").lower().splitlines()
-        for setting in ["passwordauthentication yes", "permitrootlogin no", "permitemptypasswords no"]:
-            assert setting in sshd, f"sshd -T lacks {setting!r} with passwordLogin on"
-
-    with subtest("locale and timezone come from the state file"):
-        assert "de_DE.UTF-8" in machine.succeed("localectl status"), "locale not applied"
-        assert "Europe/Berlin" in machine.succeed("timedatectl show -p Timezone --value"), "timezone not applied"
+    check_gnome(machine)
+    check_security(machine)
+    check_ssh(sshpw, password_login=True)
 
     with subtest("boot discovery runs on UEFI"):
         machine.wait_until_succeeds("systemctl show -p Result --value vexos-boot-discovery.service | grep -qx success")
         machine.succeed("systemctl is-active vexos-boot-discovery.path")
         machine.succeed("journalctl -u vexos-boot-discovery --no-pager | grep -q 'boot-discovery. done'")
-
-    with subtest("no SSH keys are baked into the build"):
-        machine.fail("test -s /root/.ssh/authorized_keys")
-        machine.fail("find /etc/ssh/authorized_keys.d -type f -size +0 | grep .")
 
     with subtest("GNOME baseline: extensions, accent, dock"):
         enabled = machine.succeed("DCONF_PROFILE=user dconf read /org/gnome/shell/enabled-extensions")
@@ -247,11 +210,5 @@ pkgs.testers.runNixOSTest {
 
     with subtest("gliff is installed"):
         machine.succeed("command -v gliff-server")
-
-    with subtest("only SSH listens on TCP beyond loopback"):
-        listening = machine.succeed(
-            "ss -Hltn | awk '{print $4}' | grep -v -e '^127\\.' -e '^\\[::1\\]' | sed 's/.*://' | sort -u"
-        ).split()
-        assert listening == ["22"], f"unexpected listening TCP ports: {listening}"
   '';
 }

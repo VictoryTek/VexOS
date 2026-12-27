@@ -5,7 +5,10 @@ let
   node = fixture: {
     imports = vexos.vexosModules {
       hardware = ../stub-hardware.nix;
-      state = builtins.fromJSON (builtins.readFile ../fixtures/${fixture}/vexos.json);
+      state = (builtins.fromJSON (builtins.readFile ../fixtures/${fixture}/vexos.json)) // {
+        locale = "de_DE.UTF-8";
+        timeZone = "Europe/Berlin";
+      };
     };
     virtualisation = {
       memorySize = 4096;
@@ -18,6 +21,7 @@ pkgs.testers.runNixOSTest (
   {
     name = "vexos-server";
 
+    nodeDefaults = ./role-defaults.nix;
     nodes.gui = node "server-gui";
     nodes.headless = {
       imports = [ (node "server-headless") ];
@@ -35,6 +39,7 @@ pkgs.testers.runNixOSTest (
     };
 
     testScript = ''
+      ${builtins.readFile ./common.py}
       def check_audit(m):
           m.wait_for_unit("auditd.service")
           m.wait_for_unit("audit-rules-nixos.service")
@@ -51,9 +56,9 @@ pkgs.testers.runNixOSTest (
 
       kernel = "${pkgs.linuxPackages.kernel.version}"
       for m in [gui, headless]:
-          with subtest(f"{m.name}: LTS kernel, SSH and fail2ban"):
+          check_security(m)
+          with subtest(f"{m.name}: LTS kernel and fail2ban"):
               assert m.succeed("uname -r").strip().startswith(kernel)
-              m.wait_for_unit("sshd.service")
               m.wait_for_unit("fail2ban.service")
               m.succeed("fail2ban-client status recidive")
 
@@ -73,9 +78,8 @@ pkgs.testers.runNixOSTest (
           assert not failed.strip(), failed
 
       with subtest("display on: GNOME on GDM with the server accent and dock"):
-          gui.wait_for_unit("display-manager.service")
+          check_gnome(gui)
           gui.succeed("systemctl cat display-manager.service | grep -q gdm")
-          gui.succeed("command -v gnome-shell")
           gui.succeed("systemctl cat flatpak-system-helper.service")
           gui.succeed("command -v gliff-server")
           gui.succeed("systemctl --global cat pipewire.service")
@@ -85,8 +89,7 @@ pkgs.testers.runNixOSTest (
           gui.fail("grep -q ter-v32n /etc/vconsole.conf")
 
       with subtest("display off: no session, audio, Flatpak or gliff"):
-          headless.fail("systemctl cat display-manager.service")
-          headless.fail("command -v gnome-shell")
+          check_headless(headless)
           headless.fail("systemctl cat flatpak-system-helper.service")
           headless.fail("command -v gliff-server")
           headless.fail("systemctl --global cat pipewire.service")
