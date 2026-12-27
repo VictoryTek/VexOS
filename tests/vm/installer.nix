@@ -1,4 +1,4 @@
-# `vexctl install` on a live system with an empty disk, then a boot from that
+# `vexos-install` on a live system with an empty disk, then a boot from that
 # disk (docs/adr/0009-ci-builds-and-tests.md, docs/adr/0018-installer.md).
 #
 # Offline: the installed system is the one this test builds ahead of time. The
@@ -18,8 +18,7 @@
   nix-flatpak,
   vextheater,
   installer,
-  installerTools,
-  vexctl,
+  role,
 }:
 let
   inherit (pkgs) lib;
@@ -39,8 +38,7 @@ let
     version = 2;
     stateVersion = lib.trivial.release;
     hostName = "vexos-inst";
-    role = "server";
-    display = false;
+    inherit role;
     platform = "qemu";
     locale = "de_DE.UTF-8";
     timeZone = "Europe/Berlin";
@@ -50,41 +48,14 @@ let
     };
     ssh.passwordLogin = true;
     user.name = user;
-  };
-
-  # Runs the test driver's backdoor in the installed system, as /etc/nixos/local.nix.
-  # The harness gives root an empty password; the test checks the real one.
-  localModule =
-    { lib, modulesPath, ... }:
-    {
-      imports = [
-        "${modulesPath}/testing/test-instrumentation.nix"
-        "${modulesPath}/profiles/qemu-guest.nix"
-      ];
-      users.users.root.hashedPasswordFile = lib.mkOverride 100 null;
-      # The test machine keeps no firmware variables between boots, so the boot
-      # loader goes to the fallback path instead.
-      boot.loader.efi.canTouchEfiVariables = lib.mkOverride 50 false;
-      boot.loader.limine.efiInstallAsRemovable = true;
-    };
-  localNix = pkgs.writeText "local.nix" ''
-    { lib, modulesPath, ... }:
-    {
-      imports = [
-        "''${modulesPath}/testing/test-instrumentation.nix"
-        "''${modulesPath}/profiles/qemu-guest.nix"
-      ];
-      users.users.root.hashedPasswordFile = lib.mkOverride 100 null;
-      boot.loader.efi.canTouchEfiVariables = lib.mkOverride 50 false;
-      boot.loader.limine.efiInstallAsRemovable = true;
-    }
-  '';
+  }
+  // lib.optionalAttrs (role == "server") { display = false; };
 
   # The installed system, built here so the installer finds it in the store.
   installed = vexos.mkVexosSystem {
     hardware = ./installer-hardware.nix;
     inherit state;
-    extraModules = [ localModule ];
+    extraModules = [ ./installer-local.nix ];
   };
 
   # template/flake.nix with the input pointing at this checkout.
@@ -111,30 +82,27 @@ let
     mkdir -p "$root/etc/nixos"
     cp ${./installer-hardware.nix} "$root/etc/nixos/hardware-configuration.nix"
     chmod 644 "$root/etc/nixos/hardware-configuration.nix"
-    cp ${localNix} "$root/etc/nixos/local.nix"
+    cp ${./installer-local.nix} "$root/etc/nixos/local.nix"
+    cp ${./role-defaults.nix} "$root/etc/nixos/role-defaults.nix"
     chmod 644 "$root/etc/nixos/local.nix"
   '';
 
-  install = extra: ''
-    NIX_PATH=nixpkgs=${pkgs.path} \
-    PATH=${generateConfig}/bin:${lib.makeBinPath installerTools}:$PATH \
-    ${vexctl}/bin/vexctl install --mode iso --firmware uefi \
-      --profiles-dir "$(awk '$1 == "--profiles-dir" { print $2 }' ${installer}/bin/vexos-install)" \
-      --template ${template} \
-      --state-version ${lib.trivial.release} \
-      --role server --display no --disk /dev/vda --hostname ${state.hostName} --user ${user} \
+  install = ''
+    ${installer}/bin/vexos-install --mode iso --firmware uefi \
+      --role ${role} ${lib.optionalString (role == "server") "--display no"} \
+      --disk /dev/vda --hostname ${state.hostName} --user ${user} \
       --password-hash '${hash}' --locale ${state.locale} --timezone ${state.timeZone} \
-      --platform qemu --ssh-password-login yes --yes ${extra}
+      --platform qemu --ssh-password-login yes --yes
   '';
 
   # The scripts `disko` builds for the disk layout, built here because the
   # installer cannot build them offline. The arguments are the ones
-  # `vexctl install` gives the disko command.
+  # `vexos-install` gives the disko command.
   diskoScript =
     mode:
     import "${pkgs.disko}/share/disko/cli.nix" {
       inherit pkgs mode;
-      diskoFile = ../../profiles/server/disk-layout.nix;
+      diskoFile = ../../profiles/${role}/disk-layout.nix;
       rootMountPoint = "/mnt";
       disk = "/dev/vda";
     };
@@ -147,7 +115,7 @@ let
   };
 in
 pkgs.testers.runNixOSTest {
-  name = "vexos-installer";
+  name = "vexos-installer-${role}";
 
   nodes.installer =
     { config, ... }:
@@ -163,7 +131,7 @@ pkgs.testers.runNixOSTest {
         rootDevice = "/dev/vdb";
         fileSystems."/".autoFormat = true;
       };
-      environment.systemPackages = [ vexctl ] ++ installerTools;
+      environment.systemPackages = [ pkgs.nixos-install-tools ];
       nix.settings = {
         experimental-features = [
           "nix-command"
@@ -207,17 +175,28 @@ pkgs.testers.runNixOSTest {
     import json
     import os
 
+    ${builtins.readFile ./common.py}
     expected = json.loads('${builtins.toJSON state}')
 
     installer.start()
     installer.wait_for_unit("multi-user.target")
     installer.succeed("udevadm settle")
 
-    with subtest("an interrupted install resumes without formatting again"):
-        installer.succeed("""${install "--stop-after-format"}""")
-        installer.succeed("echo kept > /mnt/marker && umount -R /mnt")
-        installer.succeed("""${install ""}""")
-        assert installer.succeed("cat /mnt/marker").strip() == "kept", "disk was formatted again"
+    # Only the guest sees these bind mounts. Keep the packaged executable,
+    # its PATH, NIX_PATH, layout selection and release flags intact.
+    generator = "${pkgs.nixos-install-tools}/bin/nixos-generate-config"
+    installer.succeed(f"mount --bind ${generateConfig}/bin/nixos-generate-config {generator}")
+    installer.succeed("mount --bind ${template} ${../../template/flake.nix}")
+    install = """${install}""".strip()
+
+    if expected["role"] == "server":
+        with subtest("an interrupted install resumes without formatting again"):
+            installer.succeed(install + " --stop-after-format")
+            installer.succeed("echo kept > /mnt/marker && umount -R /mnt")
+            installer.succeed(install)
+            assert installer.succeed("cat /mnt/marker").strip() == "kept", "disk was formatted again"
+    else:
+        installer.succeed(install)
 
     with subtest("the files the installer wrote"):
         written = json.loads(installer.succeed("cat /mnt/etc/nixos/vexos.json"))
@@ -234,6 +213,7 @@ pkgs.testers.runNixOSTest {
         assert root_hash.startswith("!") or root_hash == "*", f"root is not locked: {root_hash!r}"
 
     with subtest("the real nixos-generate-config describes the layout"):
+        installer.succeed(f"umount {generator}")
         installer.succeed("nixos-generate-config --root /mnt --dir /tmp/generated")
         generated = installer.succeed("cat /tmp/generated/hardware-configuration.nix")
         for part in ["subvol=@home", "subvol=@nix", 'fsType = "vfat"']:
@@ -250,23 +230,18 @@ pkgs.testers.runNixOSTest {
     target.wait_for_unit("multi-user.target")
 
     with subtest("the installed system boots with the answers applied"):
-        target.succeed("id ${user}")
-        target.succeed("id -nG ${user} | grep -qw wheel")
+        check_security(target, "${user}", password_login=True)
         assert "${user}:${hash}:" in target.succeed("cat /etc/shadow")
-        root_hash = target.succeed("getent shadow root | cut -d: -f2").strip()
-        assert root_hash.startswith("!") or root_hash == "*", f"root is not locked: {root_hash!r}"
-        assert "de_DE.UTF-8" in target.succeed("localectl status")
-        assert "Europe/Berlin" in target.succeed("timedatectl show -p Timezone --value")
-        target.wait_for_unit("sshd.service")
-        sshd = target.succeed("sshd -T -f /etc/ssh/sshd_config").lower().splitlines()
-        for setting in ["passwordauthentication yes", "permitrootlogin no"]:
-            assert setting in sshd, f"sshd -T lacks {setting!r}"
-        assert "${state.hostName}" in target.succeed("hostname")
+        assert target.succeed("hostname").strip() == "${state.hostName}"
         target.succeed("vexctl status")
 
-    with subtest("the headless answer took effect: no desktop session"):
-        assert target.succeed("vexctl get display").strip() == "false"
-        target.fail("systemctl cat display-manager.service")
-        target.fail("command -v gnome-shell")
+    if expected["role"] == "server":
+        with subtest("the headless answer took effect"):
+            assert target.succeed("vexctl get display").strip() == "false"
+            check_headless(target)
+    elif expected["role"] == "htpc":
+        check_htpc(target, "${user}")
+    else:
+        check_gnome(target)
   '';
 }
