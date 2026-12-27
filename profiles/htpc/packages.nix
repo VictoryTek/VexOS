@@ -1,8 +1,9 @@
 # HTPC media packages: mpv, the full GStreamer codec set, Plex HTPC and libcec.
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 {
-  # Plex HTPC is the one unfree package; nothing else is allowed.
-  nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "plex-htpc";
+  # Plex HTPC is the one unfree package the role adds. The list merges with what
+  # other modules allow; a predicate would replace theirs.
+  nixpkgs.config.allowUnfreePackages = [ "plex-htpc" ];
 
   environment.systemPackages = with pkgs; [
     mpv

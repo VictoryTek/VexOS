@@ -17,15 +17,14 @@ in
 {
   config = lib.mkIf (cfg.gpu == "nvidia") {
     # The driver is unfree: selecting an NVIDIA GPU allows it and its tools,
-    # and nothing else.
-    nixpkgs.config.allowUnfreePredicate =
-      pkg:
-      builtins.elem (lib.getName pkg) [
-        "nvidia-x11"
-        "nvidia-kernel-modules"
-        "nvidia-settings"
-        "nvidia-persistenced"
-      ];
+    # and no others. The list merges with what other modules allow; a predicate
+    # would replace theirs.
+    nixpkgs.config.allowUnfreePackages = [
+      "nvidia-x11"
+      "nvidia-kernel-modules"
+      "nvidia-settings"
+      "nvidia-persistenced"
+    ];
 
     services.xserver.videoDrivers = [ "nvidia" ];
 
