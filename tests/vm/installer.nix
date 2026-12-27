@@ -17,6 +17,7 @@
   gliff,
   nix-flatpak,
   vextheater,
+  installer,
   installerTools,
   vexctl,
 }:
@@ -118,7 +119,8 @@ let
     NIX_PATH=nixpkgs=${pkgs.path} \
     PATH=${generateConfig}/bin:${lib.makeBinPath installerTools}:$PATH \
     ${vexctl}/bin/vexctl install --mode iso --firmware uefi \
-      --profiles-dir ${self}/profiles --template ${template} \
+      --profiles-dir "$(awk '$1 == "--profiles-dir" { print $2 }' ${installer}/bin/vexos-install)" \
+      --template ${template} \
       --state-version ${lib.trivial.release} \
       --role server --display no --disk /dev/vda --hostname ${state.hostName} --user ${user} \
       --password-hash '${hash}' --locale ${state.locale} --timezone ${state.timeZone} \

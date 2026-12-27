@@ -4,7 +4,6 @@
   imports = [
     ../../core
     ./gnome.nix
-    ./security.nix
   ];
 
   vexos.kernel = lib.mkDefault "latest";
