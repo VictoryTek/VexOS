@@ -14,7 +14,7 @@ pub const IMMUTABLE: &[&str] = &["version", "$schema", "stateVersion", "role"];
 
 /// The settings of type `secretFile` in core/options.nix.
 const SECRET_FILE_KEYS: &[&str] = &["/tokenFile", "/credentialsFile"];
-const SECRET_FILE_RULE: &str = "a secret file is an absolute path outside /etc/nixos and /nix/store, without //, . or .. parts, such as /run/secrets/<name>";
+const SECRET_FILE_RULE: &str = "a secret file is an absolute path outside /etc/nixos and /nix/store, without //, . or .. parts or a trailing slash, such as /run/secrets/<name> (a credentialsFile holds only letters, digits and ._/-)";
 
 #[derive(Debug)]
 pub struct Problem {

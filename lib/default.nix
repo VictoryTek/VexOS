@@ -264,16 +264,9 @@ let
         )).success;
       options = {
         notify = accepts setToken (c: c.notify.tokenFile);
-        remote-storage = accepts (path: {
-          storage.remote = [
-            {
-              type = "cifs";
-              server = "nas";
-              export = "x";
-              mountPoint = "/mnt/x";
-              credentialsFile = path;
-            }
-          ];
+        remote-storage = accepts (setShare {
+          type = "cifs";
+          export = "x";
         }) (c: (builtins.head c.storage.remote).credentialsFile);
       };
       allowed = [
@@ -301,6 +294,33 @@ let
         }).config.system.build.toplevel.drvPath
       );
       setToken = path: { notify.tokenFile = path; };
+      # NFS ignores a credentials file, but a bad one is refused all the same.
+      nfs = builtins.tryEval (
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server";
+          extraModules = [
+            {
+              vexos = setShare {
+                type = "nfs";
+                export = "/x";
+              } "/etc/nixos/nas";
+            }
+          ];
+        }).config.system.build.toplevel.drvPath
+      );
+      setShare = share: path: {
+        storage.remote = [
+          (
+            {
+              server = "nas";
+              mountPoint = "/mnt/x";
+              credentialsFile = path;
+            }
+            // share
+          )
+        ];
+      };
     in
     lib.mapAttrs' (
       name: accept:
@@ -308,7 +328,8 @@ let
         wrong =
           lib.filter (p: !(accept p)) allowed
           ++ lib.filter accept refused
-          ++ lib.optional (name == "notify" && notifyOff.success) "a system with notifications off";
+          ++ lib.optional (name == "notify" && notifyOff.success) "a system with notifications off"
+          ++ lib.optional (name == "remote-storage" && nfs.success) "an NFS share";
       in
       lib.nameValuePair "secret-path-${name}" (
         if wrong == [ ] then
