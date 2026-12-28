@@ -127,12 +127,18 @@ pub fn write(path: &Path, state: &Value) -> Result<()> {
     result.with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Refuse to write a state that does not pass the schema.
-pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
+/// Fail on a state that does not pass the schema.
+pub fn check(state: &Value) -> Result<()> {
     let problems = validate(state)?;
     if !problems.is_empty() {
         return Err(Invalid(problems).into());
     }
+    Ok(())
+}
+
+/// Refuse to write a state that does not pass the schema.
+pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
+    check(state)?;
     write(path, state)
 }
 

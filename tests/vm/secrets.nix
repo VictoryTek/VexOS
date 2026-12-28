@@ -91,8 +91,11 @@ pkgs.testers.runNixOSTest (
       }/store-paths)"
       # The scan sees the configuration that names the secret.
       grep -rqF 'credentials=${secretPath "nas-credentials"}' $paths
-      if grep -rlF -e ${ntfyToken} -e ${nasPassword} $paths; then
-        echo "plaintext secret in the store" >&2
+      # 1 is grep's "no match"; 0 is a leak and 2 an incomplete scan.
+      found=0
+      grep -rlF -e ${ntfyToken} -e ${nasPassword} $paths || found=$?
+      if [ "$found" != 1 ]; then
+        echo "plaintext secret in the store, or the scan failed" >&2
         exit 1
       fi
       touch $out

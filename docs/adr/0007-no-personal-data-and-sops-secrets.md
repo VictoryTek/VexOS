@@ -35,7 +35,7 @@ Tailscale is a setting, off by default; the owner's machines turn it on in their
 - With mutable users, NixOS sets root's locked password only when the account is created. The installer must therefore run `nixos-install --no-root-passwd`, and machines move to VexOS by reinstalling, never by switching an existing system over.
 - Each host needs its sops keys set up before its first secret. `vexctl` handles that at install.
 - The existing plaintext secrets on current servers are moved into sops at cutover.
-- A state file that names a secret file inside `/etc/nixos` or the store does not build, and `vexctl` refuses any edit that leaves it there. To move it, put the content into sops as above (or move the file to `/var/lib/vexos/`, owned by root, mode 0400), point the setting at it with `vexctl set notify.tokenFile <path>` or `vex remote-storage-attach-cifs` on the same mount point, and delete the old file. Treat a secret that sat in a flake directory without git as exposed to local users, and replace it.
+- A state file that names a secret file inside `/etc/nixos` or the store does not build, and `vexctl` refuses any edit that leaves it there. To move it, in this order, before any rebuild: put the content into `secrets.yaml` as above, or move the file to `/var/lib/vexos/` (owned by root, mode 0400); delete the old file from the flake directory; then point the setting at the new path with `vexctl set notify.tokenFile <path>`, or `vexctl remote-storage attach` on the same mount point. If both settings are wrong, no single edit is valid: correct `vexos.json` by hand and run `vexctl validate`. Treat a secret that sat in a flake directory without git as exposed to local users, and replace it.
 
 ## Enforced by
 

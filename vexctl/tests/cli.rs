@@ -1282,4 +1282,19 @@ fn a_secret_path_in_the_flake_or_the_store_is_refused_by_every_edit() {
 
     let o = vexctl(&f, &["set", "notify.tokenFile", "/run/secrets/ntfy-token"]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+
+    // Asking again for a path an older file already holds is refused too.
+    let mut old = state_of(&f);
+    old["notify"]["tokenFile"] = "/etc/nixos/ntfy-token".into();
+    old["storage"]["remote"] = serde_json::json!([{
+        "type": "cifs", "server": "nas", "export": "x", "mountPoint": "/mnt/x",
+        "credentialsFile": "/etc/nixos/nas"
+    }]);
+    fs::write(&f, old.to_string()).unwrap();
+    for o in [
+        vexctl(&f, &["set", "notify.tokenFile", "/etc/nixos/ntfy-token"]),
+        cifs("/etc/nixos/nas"),
+    ] {
+        assert_eq!(o.status.code(), Some(1));
+    }
 }

@@ -38,6 +38,15 @@ let
   };
 in
 {
+  # Nothing reads the token path while notifications are off; this does, so the
+  # option's type refuses a bad one there too.
+  assertions = [
+    {
+      assertion = cfg.tokenFile != "";
+      message = "vexos.notify.tokenFile is null or a path.";
+    }
+  ];
+
   environment.systemPackages = [ notify ];
 
   # Notification is best effort: a down server never fails the unit.

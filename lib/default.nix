@@ -263,7 +263,7 @@ let
             }).config.vexos
         )).success;
       options = {
-        notify = accepts (path: { notify.tokenFile = path; }) (c: c.notify.tokenFile);
+        notify = accepts setToken (c: c.notify.tokenFile);
         remote-storage = accepts (path: {
           storage.remote = [
             {
@@ -292,11 +292,23 @@ let
         "/var/../etc/nixos/nas"
         "/var/lib/vexos/"
       ];
+      # A whole system reads the token path only while notifications are on.
+      notifyOff = builtins.tryEval (
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server";
+          extraModules = [ { vexos = setToken "/etc/nixos/ntfy"; } ];
+        }).config.system.build.toplevel.drvPath
+      );
+      setToken = path: { notify.tokenFile = path; };
     in
     lib.mapAttrs' (
       name: accept:
       let
-        wrong = lib.filter (p: !(accept p)) allowed ++ lib.filter accept refused;
+        wrong =
+          lib.filter (p: !(accept p)) allowed
+          ++ lib.filter accept refused
+          ++ lib.optional (name == "notify" && notifyOff.success) "a system with notifications off";
       in
       lib.nameValuePair "secret-path-${name}" (
         if wrong == [ ] then
