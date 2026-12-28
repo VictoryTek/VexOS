@@ -142,7 +142,14 @@ let
       kept = {
         amd = c: c.environment.variables.AMD_VULKAN_ICD == "RADV";
         nvidia = c: has c.services.xserver.videoDrivers "nvidia";
-        intel = c: has c.boot.kernelParams "i915.enable_guc=3";
+        intel =
+          c:
+          has c.boot.kernelParams "i915.enable_guc=3"
+          && lib.all (has (map lib.getName c.hardware.graphics.extraPackages)) [
+            "intel-media-driver"
+            "vpl-gpu-rt"
+            "intel-compute-runtime"
+          ];
       };
     in
     lib.mapAttrs' (
