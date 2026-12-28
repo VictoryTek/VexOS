@@ -106,6 +106,7 @@
       checks.${system} =
         vexos.isolationChecks
         // vexos.gpuDisplayChecks
+        // vexos.gliffUnlockChecks
         // {
           vexctl = vexctl.test;
           vexctl-lint = vexctl.lint;
