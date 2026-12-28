@@ -54,11 +54,6 @@ pub fn attach(state: &mut Value, share: &Share) -> Result<bool> {
     if share.kind == "cifs" && share.credentials_file.is_none() {
         bail!("a cifs share needs --credentials-file: a file on this machine with username= and password= lines");
     }
-    if let Some(f) = &share.credentials_file {
-        if f.starts_with("/etc/nixos/") {
-            bail!("{f} is inside /etc/nixos, which a flake build can copy into the world-readable Nix store; keep the credentials elsewhere, for example /var/lib/vexos/");
-        }
-    }
     if share.kind == "nfs" && !share.export.starts_with('/') {
         bail!("an NFS export is an absolute path such as /tank/media");
     }
@@ -221,13 +216,11 @@ mod tests {
     }
 
     #[test]
-    fn credentials_stay_out_of_etc_nixos_and_exports_match_the_protocol() {
+    fn exports_match_the_protocol() {
         let mut s = json!({});
         let mut c = nfs("/mnt/c");
         c.kind = "cifs".into();
         c.export = "media".into();
-        c.credentials_file = Some("/etc/nixos/nas-credentials".into());
-        assert!(attach(&mut s, &c).is_err());
         c.credentials_file = Some("/var/lib/vexos/nas-credentials".into());
         assert!(attach(&mut s, &c).unwrap());
         c.export = "a/b".into();

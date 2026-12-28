@@ -12,6 +12,21 @@ The repository holds no personal data. The installer collects the user name, pas
 
 Secrets go through sops-nix only (`inputs.sops-nix`), keyed from each host's ed25519 SSH host key with age. The encrypted file is `secrets.yaml` next to `vexos.json` on the machine, never in this repository. There are no plaintext secret files: options that take a secret file get `config.sops.secrets.<name>.path`.
 
+A setting that names a secret file (`notify.tokenFile`, a CIFS share's `credentialsFile`) holds a path on the machine, never the secret. The supported way is a sops secret: add its value to `secrets.yaml`, declare it in `local.nix` with `sops.secrets.<name> = { };`, and set the path to `/run/secrets/<name>` (root only, mode 0400).
+
+```nix
+# /etc/nixos/local.nix
+{
+  sops.secrets.ntfy-token = { };
+}
+```
+
+```sh
+sudo vexctl set notify.tokenFile /run/secrets/ntfy-token --rebuild
+```
+
+A file the machine's owner keeps elsewhere at runtime, such as under `/var/lib/vexos/`, is also permitted. Refused, by `vexctl` and by evaluation: a relative path, a path with `//`, `.` or `..` parts or a trailing slash, and anything under `/etc/nixos` or `/nix/store`, because a flake directory that is not a git tree is copied into the world-readable store. The check reads the path as written: it cannot see a symlink that leads into the store (a file from `environment.etc`), or a flake kept somewhere other than `/etc/nixos`. Keep plaintext out of both.
+
 Tailscale is a setting, off by default; the owner's machines turn it on in their state files.
 
 ## Consequences
@@ -20,7 +35,8 @@ Tailscale is a setting, off by default; the owner's machines turn it on in their
 - With mutable users, NixOS sets root's locked password only when the account is created. The installer must therefore run `nixos-install --no-root-passwd`, and machines move to VexOS by reinstalling, never by switching an existing system over.
 - Each host needs its sops keys set up before its first secret. `vexctl` handles that at install.
 - The existing plaintext secrets on current servers are moved into sops at cutover.
+- A state file that names a secret file inside `/etc/nixos` or the store does not build, and `vexctl` refuses any edit that leaves it there. To move it, put the content into sops as above (or move the file to `/var/lib/vexos/`, owned by root, mode 0400), point the setting at it with `vexctl set notify.tokenFile <path>` or `vex remote-storage-attach-cifs` on the same mount point, and delete the old file. Treat a secret that sat in a flake directory without git as exposed to local users, and replace it.
 
 ## Enforced by
 
-Enforced. `scripts/ci/lint.sh` fails on a secret-file option (`passwordFile`, `environmentFile`, `keyFile` and similar) set to a literal path, and on any mention of the old plaintext secrets directory; `scripts/ci/test-lints.sh` checks it rejects `tests/lint/plaintext-secret-dir` and `tests/lint/plaintext-secret-path`, and accepts `tests/lint/sops-secret-ok`. The `vm-secrets` test decrypts a sops secret on a booted system. The desktop, HTPC and both server VM configurations share the checks in `tests/vm/common.py`. They remove the test harness's empty root password and verify that root is locked, no account has an empty password, no authorized keys ship with the system, SSH rejects password and root login, the configured locale and time zone apply, and only SSH listens on TCP beyond loopback. A second desktop node and the installed disks explicitly enable SSH password login and verify that root login stays off.
+Enforced. `scripts/ci/lint.sh` fails on a secret-file option (`passwordFile`, `environmentFile`, `keyFile` and similar) set to a literal path, and on any mention of the old plaintext secrets directory; `scripts/ci/test-lints.sh` checks it rejects `tests/lint/plaintext-secret-dir` and `tests/lint/plaintext-secret-path`, and accepts `tests/lint/sops-secret-ok`. The `secretFile` option type (`core/options.nix`) and the schema generated from it refuse the paths above; `tests/schema-invalid/`, `vexctl`'s tests and the `secret-path-*` checks cover them. The `vm-secrets` test decrypts sops secrets on a booted system, sends a notification with a token and mounts a CIFS share with a credentials file from `/run/secrets`, and fails when either value is in a store path of the system in plain text. The desktop, HTPC and both server VM configurations share the checks in `tests/vm/common.py`. They remove the test harness's empty root password and verify that root is locked, no account has an empty password, no authorized keys ship with the system, SSH rejects password and root login, the configured locale and time zone apply, and only SSH listens on TCP beyond loopback. A second desktop node and the installed disks explicitly enable SSH password login and verify that root login stays off.

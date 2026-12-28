@@ -56,12 +56,6 @@ in
           message = "Every vexos.storage.remote entry of type cifs needs credentialsFile: a file on the machine with username= and password= lines.";
         }
         {
-          assertion = lib.all (
-            r: r.type != "cifs" || !(lib.hasPrefix "/etc/nixos/" r.credentialsFile)
-          ) shares;
-          message = "vexos.storage.remote credentialsFile must live outside /etc/nixos: a flake directory that is not a git tree is copied into the world-readable Nix store.";
-        }
-        {
           assertion = lib.all (r: r.type != "nfs" || lib.hasPrefix "/" r.export) shares;
           message = "An NFS export in vexos.storage.remote is an absolute path, such as /tank/media.";
         }

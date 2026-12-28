@@ -290,11 +290,14 @@
               "type": "null"
             },
             {
+              "not": {
+                "pattern": "^(?:/(etc/nixos|nix/store)(/.*)?|.*//.*|.*/[.][.]?(/.*)?|.*/)$"
+              },
               "pattern": "^(?:/.+)$",
               "type": "string"
             }
           ],
-          "description": "Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json."
+          "description": "Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token, for example /run/secrets/ntfy-token from sops (docs/adr/0007-no-personal-data-and-sops-secrets.md). The token never goes in vexos.json."
         }
       },
       "required": [],
@@ -365,11 +368,14 @@
                     "type": "null"
                   },
                   {
+                    "not": {
+                      "pattern": "^(?:/(etc/nixos|nix/store)(/.*)?|.*//.*|.*/[.][.]?(/.*)?|.*/)$"
+                    },
                     "pattern": "^(?:/[A-Za-z0-9._/-]+)$",
                     "type": "string"
                   }
                 ],
-                "description": "CIFS only, required there: absolute path of a file on the machine with username= and password= lines, outside /etc/nixos (a flake directory without git is copied into the Nix store). The file never enters the state file."
+                "description": "CIFS only, required there: absolute path of a file on the machine with username= and password= lines, for example /run/secrets/nas-credentials from sops (docs/adr/0007-no-personal-data-and-sops-secrets.md). The file never enters the state file."
               },
               "export": {
                 "description": "NFS export path, or CIFS share name.",

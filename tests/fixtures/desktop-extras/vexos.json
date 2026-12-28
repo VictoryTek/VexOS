@@ -8,6 +8,6 @@
   "platform": "metal",
   "swap": { "enable": false },
   "audit": { "enable": true },
-  "notify": { "ntfyUrl": "https://ntfy.example.org/vexos", "tokenFile": "/etc/nixos/ntfy-token" },
+  "notify": { "ntfyUrl": "https://ntfy.example.org/vexos", "tokenFile": "/run/secrets/ntfy-token" },
   "user": { "name": "vex" }
 }

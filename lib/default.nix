@@ -246,6 +246,66 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # A secret file stays on the machine: the options refuse a path in the flake
+  # or the Nix store, also when local.nix sets it
+  # (docs/adr/0007-no-personal-data-and-sops-secrets.md).
+  secretPathChecks =
+    let
+      accepts =
+        setting: read: path:
+        (builtins.tryEval (
+          read
+            (lib.evalModules {
+              modules = [
+                ../core/options.nix
+                { vexos = setting path; }
+              ];
+            }).config.vexos
+        )).success;
+      options = {
+        notify = accepts (path: { notify.tokenFile = path; }) (c: c.notify.tokenFile);
+        remote-storage = accepts (path: {
+          storage.remote = [
+            {
+              type = "cifs";
+              server = "nas";
+              export = "x";
+              mountPoint = "/mnt/x";
+              credentialsFile = path;
+            }
+          ];
+        }) (c: (builtins.head c.storage.remote).credentialsFile);
+      };
+      allowed = [
+        "/run/secrets/ntfy"
+        "/var/lib/vexos/nas"
+        "/etc/nixos.pre-vexos-1/nas"
+        "/var/lib/.hidden/nas"
+      ];
+      refused = [
+        "relative/nas"
+        "/etc/nixos"
+        "/etc/nixos/nas"
+        "/nix/store/x-nas"
+        "/etc//nixos/nas"
+        "/etc/./nixos/nas"
+        "/var/../etc/nixos/nas"
+        "/var/lib/vexos/"
+      ];
+    in
+    lib.mapAttrs' (
+      name: accept:
+      let
+        wrong = lib.filter (p: !(accept p)) allowed ++ lib.filter accept refused;
+      in
+      lib.nameValuePair "secret-path-${name}" (
+        if wrong == [ ] then
+          nixpkgs.legacyPackages.x86_64-linux.runCommand "secret-path-${name}" { } "touch $out"
+        else
+          throw "secret path, ${name}: wrong for ${lib.concatStringsSep " " wrong}"
+      )
+    ) options;
+
   schema = import ./schema.nix { inherit lib schemaVersion; };
   optionDocs = import ./option-docs.nix { inherit lib; };
 in
@@ -257,6 +317,7 @@ in
     isolationChecks
     gpuDisplayChecks
     gliffUnlockChecks
+    secretPathChecks
     schema
     optionDocs
     ;

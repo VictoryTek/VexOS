@@ -28,6 +28,12 @@ let
         # Nix matches the whole string; JSON Schema patterns match anywhere.
         pattern = "^(?:${type.functor.payload.pattern})$";
       }
+    else if name == "secretFile" then
+      {
+        type = "string";
+        pattern = "^(?:${type.functor.payload.pattern})$";
+        not.pattern = "^(?:${type.forbidden})$";
+      }
     else if name == "intBetween" then
       {
         type = "integer";

@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos",
+  "role": "desktop",
+  "notify": { "tokenFile": "/nix/store/00000000000000000000000000000000-ntfy-token" },
+  "user": { "name": "vex" }
+}
