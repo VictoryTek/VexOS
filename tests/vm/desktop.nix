@@ -210,5 +210,16 @@ pkgs.testers.runNixOSTest {
 
     with subtest("gliff is installed"):
         machine.succeed("command -v gliff-server")
+
+    with subtest("gliff unlocks a locked screen only where SSH refuses passwords"):
+        # What gliff-server inherits: the environment of a command run over SSH.
+        for node, unlock, keepalive in [(machine, "unset", "15"), (sshpw, "0", "0")]:
+            node.wait_for_unit("sshd.service")
+            node.succeed("ssh-keygen -q -t ed25519 -N \"\" -f /root/probe")
+            node.succeed("install -D -o vex -m 600 /root/probe.pub /home/vex/.ssh/authorized_keys")
+            seen = node.succeed("ssh -i /root/probe -o StrictHostKeyChecking=accept-new vex@localhost 'printenv GLIFF_GNOME_UNLOCK || echo unset'").strip()
+            assert seen == unlock, f"{node.name}: GLIFF_GNOME_UNLOCK is {seen!r}, want {unlock!r}"
+            sshd = node.succeed("sshd -T -f /etc/ssh/sshd_config").lower().splitlines()
+            assert f"clientaliveinterval {keepalive}" in sshd, f"{node.name}: {sshd}"
   '';
 }

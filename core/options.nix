@@ -101,7 +101,7 @@ in
     ssh.passwordLogin = mkOption {
       type = types.bool;
       default = false;
-      description = "Allow password login over SSH for the primary user. Off by default; root can never log in over SSH.";
+      description = "Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. While on, gliff leaves a locked screen locked.";
     };
 
     network.staticWired = mkOption {
@@ -142,7 +142,7 @@ in
     gliff.enable = mkOption {
       type = types.bool;
       default = true;
-      description = "Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it.";
+      description = "Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it. It unlocks a locked screen for the SSH user who connects, unless `ssh.passwordLogin` is on.";
     };
 
     htpc = {

@@ -170,6 +170,83 @@ let
       )
     ) probes;
 
+  # gliff may unlock a locked screen only where SSH refuses passwords
+  # (docs/adr/0024-gliff-remote-desktop.md). `want` is the unlock setting of a
+  # system that builds, "refused" for one gliff's assertion stops, and null
+  # without gliff.
+  gliffUnlockChecks =
+    let
+      # A local.nix setting that beats core's own.
+      local = lib.mkOverride 90;
+      passwords.services.openssh.settings.PasswordAuthentication = local true;
+      cases = {
+        key-only.want = true;
+        password = {
+          state.ssh.passwordLogin = true;
+          want = false;
+        };
+        local-password = {
+          module = passwords;
+          want = "refused";
+        };
+        local-password-unlock-off = {
+          module = passwords // {
+            programs.gliff.unlockLockedScreen = false;
+          };
+          want = false;
+        };
+        local-keyboard-interactive = {
+          module.services.openssh.settings.KbdInteractiveAuthentication = local true;
+          want = "refused";
+        };
+        disabled = {
+          state.gliff.enable = false;
+          want = null;
+        };
+        headless = {
+          state.display = false;
+          want = null;
+        };
+      };
+      check =
+        name:
+        {
+          state ? { },
+          module ? { },
+          want,
+        }:
+        let
+          c =
+            (mkVexosSystem {
+              hardware = ../tests/stub-hardware.nix;
+              state = {
+                version = schemaVersion;
+                stateVersion = "26.11";
+                hostName = "isolation";
+                role = "server";
+                user.name = "vex";
+              }
+              // state;
+              extraModules = [ module ];
+            }).config;
+          refused = lib.any (a: !a.assertion && lib.hasPrefix "gliff " a.message) c.assertions;
+          got =
+            if !c.programs.gliff.enable then
+              null
+            else if refused then
+              "refused"
+            else
+              c.programs.gliff.unlockLockedScreen;
+        in
+        lib.nameValuePair "gliff-unlock-${name}" (
+          if got == want then
+            nixpkgs.legacyPackages.x86_64-linux.runCommand "gliff-unlock-${name}" { } "touch $out"
+          else
+            throw "gliff unlock, ${name}: got ${builtins.toJSON got}, want ${builtins.toJSON want}"
+        );
+    in
+    lib.mapAttrs' check cases;
+
   schema = import ./schema.nix { inherit lib schemaVersion; };
   optionDocs = import ./option-docs.nix { inherit lib; };
 in
@@ -180,6 +257,7 @@ in
     fixtureSystems
     isolationChecks
     gpuDisplayChecks
+    gliffUnlockChecks
     schema
     optionDocs
     ;

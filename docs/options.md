@@ -11,7 +11,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |
 | `vexos.display` | `boolean` | `true` | Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs. |
 | `vexos.flatpak.enable` | `boolean` | `true` | Manage Flatpak declaratively: Flathub, the default apps and the Craft app bundles. Only a machine with `display` on installs them. |
-| `vexos.gliff.enable` | `boolean` | `true` | Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it. |
+| `vexos.gliff.enable` | `boolean` | `true` | Install gliff, a remote desktop that connects over SSH. Only a machine with `display` on installs it. It unlocks a locked screen for the SSH user who connects, unless `ssh.passwordLogin` is on. |
 | `vexos.gpu` | `one of "none", "amd", "nvidia", "intel"` | `"none"` | Graphics driver family. |
 | `vexos.hardware.asus.batteryChargeLimit` | `integer between 20 and 100 (both inclusive)` | `100` | Highest battery charge in percent when hardware.asus.enable is set, applied at every boot. 100 means no limit; 80 suits a daily driver. |
 | `vexos.hardware.asus.enable` | `boolean` | `false` | ASUS ROG/TUF laptop support: asusd, supergfxd, asusctl, keyboard lighting. Needs ASUS WMI/ACPI interfaces; leave off on ASUS desktop boards and in VMs. |
@@ -27,7 +27,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.nvidia.branch` | `one of "latest", "legacy_580"` | `"latest"` | NVIDIA driver branch when gpu is nvidia. latest is nixpkgs' stable driver branch and uses the open kernel modules, which need a Turing (RTX 20xx, GTX 16xx) or newer GPU. legacy_580 uses the closed modules and is required for Maxwell, Pascal and Volta GPUs. |
 | `vexos.platform` | `one of "metal", "qemu"` | `"metal"` | What the system runs on: real hardware or a QEMU/KVM guest. |
 | `vexos.role` | `one of "desktop", "htpc", "server"` | required | What the machine is for. Changing it means a reinstall. |
-| `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. |
+| `vexos.ssh.passwordLogin` | `boolean` | `false` | Allow password login over SSH for the primary user. Off by default; root can never log in over SSH. While on, gliff leaves a locked screen locked. |
 | `vexos.stateVersion` | `string matching the pattern [0-9]{2}\.[0-9]{2}` | required | NixOS release this machine was first installed with. Set once by the installer and never changed. |
 | `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one. |
 | `vexos.swap.enable` | `boolean` | `true` | An 8 GiB swap file at /var/lib/swapfile on top of the compressed RAM swap. Ignored in a QEMU guest, which never gets one. |
