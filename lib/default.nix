@@ -79,6 +79,15 @@ let
       }
     ) (lib.filterAttrs (_: type: type == "directory") (builtins.readDir dir));
 
+  # The smallest state file that builds, for the evaluation-only checks.
+  minimalState = role: {
+    version = schemaVersion;
+    stateVersion = "26.11";
+    hostName = "isolation";
+    inherit role;
+    user.name = "vex";
+  };
+
   # Each profile, and later each feature module, evaluated alone with core
   # (docs/adr/0011-layers-and-one-way-imports.md).
   isolationChecks =
@@ -86,13 +95,6 @@ let
       profiles = lib.attrNames (
         lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../profiles)
       );
-      minimal = role: {
-        version = schemaVersion;
-        stateVersion = "26.11";
-        hostName = "isolation";
-        inherit role;
-        user.name = "vex";
-      };
     in
     lib.listToAttrs (
       map (role: {
@@ -100,7 +102,7 @@ let
         value =
           (mkVexosSystem {
             hardware = ../tests/stub-hardware.nix;
-            state = minimal role;
+            state = minimalState role;
           }).config.system.build.toplevel;
       }) profiles
     );
@@ -113,13 +115,8 @@ let
         gpu: display:
         (mkVexosSystem {
           hardware = ../tests/stub-hardware.nix;
-          state = {
-            version = schemaVersion;
-            stateVersion = "26.11";
-            hostName = "isolation";
-            role = "server";
+          state = minimalState "server" // {
             inherit gpu display;
-            user.name = "vex";
           };
         }).config;
       has = list: x: builtins.elem x list;
@@ -207,6 +204,15 @@ let
           state.display = false;
           want = null;
         };
+        # gliff installed by local.nix, past the VexOS setting.
+        local-enable = {
+          state = {
+            gliff.enable = false;
+            ssh.passwordLogin = true;
+          };
+          module.programs.gliff.enable = true;
+          want = false;
+        };
       };
       check =
         name:
@@ -219,14 +225,7 @@ let
           c =
             (mkVexosSystem {
               hardware = ../tests/stub-hardware.nix;
-              state = {
-                version = schemaVersion;
-                stateVersion = "26.11";
-                hostName = "isolation";
-                role = "server";
-                user.name = "vex";
-              }
-              // state;
+              state = minimalState "server" // state;
               extraModules = [ module ];
             }).config;
           refused = lib.any (a: !a.assertion && lib.hasPrefix "gliff " a.message) c.assertions;
