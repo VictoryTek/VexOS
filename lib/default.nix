@@ -134,13 +134,22 @@ let
         };
         intel = c: {
           "i915 in the initrd" = has c.boot.initrd.kernelModules "i915";
+          "32-bit driver link" = c.systemd.tmpfiles.settings.graphics-driver."/run/opengl-driver-32" ? "L+";
+          "32-bit iHD" = has (map lib.getName c.hardware.graphics.extraPackages32) "intel-media-driver";
         };
       };
       # What each GPU module keeps with no display.
       kept = {
         amd = c: c.environment.variables.AMD_VULKAN_ICD == "RADV";
         nvidia = c: has c.services.xserver.videoDrivers "nvidia";
-        intel = c: has c.boot.kernelParams "i915.enable_guc=3";
+        intel =
+          c:
+          has c.boot.kernelParams "i915.enable_guc=3"
+          && lib.all (has (map lib.getName c.hardware.graphics.extraPackages)) [
+            "intel-media-driver"
+            "vpl-gpu-rt"
+            "intel-compute-runtime"
+          ];
       };
     in
     lib.mapAttrs' (
