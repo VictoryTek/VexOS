@@ -9,7 +9,7 @@ vexos-nix had one module per GPU and a second, headless copy of each, picked by 
 ## Decision
 
 - `core/gpu/` holds one module per family (`amd.nix`, `nvidia.nix`, `intel.nix`) and `base.nix` for what every family shares: Mesa, VA-API, VDPAU, Vulkan and codecs. Each module acts only when `vexos.gpu` names it.
-- `vexos.display` is a bool, true by default. Each module reads it and drops what only a display needs: early loading of `amdgpu` and `i915`, LACT, 32-bit iHD, NVIDIA kernel modesetting. What compute and transcoding need stays.
+- `vexos.display` is a bool, true by default. Each module reads it and drops what only a display needs: early loading of `amdgpu` and `i915`, LACT, the Intel 32-bit driver environment with iHD, NVIDIA kernel modesetting. What compute and transcoding need stays.
 - `vexos.nvidia.branch` is `latest` (nixpkgs' stable driver branch) or `legacy_580`. The branch picks the driver package and the kernel module flavour together: `latest` uses the open modules (Turing or newer), `legacy_580` the closed ones (Maxwell, Pascal, Volta).
 - The desktop role requires `display = true`. A role whose machines can run without a session sets its own rule.
 - QEMU guests set `platform = qemu`; there is no GPU value for a VM, and VirtualBox is not supported.

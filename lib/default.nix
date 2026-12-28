@@ -134,6 +134,8 @@ let
         };
         intel = c: {
           "i915 in the initrd" = has c.boot.initrd.kernelModules "i915";
+          "32-bit driver link" = c.systemd.tmpfiles.settings.graphics-driver."/run/opengl-driver-32" ? "L+";
+          "32-bit iHD" = has (map lib.getName c.hardware.graphics.extraPackages32) "intel-media-driver";
         };
       };
       # What each GPU module keeps with no display.
