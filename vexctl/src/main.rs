@@ -354,6 +354,8 @@ fn run(cli: &Cli) -> Result<Outcome> {
             path::set(&mut doc, key, new)?;
             if changed {
                 state::write_checked(&cli.file, &doc)?;
+            } else {
+                state::check(&doc)?;
             }
             Ok(after_change(cli, format!("{key} set"), changed, *rebuild)?)
         }
@@ -551,6 +553,9 @@ fn remote_storage(cli: &Cli, action: &RemoteStorageAction) -> Result<Outcome> {
     };
     if changed {
         state::write_checked(&cli.file, &doc)?;
+    } else {
+        // Re-attaching what an older file holds must not report success.
+        state::check(&doc)?;
     }
     after_change(cli, text, changed, rebuild_now)
 }

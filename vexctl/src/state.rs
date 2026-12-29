@@ -12,6 +12,10 @@ const SCHEMA: &str = include_str!("../../schema/vexos.schema.json");
 /// others are fixed when the machine is installed.
 pub const IMMUTABLE: &[&str] = &["version", "$schema", "stateVersion", "role"];
 
+/// The settings of type `secretFile` in core/options.nix.
+const SECRET_FILE_KEYS: &[&str] = &["/tokenFile", "/credentialsFile"];
+const SECRET_FILE_RULE: &str = "a secret file is an absolute path outside /etc/nixos and /nix/store, without //, . or .. parts or a trailing slash, such as /run/secrets/<name> (a credentialsFile holds only letters, digits and ._/-)";
+
 #[derive(Debug)]
 pub struct Problem {
     pub path: String,
@@ -68,9 +72,15 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
         jsonschema::validator_for(&schema()).map_err(|e| anyhow!("embedded schema: {e}"))?;
     Ok(validator
         .iter_errors(state)
-        .map(|e| Problem {
-            path: e.instance_path().to_string(),
-            message: e.to_string(),
+        .map(|e| {
+            let path = e.instance_path().to_string();
+            // The schema's own message does not say which paths are allowed.
+            let message = if SECRET_FILE_KEYS.iter().any(|k| path.ends_with(k)) {
+                format!("{} is not allowed: {SECRET_FILE_RULE}", e.instance())
+            } else {
+                e.to_string()
+            };
+            Problem { path, message }
         })
         .collect())
 }
@@ -117,12 +127,18 @@ pub fn write(path: &Path, state: &Value) -> Result<()> {
     result.with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Refuse to write a state that does not pass the schema.
-pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
+/// Fail on a state that does not pass the schema.
+pub fn check(state: &Value) -> Result<()> {
     let problems = validate(state)?;
     if !problems.is_empty() {
         return Err(Invalid(problems).into());
     }
+    Ok(())
+}
+
+/// Refuse to write a state that does not pass the schema.
+pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
+    check(state)?;
     write(path, state)
 }
 

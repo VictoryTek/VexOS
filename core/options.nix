@@ -7,6 +7,22 @@ let
   octet = "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
   ipv4 = "(${octet}\\.){3}${octet}";
 
+  # The path of a secret file on the machine. A flake directory that is not a
+  # git tree is copied into the world-readable Nix store, so nothing under it or
+  # the store is accepted, nor a spelling (//, . or ..) that could hide either.
+  # lib/schema.nix puts `forbidden` into the file's schema.
+  secretFile =
+    pattern:
+    let
+      forbidden = "/(etc/nixos|nix/store)(/.*)?|.*//.*|.*/[.][.]?(/.*)?|.*/";
+    in
+    types.addCheck (types.strMatching pattern) (p: builtins.match forbidden p == null)
+    // {
+      name = "secretFile";
+      description = "absolute path of a file outside /etc/nixos and /nix/store";
+      inherit forbidden;
+    };
+
   # A role exists when profiles/<role>/ exists.
   roles = lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../profiles)
@@ -192,9 +208,9 @@ in
               description = "Absolute local directory the share is mounted on.";
             };
             credentialsFile = mkOption {
-              type = types.nullOr (types.strMatching "/[A-Za-z0-9._/-]+");
+              type = types.nullOr (secretFile "/[A-Za-z0-9._/-]+");
               default = null;
-              description = "CIFS only, required there: absolute path of a file on the machine with username= and password= lines, outside /etc/nixos (a flake directory without git is copied into the Nix store). The file never enters the state file.";
+              description = "CIFS only, required there: absolute path of a file on the machine with username= and password= lines, for example /run/secrets/nas-credentials from sops (docs/adr/0007-no-personal-data-and-sops-secrets.md). The file never enters the state file.";
             };
             uid = mkOption {
               type = types.nullOr types.ints.unsigned;
@@ -233,9 +249,9 @@ in
       };
 
       tokenFile = mkOption {
-        type = types.nullOr (types.strMatching "/.+");
+        type = types.nullOr (secretFile "/.+");
         default = null;
-        description = "Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token. The token never goes in vexos.json.";
+        description = "Absolute path of a file on the machine holding an ntfy access token, sent as a bearer token, for example /run/secrets/ntfy-token from sops (docs/adr/0007-no-personal-data-and-sops-secrets.md). The token never goes in vexos.json.";
       };
     };
 

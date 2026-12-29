@@ -107,6 +107,7 @@
         vexos.isolationChecks
         // vexos.gpuDisplayChecks
         // vexos.gliffUnlockChecks
+        // vexos.secretPathChecks
         // {
           vexctl = vexctl.test;
           vexctl-lint = vexctl.lint;

@@ -1222,3 +1222,79 @@ fn remote_storage_refuses_what_the_module_would_refuse() {
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(fs::read_to_string(&f).unwrap(), before);
 }
+
+#[test]
+fn a_secret_path_in_the_flake_or_the_store_is_refused_by_every_edit() {
+    let (_d, f) = fixture();
+    let before = fs::read_to_string(&f).unwrap();
+    let cifs = |path: &'static str| {
+        attach(
+            &f,
+            &[
+                "--type",
+                "cifs",
+                "--server",
+                "nas",
+                "--export",
+                "x",
+                "--mount-point",
+                "/mnt/x",
+                "--credentials-file",
+                path,
+            ],
+        )
+    };
+    let outputs = [
+        vexctl(
+            &f,
+            &["set", "notify.tokenFile", "/etc/nixos/ntfy-token", "--json"],
+        ),
+        vexctl(
+            &f,
+            &[
+                "set",
+                "notify",
+                r#"{"tokenFile":"/nix/store/x-token"}"#,
+                "--json",
+            ],
+        ),
+        vexctl(
+            &f,
+            &[
+                "set",
+                "storage.remote",
+                r#"[{"type":"cifs","server":"nas","export":"x","mountPoint":"/mnt/x","credentialsFile":"/etc/nixos/nas"}]"#,
+                "--json",
+            ],
+        ),
+        cifs("/etc/nixos/nas-credentials"),
+        cifs("/etc/./nixos/nas-credentials"),
+    ];
+    for o in outputs {
+        assert_eq!(o.status.code(), Some(1));
+        let message = json_out(&o)["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(message.contains("outside /etc/nixos"), "{message}");
+    }
+    assert_eq!(fs::read_to_string(&f).unwrap(), before);
+
+    let o = vexctl(&f, &["set", "notify.tokenFile", "/run/secrets/ntfy-token"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+
+    // Asking again for a path an older file already holds is refused too.
+    let mut old = state_of(&f);
+    old["notify"]["tokenFile"] = "/etc/nixos/ntfy-token".into();
+    old["storage"]["remote"] = serde_json::json!([{
+        "type": "cifs", "server": "nas", "export": "x", "mountPoint": "/mnt/x",
+        "credentialsFile": "/etc/nixos/nas"
+    }]);
+    fs::write(&f, old.to_string()).unwrap();
+    for o in [
+        vexctl(&f, &["set", "notify.tokenFile", "/etc/nixos/ntfy-token"]),
+        cifs("/etc/nixos/nas"),
+    ] {
+        assert_eq!(o.status.code(), Some(1));
+    }
+}

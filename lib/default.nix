@@ -246,6 +246,99 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # A secret file stays on the machine: the options refuse a path in the flake
+  # or the Nix store, also when local.nix sets it
+  # (docs/adr/0007-no-personal-data-and-sops-secrets.md).
+  secretPathChecks =
+    let
+      accepts =
+        setting: read: path:
+        (builtins.tryEval (
+          read
+            (lib.evalModules {
+              modules = [
+                ../core/options.nix
+                { vexos = setting path; }
+              ];
+            }).config.vexos
+        )).success;
+      options = {
+        notify = accepts setToken (c: c.notify.tokenFile);
+        remote-storage = accepts (setShare {
+          type = "cifs";
+          export = "x";
+        }) (c: (builtins.head c.storage.remote).credentialsFile);
+      };
+      allowed = [
+        "/run/secrets/ntfy"
+        "/var/lib/vexos/nas"
+        "/etc/nixos.pre-vexos-1/nas"
+        "/var/lib/.hidden/nas"
+      ];
+      refused = [
+        "relative/nas"
+        "/etc/nixos"
+        "/etc/nixos/nas"
+        "/nix/store/x-nas"
+        "/etc//nixos/nas"
+        "/etc/./nixos/nas"
+        "/var/../etc/nixos/nas"
+        "/var/lib/vexos/"
+      ];
+      # A whole system reads the token path only while notifications are on.
+      notifyOff = builtins.tryEval (
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server";
+          extraModules = [ { vexos = setToken "/etc/nixos/ntfy"; } ];
+        }).config.system.build.toplevel.drvPath
+      );
+      setToken = path: { notify.tokenFile = path; };
+      # NFS ignores a credentials file, but a bad one is refused all the same.
+      nfs = builtins.tryEval (
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server";
+          extraModules = [
+            {
+              vexos = setShare {
+                type = "nfs";
+                export = "/x";
+              } "/etc/nixos/nas";
+            }
+          ];
+        }).config.system.build.toplevel.drvPath
+      );
+      setShare = share: path: {
+        storage.remote = [
+          (
+            {
+              server = "nas";
+              mountPoint = "/mnt/x";
+              credentialsFile = path;
+            }
+            // share
+          )
+        ];
+      };
+    in
+    lib.mapAttrs' (
+      name: accept:
+      let
+        wrong =
+          lib.filter (p: !(accept p)) allowed
+          ++ lib.filter accept refused
+          ++ lib.optional (name == "notify" && notifyOff.success) "a system with notifications off"
+          ++ lib.optional (name == "remote-storage" && nfs.success) "an NFS share";
+      in
+      lib.nameValuePair "secret-path-${name}" (
+        if wrong == [ ] then
+          nixpkgs.legacyPackages.x86_64-linux.runCommand "secret-path-${name}" { } "touch $out"
+        else
+          throw "secret path, ${name}: wrong for ${lib.concatStringsSep " " wrong}"
+      )
+    ) options;
+
   schema = import ./schema.nix { inherit lib schemaVersion; };
   optionDocs = import ./option-docs.nix { inherit lib; };
 in
@@ -257,6 +350,7 @@ in
     isolationChecks
     gpuDisplayChecks
     gliffUnlockChecks
+    secretPathChecks
     schema
     optionDocs
     ;
