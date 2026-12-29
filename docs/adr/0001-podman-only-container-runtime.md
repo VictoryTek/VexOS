@@ -10,7 +10,7 @@ vexos-nix shipped both Docker and Podman server modules. 26 container modules se
 
 VexOS runs every container on Podman, on every role. Podman's Docker-compatible socket and `docker` command alias are on, so Dockhand (the one container UI kept) and existing `docker` habits keep working. No module offers Docker.
 
-`core/containers.nix` turns Podman on for every role, so no setting or service has to. Containers root runs on the default network reach each other by name. Rootless containers have no name resolution by default; they need a shared named network (`docker network create`). The primary user is not in the `podman` group: a member of it can gain root through the socket without a password. The user's own `docker` commands run rootless, and the root socket needs `sudo`. No scheduled prune runs, because `podman system prune` deletes stopped containers, on desktops as much as servers.
+`core/containers.nix` turns Podman on for every role, so no setting or service has to. Containers root runs on the default network reach each other by name. Rootless containers have no name resolution by default; they need a shared named network (`docker network create`). The primary user is not in the `podman` group: a member of it can gain root through the socket without a password. The user's own `docker` commands run rootless, and the root socket needs `sudo`. The user also has a rootless API socket at `$XDG_RUNTIME_DIR/podman/podman.sock`; a tool that speaks the Docker API reaches it only with `DOCKER_HOST` pointing there, which nothing sets. No scheduled prune runs, because `podman system prune` deletes stopped containers, on desktops as much as servers.
 
 ## Consequences
 
@@ -21,4 +21,4 @@ VexOS runs every container on Podman, on every role. Podman's Docker-compatible 
 
 ## Enforced by
 
-`core/containers.nix` asserts that `virtualisation.docker.enable` and `virtualisation.docker.rootless.enable` are off and `virtualisation.oci-containers.backend` is `podman`, so evaluation fails otherwise. `scripts/ci/test-lints.sh` checks both failures. The `vm-desktop` and `vm-server` tests run containers as root and as the primary user, resolve one by name, reach the socket, and check that the user is not in the `podman` group.
+`core/containers.nix` asserts that `virtualisation.docker.enable` and `virtualisation.docker.rootless.enable` are off and `virtualisation.oci-containers.backend` is `podman`, so evaluation fails otherwise. `scripts/ci/test-lints.sh` checks both failures. The `vm-desktop` and `vm-server` tests run containers as root and as the primary user, resolve one by name, reach the socket, and check that the user is not in the `podman` group and no prune timer runs.

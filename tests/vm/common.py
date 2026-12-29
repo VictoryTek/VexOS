@@ -85,6 +85,7 @@ def check_containers(m, image, user="vex"):
         assert m.succeed(ping).strip() == "OK"
         m.fail(f"id -nG {user} | grep -qw podman")
         m.fail(f"su {user} -c '{ping}'")
+        m.fail("systemctl is-active podman-prune.timer")
 
     with subtest(f"{m.name}: root containers, seen on the socket, resolve each other by name"):
         m.succeed(f"docker load -i {image}")
