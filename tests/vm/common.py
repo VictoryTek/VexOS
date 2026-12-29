@@ -1,3 +1,6 @@
+import json
+
+
 def check_accounts(m):
     with subtest(f"{m.name}: locked root and no empty passwords"):
         root_hash = m.succeed("getent shadow root | cut -d: -f2").strip()
@@ -86,7 +89,8 @@ def check_containers(m, image, user="vex"):
     with subtest(f"{m.name}: root containers, seen on the socket, resolve each other by name"):
         m.succeed(f"docker load -i {image}")
         m.succeed("docker run -d --name web vexos-test httpd -f -h /www")
-        assert "web" in m.succeed(f"docker --url unix://{socket} ps --format '{{{{.Names}}}}'").split()
+        listed = m.succeed(f"curl -sf --max-time 30 --unix-socket {socket} http://localhost/containers/json")
+        assert [c["Names"] for c in json.loads(listed)] == [["/web"]], listed
         m.wait_until_succeeds("docker run --rm vexos-test wget -T 5 -qO- http://web/ | grep -qx vexos-container", timeout=60)
         m.succeed("docker rm -f -t 0 web")
 

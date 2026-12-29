@@ -10,7 +10,7 @@ vexos-nix shipped both Docker and Podman server modules. 26 container modules se
 
 VexOS runs every container on Podman, on every role. Podman's Docker-compatible socket and `docker` command alias are on, so Dockhand (the one container UI kept) and existing `docker` habits keep working. No module offers Docker.
 
-`core/containers.nix` turns Podman on for every role, so no setting or service has to. Containers on the default network reach each other by name. The primary user is not in the `podman` group: a member of it can gain root through the socket without a password. The user's own `docker` commands run rootless, and the root socket needs `sudo`. No scheduled prune runs, because `podman system prune` deletes stopped containers, on desktops as much as servers.
+`core/containers.nix` turns Podman on for every role, so no setting or service has to. Containers root runs on the default network reach each other by name. Rootless containers have no name resolution by default; they need a shared named network (`docker network create`). The primary user is not in the `podman` group: a member of it can gain root through the socket without a password. The user's own `docker` commands run rootless, and the root socket needs `sudo`. No scheduled prune runs, because `podman system prune` deletes stopped containers, on desktops as much as servers.
 
 ## Consequences
 

@@ -9,7 +9,7 @@
     enable = true;
     dockerCompat = true;
     dockerSocket.enable = true;
-    # Containers on the default network reach each other by name.
+    # Root's containers on the default network reach each other by name.
     defaultNetwork.settings.dns_enabled = true;
   };
 
