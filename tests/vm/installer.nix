@@ -110,12 +110,15 @@ let
       disk = "/dev/vda";
     };
 
-  # Both machines use the same disk file, so the installer's disk is the one
-  # the installed system boots from.
-  disk = {
-    virtualisation.diskImage = "./target.qcow2";
-    virtualisation.diskSize = 24 * 1024;
-  };
+  # The disk the installer writes and the target boots from.
+  diskSize = 24 * 1024;
+
+  # The installer only formats on installation media, which its squashfs store
+  # identifies along with the installer variant.
+  liveStore = pkgs.runCommand "live-store.squashfs" { nativeBuildInputs = [ pkgs.squashfsTools ]; } ''
+    mkdir empty
+    mksquashfs empty $out
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "vexos-installer-${role}";
@@ -123,16 +126,20 @@ pkgs.testers.runNixOSTest {
   nodes.installer =
     { config, ... }:
     {
-      imports = [ disk ];
+      system.nixos.variant_id = "installer";
       virtualisation = {
         memorySize = 6144;
         cores = 4;
         useEFIBoot = true;
-        # The installer's own system is on a small second disk; /dev/vda is
+        # Root in memory, as on a live system; the only disk, /dev/vda, is
         # left empty for the install.
-        emptyDiskImages = [ 4096 ];
-        rootDevice = "/dev/vdb";
-        fileSystems."/".autoFormat = true;
+        diskImage = null;
+        qemu.drives = [
+          {
+            name = "target";
+            file = "target.qcow2";
+          }
+        ];
       };
       environment.systemPackages = [ pkgs.nixos-install-tools ];
       nix.settings = {
@@ -159,8 +166,9 @@ pkgs.testers.runNixOSTest {
     };
 
   nodes.target = {
-    imports = [ disk ];
     virtualisation = {
+      diskImage = "./target.qcow2";
+      inherit diskSize;
       memorySize = 4096;
       cores = 2;
       useBootLoader = true;
@@ -177,9 +185,16 @@ pkgs.testers.runNixOSTest {
   testScript = ''
     import json
     import os
+    import subprocess
 
     ${builtins.readFile ./common.py}
     expected = json.loads('${builtins.toJSON state}')
+
+    os.makedirs("vm-state-installer", exist_ok=True)
+    subprocess.check_call(
+        ["${pkgs.qemu-utils}/bin/qemu-img", "create", "-f", "qcow2",
+         "vm-state-installer/target.qcow2", "${toString diskSize}M"]
+    )
 
     installer.start()
     installer.wait_for_unit("multi-user.target")
@@ -191,6 +206,12 @@ pkgs.testers.runNixOSTest {
     installer.succeed(f"mount --bind ${generateConfig}/bin/nixos-generate-config {generator}")
     installer.succeed("mount --bind ${template} ${../../template/flake.nix}")
     install = """${install}""".strip()
+
+    with subtest("an installed system with its root in memory is not formatted"):
+        assert "not a NixOS live ISO" in installer.fail(install + " 2>&1")
+        installer.fail("blkid /dev/vda")
+
+    installer.succeed("mount -o loop,ro ${liveStore} /nix/.ro-store")
 
     if expected["role"] == "server":
         with subtest("an interrupted install resumes without formatting again"):
@@ -208,6 +229,7 @@ pkgs.testers.runNixOSTest {
         installer.succeed("test -s /mnt/etc/nixos/hardware-configuration.nix")
         installer.fail("test -e /mnt/etc/nixos/configuration.nix")
         installer.fail("grep -F '${hash}' /mnt/etc/nixos/vexos.json")
+        installer.fail("test -e /mnt/etc/vexos-install-incomplete")
 
     with subtest("accounts on the new system"):
         shadow = installer.succeed("cat /mnt/etc/shadow")
@@ -221,6 +243,21 @@ pkgs.testers.runNixOSTest {
         generated = installer.succeed("cat /tmp/generated/hardware-configuration.nix")
         for part in ["subvol=@home", "subvol=@nix", 'fsType = "vfat"']:
             assert part in generated, f"generated config lacks {part!r}"
+
+    if expected["role"] == "server":
+        with subtest("a finished install is not formatted again without --wipe"):
+            installer.succeed("echo kept > /mnt/marker")
+            assert "--wipe" in installer.fail(install + " 2>&1")
+            installer.succeed("mkdir /persist && mount -o subvol=@home /dev/disk/by-partlabel/disk-main-root /persist")
+            assert "in use" in installer.fail(install + " --wipe 2>&1")
+            installer.succeed("umount /persist && mount -o subvol=@ /dev/disk/by-partlabel/disk-main-root /mnt")
+            assert installer.succeed("cat /mnt/marker").strip() == "kept", "disk was formatted"
+
+        with subtest("--wipe erases it, and the new attempt resumes to the end"):
+            installer.succeed(f"mount --bind ${generateConfig}/bin/nixos-generate-config {generator}")
+            installer.succeed(install + " --wipe --stop-after-format")
+            installer.fail("test -e /mnt/marker")
+            installer.succeed(install)
 
     installer.shutdown()
 
