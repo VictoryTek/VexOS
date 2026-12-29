@@ -1096,31 +1096,44 @@ fn install_refuses_a_state_that_fails_the_schema() {
 
 #[test]
 fn install_refuses_what_nix_refuses_before_any_disk_step() {
-    for (role, extra) in [
-        ("desktop", &["--user", "root"][..]),
-        ("desktop", &["--user", "nobody"]),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let o = Command::new(env!("CARGO_BIN_EXE_vexctl"))
+    // A stand-in lsblk, the first look at the disk, that leaves a mark.
+    let bin = tempfile::tempdir().unwrap();
+    let looked = bin.path().join("looked");
+    let lsblk = bin.path().join("lsblk");
+    fs::write(&lsblk, format!("#!/bin/sh\n: > '{}'\n", looked.display())).unwrap();
+    fs::set_permissions(&lsblk, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let install = |user: &str| {
+        Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .env("PATH", &path)
             .arg("--file")
-            .arg(dir.path().join("vexos.json"))
+            .arg(bin.path().join("vexos.json"))
             .args(["--json", "install", "--dry-run", "--yes"])
-            .args(["--mode", "iso", "--disk", "/dev/vdz", "--role", role])
-            .args(["--hostname", "box", "--password-hash", "$y$j9T$salt$hash"])
+            .args(["--mode", "iso", "--disk", "/dev/vdz", "--role", "desktop"])
+            .args(["--hostname", "box", "--user", user])
+            .args(["--password-hash", "$y$j9T$salt$hash"])
             .args(["--timezone", "UTC", "--firmware", "uefi"])
             .args(["--state-version", "26.11"])
             .arg("--profiles-dir")
             .arg(repo().join("profiles"))
             .arg("--template")
             .arg(repo().join("template/flake.nix"))
-            .args(extra)
             .output()
-            .unwrap();
-        assert_eq!(o.status.code(), Some(1), "{extra:?}");
+            .unwrap()
+    };
+    for user in ["root", "nobody"] {
+        let o = install(user);
+        assert_eq!(o.status.code(), Some(1), "{user}");
         let v = json_out(&o);
         assert_eq!(v["errors"][0]["path"], "/user/name", "{v}");
-        assert!(v.get("steps").is_none(), "{v}");
+        assert!(!looked.exists(), "{user}: the disk was looked at");
     }
+    assert!(install("vex").status.success());
+    assert!(looked.exists());
 }
 
 #[test]

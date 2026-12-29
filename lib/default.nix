@@ -358,8 +358,7 @@ let
       cases =
         dir:
         lib.mapAttrs' (
-          file: _:
-          lib.nameValuePair "invalid-state-${lib.removeSuffix ".json" file}" (dir + "/${file}")
+          file: _: lib.nameValuePair "invalid-state-${lib.removeSuffix ".json" file}" (dir + "/${file}")
         ) (builtins.readDir dir);
       # Without this, a mistake in `accepts` would let every case pass.
       control = accepts (minimalState "server" // { display = false; });
