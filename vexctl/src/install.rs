@@ -15,6 +15,12 @@ use std::{
 
 use crate::system::{step, Step};
 
+/// On the new system from formatting until the install has finished.
+const UNFINISHED: &str = "etc/vexos-install-incomplete";
+/// `O_EXCL` without `O_CREAT`: opening a block device that is in use (mounted,
+/// swap, part of an array, pool or volume) fails with `EBUSY`, open(2).
+const O_EXCL: i32 = 0o200;
+
 /// Partition labels disko gives the layout's partitions (`disk-<disk>-<partition>`).
 const ESP_LABEL: &str = "disk-main-ESP";
 const ROOT_LABEL: &str = "disk-main-root";
@@ -95,7 +101,7 @@ pub struct InstallArgs {
     /// Override the detected firmware, uefi or bios.
     #[arg(long, hide = true)]
     pub firmware: Option<String>,
-    /// Override the detected mode.
+    /// Override the detected mode. `iso` still needs live media unless --dry-run.
     #[arg(long, hide = true)]
     pub mode: Option<Mode>,
     /// Where the new system is mounted (live ISO).
@@ -123,6 +129,7 @@ pub struct Facts {
     pub mounts: String,
     /// `/etc/NIXOS`, which every NixOS system has.
     pub nixos: bool,
+    pub os_release: String,
 }
 
 impl Facts {
@@ -134,13 +141,29 @@ impl Facts {
             timezone: capture(step(["timedatectl", "show", "-p", "Timezone", "--value"])),
             mounts: fs::read_to_string("/proc/mounts").unwrap_or_default(),
             nixos: Path::new("/etc/NIXOS").exists(),
+            os_release: fs::read_to_string("/etc/os-release").unwrap_or_default(),
         }
     }
 
-    /// A NixOS live ISO keeps its root in memory. Every other machine is an
-    /// installed one: the disk it runs from is never offered for erasing.
+    /// Positive identification of NixOS installation media (ISO or netboot):
+    /// root in memory, the squashfs store, and the installer variant. An
+    /// installed system may have its root in memory, but not the other two.
+    pub fn live_media(&self) -> bool {
+        self.nixos
+            && fstype_at(&self.mounts, "/")
+                .is_some_and(|t| matches!(t, "tmpfs" | "overlay" | "squashfs" | "ramfs"))
+            && fstype_at(&self.mounts, "/nix/.ro-store") == Some("squashfs")
+            && self
+                .os_release
+                .lines()
+                .filter_map(|l| l.strip_prefix("VARIANT_ID="))
+                .any(|v| v.trim_matches('"') == "installer")
+    }
+
+    /// Anything not identified as live media is an installed system: the
+    /// installer never formats a disk there.
     pub fn mode(&self) -> Mode {
-        if self.nixos && root_in_memory(&self.mounts) {
+        if self.live_media() {
             Mode::Iso
         } else {
             Mode::Existing
@@ -155,16 +178,16 @@ impl Facts {
     }
 }
 
-fn root_in_memory(mounts: &str) -> bool {
+/// The file system mounted last at `target`.
+fn fstype_at<'a>(mounts: &'a str, target: &str) -> Option<&'a str> {
     mounts
         .lines()
         .filter_map(|l| {
             let mut f = l.split_whitespace();
             let (_, mount, fstype) = (f.next()?, f.next()?, f.next()?);
-            (mount == "/").then_some(fstype)
+            (mount == target).then_some(fstype)
         })
         .next_back()
-        .is_some_and(|t| matches!(t, "tmpfs" | "overlay" | "squashfs" | "ramfs"))
 }
 
 /// Questions and answers with the person at the keyboard.
@@ -467,11 +490,10 @@ pub fn state(a: &Answers, version: u64, state_version: &str) -> Value {
     doc
 }
 
-/// Whether the disk holds the layout of an earlier attempt: `lsblk --json
-/// --output PATH,PARTLABEL,FSTYPE,PKNAME <disk>` shows disko's ESP (vfat) and
+/// Whether the disk holds the installer's layout: `lsblk_step` shows disko's ESP (vfat) and
 /// root (btrfs) partitions. Subvolumes are not looked at; `disko --mode mount`
 /// reports a missing one.
-pub fn resumable(lsblk: &Value) -> bool {
+fn has_layout(lsblk: &Value) -> bool {
     let mut found = (false, false);
     fn walk(node: &Value, found: &mut (bool, bool)) {
         let label = node["partlabel"].as_str();
@@ -490,6 +512,142 @@ pub fn resumable(lsblk: &Value) -> bool {
         walk(dev, &mut found);
     }
     found.0 && found.1
+}
+
+/// What `lsblk` says about the install disk.
+#[derive(Debug, PartialEq)]
+pub struct Disk {
+    /// It holds the installer's partitions.
+    pub layout: bool,
+    /// Something on it is mounted under the install root.
+    pub mounted: bool,
+}
+
+/// Read `lsblk_step`'s output. Refuses whatever is not plainly a whole disk
+/// that the running system does not use.
+pub fn inspect(lsblk: &str, root: &Path) -> Result<Disk> {
+    fn walk(node: &Value, root: &Path, mounted: &mut bool) -> Result<()> {
+        let unreadable = || anyhow!("cannot inspect the disk: unexpected lsblk output");
+        let path = node["path"].as_str().ok_or_else(unreadable)?;
+        for m in node["mountpoints"].as_array().ok_or_else(unreadable)? {
+            if m.is_null() {
+                continue;
+            }
+            let m = m.as_str().ok_or_else(unreadable)?;
+            if !Path::new(m).starts_with(root) {
+                bail!("{path} is in use ({m}); the installer does not touch a disk in use");
+            }
+            *mounted = true;
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            walk(child, root, mounted)?;
+        }
+        Ok(())
+    }
+    let v: Value = serde_json::from_str(lsblk).context("cannot inspect the disk")?;
+    let Some([disk]) = v["blockdevices"].as_array().map(Vec::as_slice) else {
+        bail!("cannot inspect the disk: lsblk did not report exactly one device");
+    };
+    if disk["type"].as_str() != Some("disk") {
+        bail!("the install target must be a whole disk, not a partition or other device");
+    }
+    let mut mounted = false;
+    walk(disk, root, &mut mounted)?;
+    Ok(Disk {
+        layout: has_layout(&v),
+        mounted,
+    })
+}
+
+/// Fails when the kernel holds the disk or one of its partitions.
+pub fn claim(disk: &Path) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_EXCL)
+        .open(disk)
+        .map(drop)
+        .with_context(|| {
+            format!(
+                "{} is in use or cannot be opened; the installer does not touch a disk in use",
+                disk.display()
+            )
+        })
+}
+
+/// The machine as `prepare_disk` sees it.
+pub trait Machine {
+    fn lsblk(&mut self, disk: &str) -> Result<String>;
+    fn claim(&mut self, disk: &str) -> Result<()>;
+    fn exec(&mut self, step: Step) -> Result<()>;
+}
+
+/// Partition, format and mount the disk, or mount an unfinished install to
+/// resume it. Returns whether it resumes. A finished install is erased only
+/// with `--wipe`. A dry run lists the step and refuses nothing.
+pub fn prepare_disk(
+    a: &Answers,
+    args: &InstallArgs,
+    layout: &Path,
+    machine: &mut dyn Machine,
+    ask: &mut dyn Ask,
+) -> Result<bool> {
+    let disk = a.disk.as_deref().unwrap_or_default();
+    let root = &args.root;
+    if args.dry_run {
+        let resume = !a.wipe
+            && machine
+                .lsblk(disk)
+                .and_then(|t| inspect(&t, root))
+                .is_ok_and(|d| d.layout);
+        machine.exec(disko_step(a, layout, root, resume))?;
+        return Ok(resume);
+    }
+    let unmount = step(["umount", "-R", &root.to_string_lossy()]);
+    let mut found = inspect(&machine.lsblk(disk)?, root)?;
+    if found.mounted {
+        // Left from an earlier attempt. Unmounted, the kernel can tell
+        // whether anything else holds the disk.
+        machine.exec(unmount.clone())?;
+        found = inspect(&machine.lsblk(disk)?, root)?;
+    }
+    machine.claim(disk)?;
+    if found.layout && !a.wipe {
+        machine.exec(disko_step(a, layout, root, true))?;
+        if !root.join(UNFINISHED).is_file() {
+            machine.exec(unmount)?;
+            bail!("{disk} holds a finished install, or a layout this installer did not make; add --wipe to erase it");
+        }
+        let resume = args.yes
+            || {
+                let q = format!(
+                "An earlier install attempt is on {disk}. Resume it (yes), or erase the disk and start over (no)?"
+            );
+                ask.line(&q, Some("yes"))?.starts_with(['y', 'Y'])
+            };
+        if resume {
+            return Ok(true);
+        }
+        machine.exec(unmount)?;
+    }
+    if !args.yes {
+        let q = format!("This ERASES {disk}. Type the disk path to continue");
+        if ask.line(&q, None)? != disk {
+            bail!("not confirmed; nothing was erased");
+        }
+    }
+    machine.exec(disko_step(a, layout, root, false))?;
+    let marker = root.join(UNFINISHED);
+    fs::create_dir_all(root.join("etc"))
+        .and_then(|()| fs::write(&marker, ""))
+        .with_context(|| format!("cannot write {}", marker.display()))?;
+    Ok(false)
+}
+
+/// The install under `root` is complete: it is not resumed or overwritten.
+pub fn finish(root: &Path) -> Result<()> {
+    let marker = root.join(UNFINISHED);
+    fs::remove_file(&marker).with_context(|| format!("cannot remove {}", marker.display()))
 }
 
 /// A resumed install must be for the role already on the disk.
@@ -531,12 +689,13 @@ pub fn disko_step(a: &Answers, layout: &Path, root: &Path, resume: bool) -> Step
     ])
 }
 
+/// lsblk nests partitions under their disk only when NAME is a column.
 pub fn lsblk_step(disk: &str) -> Step {
     step([
         "lsblk",
         "--json",
         "--output",
-        "PATH,PARTLABEL,FSTYPE,PKNAME",
+        "NAME,PATH,TYPE,PARTLABEL,FSTYPE,MOUNTPOINTS",
         disk,
     ])
 }
@@ -667,6 +826,7 @@ mod tests {
             timezone: Some("Europe/Berlin".into()),
             mounts: String::new(),
             nixos: true,
+            os_release: "ID=nixos\nVARIANT_ID=installer\n".into(),
         }
     }
 
@@ -869,34 +1029,197 @@ mod tests {
         assert!(crate::state::validate(&s).unwrap().is_empty());
     }
 
+    const LIVE: &str = "tmpfs / tmpfs rw 0 0\n/dev/loop0 /nix/.ro-store squashfs ro 0 0\n";
+
     #[test]
-    fn modes_follow_the_root_file_system() {
+    fn only_installation_media_is_live() {
         let mut f = facts();
-        f.mounts = "/dev/sda2 / ext4 rw 0 0\n".into();
-        assert_eq!(f.mode(), Mode::Existing);
-        f.mounts = "tmpfs / tmpfs rw 0 0\n".into();
+        f.mounts = LIVE.into();
         assert_eq!(f.mode(), Mode::Iso);
-        // Only a NixOS live system may erase a disk.
+        f.os_release = "VARIANT_ID=\"installer\"".into();
+        assert_eq!(f.mode(), Mode::Iso);
         f.nixos = false;
         assert_eq!(f.mode(), Mode::Existing);
     }
 
-    fn lsblk(esp: &str, root: &str) -> Value {
+    #[test]
+    fn installed_systems_are_not_live() {
+        let mut f = facts();
+        // Ordinary installed NixOS.
+        f.mounts = "/dev/sda2 / ext4 rw 0 0\n".into();
+        assert_eq!(f.mode(), Mode::Existing);
+        // Installed with its root in memory, even calling itself an installer.
+        f.mounts = "tmpfs / tmpfs rw 0 0\n/dev/sda2 /persist ext4 rw 0 0\n".into();
+        assert_eq!(f.mode(), Mode::Existing);
+        // The squashfs store without the variant is ambiguous.
+        f.mounts = LIVE.into();
+        f.os_release = "ID=nixos\n".into();
+        assert_eq!(f.mode(), Mode::Existing);
+    }
+
+    fn part(label: &str, fstype: &str, mount: Option<&str>) -> Value {
+        json!({"path": "/dev/vda2", "type": "part", "partlabel": label,
+               "fstype": fstype, "mountpoints": [mount]})
+    }
+
+    fn lsblk(parts: Vec<Value>) -> String {
         json!({"blockdevices": [{
-            "path": "/dev/vda", "partlabel": null, "fstype": null, "pkname": null,
-            "children": [
-                {"path": "/dev/vda2", "partlabel": ESP_LABEL, "fstype": esp, "pkname": "vda"},
-                {"path": "/dev/vda3", "partlabel": ROOT_LABEL, "fstype": root, "pkname": "vda"}
-            ]
+            "path": "/dev/vda", "type": "disk", "partlabel": null, "fstype": null,
+            "mountpoints": [null], "children": parts
         }]})
+        .to_string()
+    }
+
+    fn layout_parts(mount: Option<&str>) -> Vec<Value> {
+        vec![
+            part(ESP_LABEL, "vfat", None),
+            part(ROOT_LABEL, "btrfs", mount),
+        ]
+    }
+
+    fn inspected(text: &str) -> Result<Disk> {
+        inspect(text, Path::new("/mnt"))
     }
 
     #[test]
-    fn only_disko_s_own_layout_is_resumable() {
-        assert!(resumable(&lsblk("vfat", "btrfs")));
-        assert!(!resumable(&lsblk("vfat", "ext4")));
-        assert!(!resumable(&lsblk("ext4", "btrfs")));
-        assert!(!resumable(&json!({"blockdevices": [{"path": "/dev/vda"}]})));
+    fn lsblk_is_asked_for_a_tree() {
+        assert!(lsblk_step("/dev/vda")
+            .iter()
+            .any(|a| a.starts_with("NAME,")));
+    }
+
+    #[test]
+    fn only_disko_s_own_layout_is_recognized() {
+        assert!(inspected(&lsblk(layout_parts(None))).unwrap().layout);
+        for (esp, root) in [("vfat", "ext4"), ("ext4", "btrfs")] {
+            let parts = vec![part(ESP_LABEL, esp, None), part(ROOT_LABEL, root, None)];
+            assert!(!inspected(&lsblk(parts)).unwrap().layout);
+        }
+        assert!(!inspected(&lsblk(vec![])).unwrap().layout);
+    }
+
+    #[test]
+    fn a_disk_in_use_or_unreadable_is_refused() {
+        for mount in ["/", "/persist", "/iso", "[SWAP]", "/mntx"] {
+            let text = lsblk(layout_parts(Some(mount)));
+            assert!(inspected(&text).is_err(), "{mount}");
+        }
+        assert!(
+            inspected(&lsblk(layout_parts(Some("/mnt/home"))))
+                .unwrap()
+                .mounted
+        );
+        for text in [
+            "",
+            "not json",
+            "{}",
+            r#"{"blockdevices": []}"#,
+            r#"{"blockdevices": [{"path": "/dev/vda", "type": "disk"}]}"#,
+            r#"{"blockdevices": [{"path": "/dev/vda1", "type": "part", "mountpoints": [null]}]}"#,
+        ] {
+            assert!(inspected(text).is_err(), "{text}");
+        }
+    }
+
+    /// Records the steps; a disko `mount` shows what is on the disk.
+    struct Fake {
+        lsblk: Option<String>,
+        busy: bool,
+        unfinished: bool,
+        root: PathBuf,
+        ran: Vec<String>,
+    }
+
+    impl Machine for Fake {
+        fn lsblk(&mut self, _: &str) -> Result<String> {
+            self.lsblk.clone().ok_or_else(|| anyhow!("lsblk failed"))
+        }
+        fn claim(&mut self, _: &str) -> Result<()> {
+            if self.busy {
+                bail!("busy");
+            }
+            Ok(())
+        }
+        fn exec(&mut self, step: Step) -> Result<()> {
+            if step[0] == "disko" && step[2] == "mount" && self.unfinished {
+                fs::create_dir_all(self.root.join("etc"))?;
+                fs::write(self.root.join(UNFINISHED), "")?;
+            }
+            self.ran.push(match step[0].as_str() {
+                "disko" => step[2].clone(),
+                other => other.to_string(),
+            });
+            Ok(())
+        }
+    }
+
+    const FORMAT: &str = "destroy,format,mount";
+
+    fn prepare(
+        lsblk: Option<String>,
+        busy: bool,
+        unfinished: bool,
+        wipe: bool,
+    ) -> (Result<bool>, Vec<String>, bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut args = args();
+        args.root = dir.path().to_path_buf();
+        args.wipe = wipe;
+        let a = run(&args, Mode::Iso, &no_env).unwrap();
+        let mut fake = Fake {
+            lsblk,
+            busy,
+            unfinished,
+            root: args.root.clone(),
+            ran: vec![],
+        };
+        let got = prepare_disk(&a, &args, Path::new("l"), &mut fake, &mut script(&[]));
+        (got, fake.ran, dir.path().join(UNFINISHED).is_file())
+    }
+
+    #[test]
+    fn refused_disks_never_reach_formatting() {
+        for wipe in [false, true] {
+            for (lsblk_out, busy) in [
+                (None, false),
+                (Some("garbage".to_string()), false),
+                (Some(lsblk(layout_parts(Some("/persist")))), false),
+                (Some(lsblk(vec![])), true),
+            ] {
+                let (got, ran, _) = prepare(lsblk_out, busy, false, wipe);
+                assert!(got.is_err());
+                assert!(ran.is_empty(), "{ran:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_finished_install_is_kept_unless_wiped() {
+        let disk = || Some(lsblk(layout_parts(None)));
+        let (got, ran, _) = prepare(disk(), false, false, false);
+        let e = got.unwrap_err().to_string();
+        assert!(e.contains("--wipe"), "{e}");
+        assert_eq!(ran, ["mount", "umount"]);
+        let (got, ran, marked) = prepare(disk(), false, false, true);
+        assert!(!got.unwrap());
+        assert_eq!(ran, [FORMAT]);
+        assert!(marked);
+    }
+
+    #[test]
+    fn an_unfinished_install_resumes_without_formatting() {
+        let (got, ran, marked) = prepare(Some(lsblk(layout_parts(None))), false, true, false);
+        assert!(got.unwrap());
+        assert_eq!(ran, ["mount"]);
+        assert!(marked);
+    }
+
+    #[test]
+    fn an_empty_disk_is_formatted_and_marked_until_finished() {
+        let (got, ran, marked) = prepare(Some(lsblk(vec![])), false, false, false);
+        assert!(!got.unwrap());
+        assert_eq!(ran, [FORMAT]);
+        assert!(marked);
     }
 
     #[test]

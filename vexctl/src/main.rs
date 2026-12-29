@@ -567,12 +567,15 @@ fn remote_storage(cli: &Cli, action: &RemoteStorageAction) -> Result<Outcome> {
 /// the same two files and rebuild. Either way the user's password is set from a
 /// hash and root stays locked.
 fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
-    use install::{Ask, Mode};
+    use install::Mode;
     if !args.dry_run {
         system::require_root()?;
     }
     let facts = install::Facts::detect();
     let mode = args.mode.unwrap_or_else(|| facts.mode());
+    if mode == Mode::Iso && !args.dry_run && !facts.live_media() {
+        bail!("this is not a NixOS live ISO or netboot system; the installer formats disks only there");
+    }
     let env = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
     let mut a = install::collect(
         args,
@@ -645,25 +648,7 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
             if !args.dry_run && !Path::new(&disk).exists() {
                 bail!("{disk} does not exist");
             }
-            if !a.wipe {
-                resumed = system::capture(&install::lsblk_step(&disk))
-                    .ok()
-                    .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-                    .is_some_and(|v| install::resumable(&v));
-            }
-            if resumed && !args.yes && !args.dry_run {
-                let q = format!(
-                    "An earlier install attempt is on {disk}. Resume it (yes), or erase the disk and start over (no)?"
-                );
-                resumed = install::Tty.line(&q, Some("yes"))?.starts_with(['y', 'Y']);
-            }
-            if !resumed && !args.yes && !args.dry_run {
-                let q = format!("This ERASES {disk}. Type the disk path to continue");
-                if install::Tty.line(&q, None)? != disk {
-                    bail!("not confirmed; nothing was changed");
-                }
-            }
-            run.exec(install::disko_step(&a, &layout, &args.root, resumed))?;
+            resumed = install::prepare_disk(&a, args, &layout, &mut run, &mut install::Tty)?;
             if args.stop_after_format {
                 return Ok(Outcome::ok(
                     "stopped after formatting",
@@ -685,6 +670,9 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
             run.exec(install::lock_step(&flake_dir))?;
             run.exec(install::install_step(&flake_dir, &args.root))?;
             run.exec_stdin(install::chpasswd_step(Some(&args.root)), &login)?;
+            if !args.dry_run {
+                install::finish(&args.root)?;
+            }
         }
         Mode::Existing => {
             let profile = system::profile_system(&cli.profile_dir);
@@ -915,6 +903,18 @@ fn flake_release(flake: &Path) -> Option<String> {
     lock["nodes"]["vexos"]["original"]["ref"]
         .as_str()
         .map(str::to_string)
+}
+
+impl install::Machine for Runner {
+    fn lsblk(&mut self, disk: &str) -> Result<String> {
+        system::capture(&install::lsblk_step(disk))
+    }
+    fn claim(&mut self, disk: &str) -> Result<()> {
+        install::claim(Path::new(disk))
+    }
+    fn exec(&mut self, step: system::Step) -> Result<()> {
+        Runner::exec(self, step)
+    }
 }
 
 /// Runs steps, or only records them for `--dry-run`.
