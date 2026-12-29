@@ -616,7 +616,7 @@
         "sshKeys": {
           "description": "SSH public keys allowed to log in as the primary user.",
           "items": {
-            "minLength": 1,
+            "pattern": "^(?:[^\n\r]+\n?)$",
             "type": "string"
           },
           "type": "array"

@@ -302,7 +302,8 @@ in
       };
 
       sshKeys = mkOption {
-        type = types.listOf types.nonEmptyStr;
+        # One key per entry: sshd's option takes single lines.
+        type = types.listOf (types.strMatching "[^\n\r]+\n?");
         default = [ ];
         description = "SSH public keys allowed to log in as the primary user.";
       };
