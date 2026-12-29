@@ -226,7 +226,7 @@
               "type": "null"
             },
             {
-              "minLength": 1,
+              "pattern": "^(?:/.+|nodev)$",
               "type": "string"
             }
           ],
@@ -610,7 +610,7 @@
       "properties": {
         "name": {
           "description": "Login name of the machine's primary user. Its password is set at install, not here.",
-          "pattern": "^(?:[a-z_][a-z0-9_-]{0,31})$",
+          "pattern": "^(?:[a-z_][a-z0-9_-]{0,30})$",
           "type": "string"
         },
         "sshKeys": {

@@ -6,7 +6,7 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `vexos.audit.enable` | `boolean` | `false` | Run the audit daemon (auditd), which records security events to /var/log/audit. Each role sets its own default: on for server, off for the others. Turning it off on a running machine stops the daemon at the next reboot. |
-| `vexos.boot.device` | `null or non-empty string` | `null` | Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios. |
+| `vexos.boot.device` | `null or string matching the pattern /.+\|nodev` | `null` | Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios. |
 | `vexos.boot.firmware` | `one of "uefi", "bios"` | `"uefi"` | Firmware the machine boots with. |
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |
 | `vexos.display` | `boolean` | `true` | Whether the machine runs a desktop session. Desktop, htpc and ephemeral roles always do; a server can turn it off, and the GPU drivers then skip what only a display needs. |
@@ -33,5 +33,5 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.swap.enable` | `boolean` | `true` | An 8 GiB swap file at /var/lib/swapfile on top of the compressed RAM swap. Ignored in a QEMU guest, which never gets one. |
 | `vexos.tailscale.enable` | `boolean` | `true` | Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted. |
 | `vexos.timeZone` | `null or string matching the pattern [^ ]+` | `null` | IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install. |
-| `vexos.user.name` | `string matching the pattern [a-z_][a-z0-9_-]{0,31}` | required | Login name of the machine's primary user. Its password is set at install, not here. |
+| `vexos.user.name` | `string matching the pattern [a-z_][a-z0-9_-]{0,30}` | required | Login name of the machine's primary user. Its password is set at install, not here. |
 | `vexos.user.sshKeys` | `list of non-empty string` | `[ ]` | SSH public keys allowed to log in as the primary user. |

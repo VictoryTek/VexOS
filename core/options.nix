@@ -284,7 +284,8 @@ in
       };
 
       device = mkOption {
-        type = types.nullOr types.nonEmptyStr;
+        # nodev is GRUB's word for installing to no disk.
+        type = types.nullOr (types.strMatching "/.+|nodev");
         default = null;
         description = "Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios.";
       };
@@ -296,7 +297,7 @@ in
 
     user = {
       name = mkOption {
-        type = types.strMatching "[a-z_][a-z0-9_-]{0,31}";
+        type = types.strMatching "[a-z_][a-z0-9_-]{0,30}";
         description = "Login name of the machine's primary user. Its password is set at install, not here.";
       };
 
