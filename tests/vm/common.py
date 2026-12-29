@@ -70,3 +70,37 @@ def check_headless(m):
         assert not {"Class=greeter", "Type=wayland", "Type=x11"}.intersection(info), info
     m.fail("systemctl cat display-manager.service")
     m.fail("command -v gnome-shell")
+
+
+# `image` is tests/vm/container-image.nix.
+def check_containers(m, image, user="vex"):
+    socket = "/run/docker.sock"
+    ping = f"curl -sf --max-time 30 --unix-socket {socket} http://localhost/_ping"
+
+    with subtest(f"{m.name}: the Docker socket is Podman's and root only"):
+        m.wait_for_unit("podman.socket")
+        assert m.succeed(ping).strip() == "OK"
+        m.fail(f"id -nG {user} | grep -qw podman")
+        m.fail(f"su {user} -c '{ping}'")
+        m.fail("systemctl is-active podman-prune.timer")
+
+    with subtest(f"{m.name}: root containers, seen on the socket, resolve each other by name"):
+        m.succeed(f"docker load -i {image}")
+        m.succeed("docker run -d --name web vexos-test httpd -f -h /www")
+        listed = m.succeed(f"curl -sf --max-time 30 --unix-socket {socket} http://localhost/containers/json")
+        assert '"Names":["/web"]' in listed, listed
+        m.wait_until_succeeds("docker run --rm vexos-test wget -T 5 -qO- http://web/ | grep -qx vexos-container", timeout=60)
+        m.succeed("docker rm -f -t 0 web")
+
+    with subtest(f"{m.name}: the user runs rootless containers"):
+        m.succeed(f"loginctl enable-linger {user}")
+        uid = m.succeed(f"id -u {user}").strip()
+        m.wait_for_unit(f"user@{uid}.service")
+
+        def docker(command):
+            return m.succeed(f"su -l {user} -c 'XDG_RUNTIME_DIR=/run/user/{uid} docker {command}'")
+
+        docker(f"load -i {image}")
+        assert docker("info --format {{.Host.Security.Rootless}}").strip() == "true"
+        assert docker("run --rm vexos-test cat /www/index.html").strip() == "vexos-container"
+        m.succeed(f"loginctl disable-linger {user}")

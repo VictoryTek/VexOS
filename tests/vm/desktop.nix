@@ -2,6 +2,7 @@
 # defaults hold on the running system (docs/adr/0007-no-personal-data-and-sops-secrets.md).
 { pkgs, vexos }:
 let
+  image = import ./container-image.nix { inherit pkgs; };
   networkArgs = {
     hardware = ../stub-hardware.nix;
     state = (builtins.fromJSON (builtins.readFile ../fixtures/desktop-network/vexos.json)) // {
@@ -54,6 +55,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("multi-user.target")
     check_gnome(machine)
     check_security(machine)
+    check_containers(machine, "${image}")
     check_ssh(sshpw, password_login=True)
 
     with subtest("boot discovery runs on UEFI"):
