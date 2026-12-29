@@ -31,6 +31,7 @@ let
       ./tests
       ../tests/fixtures
       ../tests/schema-invalid
+      ../tests/state-invalid
       ../profiles
       ../template/flake.nix
     ]

@@ -1,0 +1,1 @@
+{"version": 2, "stateVersion": "26.11", "hostName": "a", "role": "desktop", "user": {"name": "vex"}, "storage": {"remote": [{"type": "cifs", "server": "nas", "export": "x", "mountPoint": "/mnt/x", "credentialsFile": "/run/secrets/nas", "uid": -1}]}}
