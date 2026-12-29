@@ -208,7 +208,7 @@ pkgs.testers.runNixOSTest {
     install = """${install}""".strip()
 
     with subtest("an installed system with its root in memory is not formatted"):
-        installer.fail(install)
+        assert "not a NixOS live ISO" in installer.fail(install + " 2>&1")
         installer.fail("blkid /dev/vda")
 
     installer.succeed("mount -o loop,ro ${liveStore} /nix/.ro-store")
