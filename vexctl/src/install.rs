@@ -7,6 +7,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, ValueEnum};
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeSet,
     fs,
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
@@ -521,6 +522,38 @@ pub struct Disk {
     pub layout: bool,
     /// Something on it is mounted under the install root.
     pub mounted: bool,
+    /// Its partitions that carry the installer's labels.
+    labelled: BTreeSet<String>,
+}
+
+/// Paths of the partitions carrying a label of the installer's layout.
+fn labelled(node: &Value, out: &mut BTreeSet<String>) {
+    if let (Some(ESP_LABEL | ROOT_LABEL), Some(path)) =
+        (node["partlabel"].as_str(), node["path"].as_str())
+    {
+        out.insert(path.to_string());
+    }
+    for list in ["blockdevices", "children"] {
+        for child in node[list].as_array().into_iter().flatten() {
+            labelled(child, out);
+        }
+    }
+}
+
+/// disko finds its partitions by label, so another disk with the same labels
+/// could be mounted or formatted in place of the chosen one. `all` is
+/// `lsblk_step` for every device.
+pub fn only_labels(all: &str, disk: &Disk) -> Result<()> {
+    let v: Value = serde_json::from_str(all).context("cannot inspect the other disks")?;
+    if !v["blockdevices"].is_array() {
+        bail!("cannot inspect the other disks: unexpected lsblk output");
+    }
+    let mut found = BTreeSet::new();
+    labelled(&v, &mut found);
+    if let Some(other) = found.difference(&disk.labelled).next() {
+        bail!("{other} has the same partition label as the install layout; disconnect that disk first");
+    }
+    Ok(())
 }
 
 /// Read `lsblk_step`'s output. Refuses whatever is not plainly a whole disk
@@ -553,9 +586,12 @@ pub fn inspect(lsblk: &str, root: &Path) -> Result<Disk> {
     }
     let mut mounted = false;
     walk(disk, root, &mut mounted)?;
+    let mut found = BTreeSet::new();
+    labelled(disk, &mut found);
     Ok(Disk {
         layout: has_layout(&v),
         mounted,
+        labelled: found,
     })
 }
 
@@ -577,9 +613,16 @@ pub fn claim(disk: &Path) -> Result<()> {
 
 /// The machine as `prepare_disk` sees it.
 pub trait Machine {
-    fn lsblk(&mut self, disk: &str) -> Result<String>;
+    /// `lsblk_step`'s output, for one disk or for every device.
+    fn lsblk(&mut self, disk: Option<&str>) -> Result<String>;
     fn claim(&mut self, disk: &str) -> Result<()>;
     fn exec(&mut self, step: Step) -> Result<()>;
+}
+
+fn look(machine: &mut dyn Machine, disk: &str, root: &Path) -> Result<Disk> {
+    let found = inspect(&machine.lsblk(Some(disk))?, root)?;
+    only_labels(&machine.lsblk(None)?, &found)?;
+    Ok(found)
 }
 
 /// Partition, format and mount the disk, or mount an unfinished install to
@@ -597,19 +640,25 @@ pub fn prepare_disk(
     if args.dry_run {
         let resume = !a.wipe
             && machine
-                .lsblk(disk)
+                .lsblk(Some(disk))
                 .and_then(|t| inspect(&t, root))
                 .is_ok_and(|d| d.layout);
         machine.exec(disko_step(a, layout, root, resume))?;
         return Ok(resume);
     }
     let unmount = step(["umount", "-R", &root.to_string_lossy()]);
-    let mut found = inspect(&machine.lsblk(disk)?, root)?;
+    let mut found = look(machine, disk, root)?;
     if found.mounted {
+        if !found.layout {
+            bail!(
+                "{disk} is mounted under {} and holds no earlier attempt; unmount it first",
+                root.display()
+            );
+        }
         // Left from an earlier attempt. Unmounted, the kernel can tell
         // whether anything else holds the disk.
         machine.exec(unmount.clone())?;
-        found = inspect(&machine.lsblk(disk)?, root)?;
+        found = look(machine, disk, root)?;
     }
     machine.claim(disk)?;
     if found.layout && !a.wipe {
@@ -635,6 +684,11 @@ pub fn prepare_disk(
         if ask.line(&q, None)? != disk {
             bail!("not confirmed; nothing was erased");
         }
+        // A disk may have been mounted or plugged in while the question waited.
+        if look(machine, disk, root)?.mounted {
+            bail!("{disk} was mounted while waiting; nothing was erased");
+        }
+        machine.claim(disk)?;
     }
     machine.exec(disko_step(a, layout, root, false))?;
     let marker = root.join(UNFINISHED);
@@ -690,14 +744,15 @@ pub fn disko_step(a: &Answers, layout: &Path, root: &Path, resume: bool) -> Step
 }
 
 /// lsblk nests partitions under their disk only when NAME is a column.
-pub fn lsblk_step(disk: &str) -> Step {
-    step([
+pub fn lsblk_step(disk: Option<&str>) -> Step {
+    let mut out = step([
         "lsblk",
         "--json",
         "--output",
         "NAME,PATH,TYPE,PARTLABEL,FSTYPE,MOUNTPOINTS",
-        disk,
-    ])
+    ]);
+    out.extend(disk.map(str::to_string));
+    out
 }
 
 pub fn generate_config_step(root: &Path) -> Step {
@@ -1083,7 +1138,7 @@ mod tests {
 
     #[test]
     fn lsblk_is_asked_for_a_tree() {
-        assert!(lsblk_step("/dev/vda")
+        assert!(lsblk_step(Some("/dev/vda"))
             .iter()
             .any(|a| a.starts_with("NAME,")));
     }
@@ -1124,6 +1179,10 @@ mod tests {
     /// Records the steps; a disko `mount` shows what is on the disk.
     struct Fake {
         lsblk: Option<String>,
+        /// Every device, when it differs from the chosen disk.
+        all: Option<String>,
+        /// The chosen disk on every look after the first.
+        later: Option<String>,
         busy: bool,
         unfinished: bool,
         root: PathBuf,
@@ -1131,7 +1190,15 @@ mod tests {
     }
 
     impl Machine for Fake {
-        fn lsblk(&mut self, _: &str) -> Result<String> {
+        fn lsblk(&mut self, disk: Option<&str>) -> Result<String> {
+            if disk.is_none() {
+                if let Some(all) = &self.all {
+                    return Ok(all.clone());
+                }
+            } else if let Some(later) = self.later.take() {
+                let first = self.lsblk.replace(later);
+                return first.ok_or_else(|| anyhow!("lsblk failed"));
+            }
             self.lsblk.clone().ok_or_else(|| anyhow!("lsblk failed"))
         }
         fn claim(&mut self, _: &str) -> Result<()> {
@@ -1168,6 +1235,8 @@ mod tests {
         let a = run(&args, Mode::Iso, &no_env).unwrap();
         let mut fake = Fake {
             lsblk,
+            all: None,
+            later: None,
             busy,
             unfinished,
             root: args.root.clone(),
@@ -1191,6 +1260,77 @@ mod tests {
                 assert!(ran.is_empty(), "{ran:?}");
             }
         }
+    }
+
+    fn attempt(fake: &mut Fake, args: &InstallArgs, answers: &[&str]) -> Result<bool> {
+        let a = run(args, Mode::Iso, &no_env).unwrap();
+        prepare_disk(&a, args, Path::new("l"), fake, &mut script(answers))
+    }
+
+    fn fake(root: &Path, lsblk: String) -> Fake {
+        Fake {
+            lsblk: Some(lsblk),
+            all: None,
+            later: None,
+            busy: false,
+            unfinished: true,
+            root: root.to_path_buf(),
+            ran: vec![],
+        }
+    }
+
+    #[test]
+    fn a_second_disk_with_the_layout_s_labels_is_refused() {
+        let mut other = part(ROOT_LABEL, "btrfs", None);
+        other["path"] = json!("/dev/vdb3");
+        for wipe in [false, true] {
+            for own in [lsblk(vec![]), lsblk(layout_parts(None))] {
+                let dir = tempfile::tempdir().unwrap();
+                let mut args = args();
+                args.root = dir.path().to_path_buf();
+                args.wipe = wipe;
+                let mut all: Value = serde_json::from_str(&own).unwrap();
+                all["blockdevices"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(other.clone());
+                let mut f = fake(dir.path(), own);
+                f.all = Some(all.to_string());
+                let e = attempt(&mut f, &args, &[]).unwrap_err().to_string();
+                assert!(e.contains("/dev/vdb3"), "{e}");
+                assert!(f.ran.is_empty(), "{:?}", f.ran);
+            }
+        }
+    }
+
+    #[test]
+    fn a_mounted_disk_without_the_layout_is_not_erased() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut args = args();
+        args.root = dir.path().to_path_buf();
+        let at = dir.path().to_string_lossy().into_owned();
+        let data = lsblk(vec![part("data", "ext4", Some(&at))]);
+        let mut f = fake(dir.path(), data);
+        assert!(attempt(&mut f, &args, &[]).is_err());
+        assert!(f.ran.is_empty(), "{:?}", f.ran);
+    }
+
+    #[test]
+    fn a_disk_mounted_while_confirming_is_not_erased() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut args = args();
+        args.root = dir.path().to_path_buf();
+        args.yes = false;
+        args.locale = Some("C".into());
+        args.timezone = Some("UTC".into());
+        args.bootloader = Some("limine".into());
+        args.platform = Some("qemu".into());
+        args.ssh_password_login = Some("no".into());
+        args.no_reboot = true;
+        let mut f = fake(dir.path(), lsblk(vec![]));
+        f.later = Some(lsblk(vec![part("data", "ext4", Some("/media/x"))]));
+        assert!(attempt(&mut f, &args, &["/dev/vda"]).is_err());
+        assert!(f.ran.is_empty(), "{:?}", f.ran);
     }
 
     #[test]

@@ -906,7 +906,7 @@ fn flake_release(flake: &Path) -> Option<String> {
 }
 
 impl install::Machine for Runner {
-    fn lsblk(&mut self, disk: &str) -> Result<String> {
+    fn lsblk(&mut self, disk: Option<&str>) -> Result<String> {
         system::capture(&install::lsblk_step(disk))
     }
     fn claim(&mut self, disk: &str) -> Result<()> {
