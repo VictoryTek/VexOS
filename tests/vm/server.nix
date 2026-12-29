@@ -2,6 +2,7 @@
 # (docs/adr/0028-server-role.md).
 { pkgs, vexos }:
 let
+  image = import ./container-image.nix { inherit pkgs; };
   node = fixture: {
     imports = vexos.vexosModules {
       hardware = ../stub-hardware.nix;
@@ -91,6 +92,7 @@ pkgs.testers.runNixOSTest (
       with subtest("display off: no session, audio, Flatpak or gliff"):
           check_headless(headless)
           check_security(headless)
+          check_containers(headless, "${image}")
           headless.fail("systemctl cat flatpak-system-helper.service")
           headless.fail("command -v gliff-server")
           headless.fail("systemctl --global cat pipewire.service")

@@ -10,13 +10,15 @@ vexos-nix shipped both Docker and Podman server modules. 26 container modules se
 
 VexOS runs every container on Podman, on every role. Podman's Docker-compatible socket and `docker` command alias are on, so Dockhand (the one container UI kept) and existing `docker` habits keep working. No module offers Docker.
 
+`core/containers.nix` turns Podman on for every role, so no setting or service has to. Containers on the default network reach each other by name. The primary user is not in the `podman` group: a member of it can gain root through the socket without a password. The user's own `docker` commands run rootless, and the root socket needs `sudo`. No scheduled prune runs, because `podman system prune` deletes stopped containers, on desktops as much as servers.
+
 ## Consequences
 
 - One runtime path to test per container module.
-- Rootless containers become possible later without another runtime switch.
+- The primary user can run rootless containers. Images and stopped containers stay until someone removes them.
 - Every running container on the current servers moves at cutover. Docker named volumes (under `/var/lib/docker/volumes`) do not carry over by themselves: each one must be copied to Podman's storage, or the module switched to a bind mount, per machine. The cutover plan for this is not settled yet; it needs its own discussion before the first server moves.
 - Images or compose files that assume Docker-only features (for example Docker's own networking) may need changes.
 
 ## Enforced by
 
-`core/containers.nix` asserts that `virtualisation.docker.enable` and `virtualisation.docker.rootless.enable` are off and `virtualisation.oci-containers.backend` is `podman`, so evaluation fails otherwise. `scripts/ci/test-lints.sh` checks both failures.
+`core/containers.nix` asserts that `virtualisation.docker.enable` and `virtualisation.docker.rootless.enable` are off and `virtualisation.oci-containers.backend` is `podman`, so evaluation fails otherwise. `scripts/ci/test-lints.sh` checks both failures. The `vm-desktop` and `vm-server` tests run containers as root and as the primary user, resolve one by name, reach the socket, and check that the user is not in the `podman` group.

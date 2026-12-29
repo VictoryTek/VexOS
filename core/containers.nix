@@ -1,8 +1,18 @@
-# Podman is the only container runtime on every role
-# (docs/adr/0001-podman-only-container-runtime.md).
-# scripts/ci/test-lints.sh checks that Docker and other backends fail evaluation.
+# Podman is the only container runtime on every role, with a `docker` command
+# and the Docker API socket (docs/adr/0001-podman-only-container-runtime.md).
+# The primary user stays out of the `podman` group, whose members control the
+# root socket. scripts/ci/test-lints.sh checks that Docker and other backends
+# fail evaluation.
 { config, ... }:
 {
+  virtualisation.podman = {
+    enable = true;
+    dockerCompat = true;
+    dockerSocket.enable = true;
+    # Containers on the default network reach each other by name.
+    defaultNetwork.settings.dns_enabled = true;
+  };
+
   assertions = [
     {
       assertion = !config.virtualisation.docker.enable;
