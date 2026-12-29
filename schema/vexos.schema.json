@@ -5,10 +5,141 @@
     {
       "if": {
         "properties": {
+          "role": {
+            "enum": [
+              "desktop",
+              "htpc"
+            ]
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "then": {
+        "properties": {
+          "display": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "platform": {
+            "enum": [
+              "qemu"
+            ]
+          }
+        },
+        "required": [
+          "platform"
+        ]
+      },
+      "then": {
+        "properties": {
+          "hardware": {
+            "properties": {
+              "asus": {
+                "properties": {
+                  "enable": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "user": {
+          "properties": {
+            "name": {
+              "not": {
+                "enum": [
+                  "root",
+                  "nobody"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "storage": {
+          "properties": {
+            "remote": {
+              "items": {
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "cifs"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "credentialsFile": {
+                          "type": "string"
+                        },
+                        "export": {
+                          "pattern": "^[^/]*$"
+                        }
+                      },
+                      "required": [
+                        "credentialsFile"
+                      ]
+                    }
+                  },
+                  {
+                    "if": {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "nfs"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "export": {
+                          "pattern": "^/"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
           "boot": {
             "properties": {
               "firmware": {
-                "const": "bios"
+                "enum": [
+                  "bios"
+                ]
               }
             },
             "required": [
@@ -41,7 +172,9 @@
           "boot": {
             "properties": {
               "loader": {
-                "const": "grub"
+                "enum": [
+                  "grub"
+                ]
               }
             },
             "required": [
@@ -93,7 +226,7 @@
               "type": "null"
             },
             {
-              "minLength": 1,
+              "pattern": "^(?:/.+|nodev)$",
               "type": "string"
             }
           ],
@@ -388,6 +521,7 @@
                     "type": "null"
                   },
                   {
+                    "minimum": 0,
                     "type": "integer"
                   }
                 ],
@@ -395,7 +529,7 @@
               },
               "mountPoint": {
                 "description": "Absolute local directory the share is mounted on.",
-                "pattern": "^(?:/[A-Za-z0-9._/-]+)$",
+                "pattern": "^(?:/[A-Za-z0-9._/-]*[A-Za-z0-9._-])$",
                 "type": "string"
               },
               "server": {
@@ -416,6 +550,7 @@
                     "type": "null"
                   },
                   {
+                    "minimum": 0,
                     "type": "integer"
                   }
                 ],
@@ -464,7 +599,7 @@
           "type": "null"
         },
         {
-          "minLength": 1,
+          "pattern": "^(?:[^ ]+)$",
           "type": "string"
         }
       ],
@@ -475,13 +610,13 @@
       "properties": {
         "name": {
           "description": "Login name of the machine's primary user. Its password is set at install, not here.",
-          "pattern": "^(?:[a-z_][a-z0-9_-]{0,31})$",
+          "pattern": "^(?:[a-z_][a-z0-9_-]{0,30})$",
           "type": "string"
         },
         "sshKeys": {
           "description": "SSH public keys allowed to log in as the primary user.",
           "items": {
-            "minLength": 1,
+            "pattern": "^(?:[^\n\r]+\n?)$",
             "type": "string"
           },
           "type": "array"

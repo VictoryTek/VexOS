@@ -70,7 +70,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check the file against the schema.
+    /// Check the file against the schema and the rules between its settings.
     Validate,
     /// Print one setting, addressed by a dotted key such as boot.loader.
     Get { key: String },
@@ -304,7 +304,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// An invalid state keeps one entry per schema problem; anything else is one
+/// An invalid state keeps one entry per problem; anything else is one
 /// message about the file as a whole.
 fn failure(e: anyhow::Error) -> Outcome {
     match e.downcast::<state::Invalid>() {
@@ -352,11 +352,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
             let new = serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.clone()));
             let changed = path::get(&doc, key)? != Some(&new);
             path::set(&mut doc, key, new)?;
-            if changed {
-                state::write_checked(&cli.file, &doc)?;
-            } else {
-                state::check(&doc)?;
-            }
+            state::write_if_changed(&cli.file, &doc, changed)?;
             Ok(after_change(cli, format!("{key} set"), changed, *rebuild)?)
         }
         Command::Unset { key, rebuild } => {
@@ -366,9 +362,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
             }
             let mut doc = state::load(&cli.file)?;
             let changed = path::unset(&mut doc, key)?;
-            if changed {
-                state::write_checked(&cli.file, &doc)?;
-            }
+            state::write_if_changed(&cli.file, &doc, changed)?;
             Ok(after_change(
                 cli,
                 if changed {
@@ -458,8 +452,8 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
     let changed = service::enabled(&doc, name) != on;
     if changed {
         path::set(&mut doc, &format!("services.{name}.enable"), json!(on))?;
-        state::write_checked(&cli.file, &doc)?;
     }
+    state::write_if_changed(&cli.file, &doc, changed)?;
     let verb = if on { "enabled" } else { "disabled" };
     let mut outcome = after_change(cli, format!("{name} {verb}"), changed, rebuild_now)?;
     if let Some(o) = outcome.fields.as_object_mut() {
@@ -492,9 +486,7 @@ fn static_ip(cli: &Cli, action: &StaticIpAction) -> Result<Outcome> {
             "static address removed, DHCP applies".to_string(),
         ),
     };
-    if changed {
-        state::write_checked(&cli.file, &doc)?;
-    }
+    state::write_if_changed(&cli.file, &doc, changed)?;
     after_change(cli, text, changed, rebuild_now)
 }
 
@@ -551,12 +543,7 @@ fn remote_storage(cli: &Cli, action: &RemoteStorageAction) -> Result<Outcome> {
             format!("{mount_point} detached"),
         ),
     };
-    if changed {
-        state::write_checked(&cli.file, &doc)?;
-    } else {
-        // Re-attaching what an older file holds must not report success.
-        state::check(&doc)?;
-    }
+    state::write_if_changed(&cli.file, &doc, changed)?;
     after_change(cli, text, changed, rebuild_now)
 }
 
@@ -594,10 +581,7 @@ fn install(cli: &Cli, args: &install::InstallArgs) -> Result<Outcome> {
 
     // Everything is checked before the first change.
     let doc = install::state(&a, state::current_version(), &args.state_version);
-    let problems = state::validate(&doc)?;
-    if !problems.is_empty() {
-        return Err(state::Invalid(problems).into());
-    }
+    state::check(&doc)?;
     let (flake_dir, state_file) = match mode {
         Mode::Iso => {
             let dir = args.root.join("etc/nixos");

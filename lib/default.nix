@@ -339,6 +339,40 @@ let
       )
     ) options;
 
+  # What vexctl refuses, Nix refuses too: every state file in
+  # tests/schema-invalid/ and tests/state-invalid/ hits a type error or a failed
+  # assertion (docs/adr/0003-host-state-in-one-json-file.md).
+  invalidStateChecks =
+    let
+      accepts =
+        state:
+        let
+          c =
+            (mkVexosSystem {
+              hardware = ../tests/stub-hardware.nix;
+              inherit state;
+            }).config;
+          result = builtins.tryEval (builtins.deepSeq c.vexos (lib.all (a: a.assertion) c.assertions));
+        in
+        result.success && result.value;
+      cases =
+        dir:
+        lib.mapAttrs' (
+          file: _: lib.nameValuePair "invalid-state-${lib.removeSuffix ".json" file}" (dir + "/${file}")
+        ) (builtins.readDir dir);
+      # Without this, a mistake in `accepts` would let every case pass.
+      control = accepts (minimalState "server" // { display = false; });
+    in
+    lib.mapAttrs (
+      name: file:
+      if !control then
+        throw "${name}: a valid headless server is refused"
+      else if accepts (lib.importJSON file) then
+        throw "${name}: Nix accepts this state file"
+      else
+        nixpkgs.legacyPackages.x86_64-linux.runCommand name { } "touch $out"
+    ) (cases ../tests/schema-invalid // cases ../tests/state-invalid);
+
   schema = import ./schema.nix { inherit lib schemaVersion; };
   optionDocs = import ./option-docs.nix { inherit lib; };
 in
@@ -351,6 +385,7 @@ in
     gpuDisplayChecks
     gliffUnlockChecks
     secretPathChecks
+    invalidStateChecks
     schema
     optionDocs
     ;

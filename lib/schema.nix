@@ -41,6 +41,11 @@ let
         minimum = lib.toInt (builtins.head bounds);
         maximum = lib.toInt (builtins.elemAt bounds 1);
       }
+    else if name == "unsignedInt" then
+      {
+        type = "integer";
+        minimum = 0;
+      }
     else if name == "int" || lib.hasPrefix "int" name || lib.hasPrefix "unsignedInt" name then
       { type = "integer"; }
     else if name == "listOf" then
@@ -79,6 +84,25 @@ let
   };
 
   body = objectSchema options;
+
+  # `then` applies when the file sets `path` to one of `values`.
+  whenSet = path: values: consequence: {
+    "if" = lib.foldr (key: inner: {
+      required = [ key ];
+      properties.${key} = inner;
+    }) { enum = values; } path;
+    "then" = consequence;
+  };
+
+  # One entry of storage.remote, by protocol (core/storage-remote.nix).
+  shareRules = [
+    (whenSet [ "type" ] [ "cifs" ] {
+      required = [ "credentialsFile" ];
+      properties.credentialsFile.type = "string";
+      properties.export.pattern = "^[^/]*$";
+    })
+    (whenSet [ "type" ] [ "nfs" ] { properties.export.pattern = "^/"; })
+  ];
 in
 body
 // {
@@ -94,33 +118,32 @@ body
     };
   };
   required = [ "version" ] ++ body.required;
-  # Mirrors the assertions in core/boot.nix, which option types cannot express.
+  # Mirrors the assertions of core/ and profiles/, and refuses the login names
+  # root and nobody, which option types cannot express. What a schema cannot
+  # express either, comparing list entries, is in vexctl/src/state.rs.
   allOf = [
+    (whenSet [ "role" ] [ "desktop" "htpc" ] { properties.display.const = true; })
+    (whenSet [ "platform" ] [ "qemu" ] {
+      properties.hardware.properties.asus.properties.enable.const = false;
+    })
     {
-      "if" = {
-        required = [ "boot" ];
-        properties.boot = {
-          required = [ "firmware" ];
-          properties.firmware.const = "bios";
-        };
-      };
-      "then".properties.boot = {
+      properties.user.properties.name.not.enum = [
+        "root"
+        "nobody"
+      ];
+    }
+    { properties.storage.properties.remote.items.allOf = shareRules; }
+    (whenSet [ "boot" "firmware" ] [ "bios" ] {
+      properties.boot = {
         required = [ "device" ];
         properties.device.type = "string";
       };
-    }
-    {
-      "if" = {
-        required = [ "boot" ];
-        properties.boot = {
-          required = [ "loader" ];
-          properties.loader.const = "grub";
-        };
-      };
-      "then".properties.boot = {
+    })
+    (whenSet [ "boot" "loader" ] [ "grub" ] {
+      properties.boot = {
         required = [ "firmware" ];
         properties.firmware.const = "bios";
       };
-    }
+    })
   ];
 }

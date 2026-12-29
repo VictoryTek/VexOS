@@ -3,7 +3,7 @@
 use anyhow::{anyhow, Context, Result};
 use jsonschema::Validator;
 use serde_json::Value;
-use std::{fs, io::Write, path::Path, sync::OnceLock};
+use std::{collections::HashSet, fs, io::Write, path::Path, sync::OnceLock};
 
 /// Generated from core/options.nix by scripts/ci/check-schema.sh.
 const SCHEMA: &str = include_str!("../../schema/vexos.schema.json");
@@ -22,7 +22,7 @@ pub struct Problem {
     pub message: String,
 }
 
-/// A state that does not pass the schema; carries every problem found.
+/// A state that does not validate; carries every problem found.
 #[derive(Debug)]
 pub struct Invalid(pub Vec<Problem>);
 
@@ -74,15 +74,63 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
         .iter_errors(state)
         .map(|e| {
             let path = e.instance_path().to_string();
-            // The schema's own message does not say which paths are allowed.
+            // The schema's own message does not say what is allowed.
             let message = if SECRET_FILE_KEYS.iter().any(|k| path.ends_with(k)) {
                 format!("{} is not allowed: {SECRET_FILE_RULE}", e.instance())
             } else {
-                e.to_string()
+                let negated = e.schema_path().to_string().ends_with("/not");
+                rule(&path, e.instance(), negated).map_or_else(|| e.to_string(), str::to_string)
             };
             Problem { path, message }
         })
+        .chain(share_conflicts(state))
         .collect())
+}
+
+/// What to say where the schema refuses a value for the sake of another setting.
+fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
+    match (path, value) {
+        ("/display", Value::Bool(false)) => {
+            Some("the desktop and htpc roles always run a desktop session")
+        }
+        ("/hardware/asus/enable", Value::Bool(true)) => {
+            Some("ASUS support needs an ASUS laptop, not a QEMU guest")
+        }
+        ("/user/name", _) if negated => {
+            Some("root and nobody are each a NixOS account; pick another login name")
+        }
+        _ => None,
+    }
+}
+
+/// The rules of core/storage-remote.nix that compare entries, which a JSON
+/// Schema cannot express.
+fn share_conflicts(state: &Value) -> Vec<Problem> {
+    let mut problems = vec![];
+    let mut mounts = HashSet::new();
+    let mut first_gid = None;
+    let shares = state["storage"]["remote"].as_array();
+    for (i, share) in shares.into_iter().flatten().enumerate() {
+        if let Some(mount) = share["mountPoint"].as_str() {
+            if !mounts.insert(mount) {
+                problems.push(Problem {
+                    path: format!("/storage/remote/{i}/mountPoint"),
+                    message: format!("two shares use the same mountPoint {mount}"),
+                });
+            }
+        }
+        if let Some(gid) = share["gid"].as_u64() {
+            if *first_gid.get_or_insert(gid) != gid {
+                problems.push(Problem {
+                    path: format!("/storage/remote/{i}/gid"),
+                    message:
+                        "every share with a gid uses the same one; they share one local media group"
+                            .into(),
+                });
+            }
+        }
+    }
+    problems
 }
 
 pub fn load(path: &Path) -> Result<Value> {
@@ -127,7 +175,7 @@ pub fn write(path: &Path, state: &Value) -> Result<()> {
     result.with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Fail on a state that does not pass the schema.
+/// Fail on a state that does not validate.
 pub fn check(state: &Value) -> Result<()> {
     let problems = validate(state)?;
     if !problems.is_empty() {
@@ -136,7 +184,17 @@ pub fn check(state: &Value) -> Result<()> {
     Ok(())
 }
 
-/// Refuse to write a state that does not pass the schema.
+/// `write_checked` when the state changed. Without a change nothing is written,
+/// but a file that would not validate still fails.
+pub fn write_if_changed(path: &Path, state: &Value, changed: bool) -> Result<()> {
+    if changed {
+        write_checked(path, state)
+    } else {
+        check(state)
+    }
+}
+
+/// Refuse to write a state that does not validate.
 pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
     check(state)?;
     write(path, state)

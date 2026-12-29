@@ -108,6 +108,7 @@
         // vexos.gpuDisplayChecks
         // vexos.gliffUnlockChecks
         // vexos.secretPathChecks
+        // vexos.invalidStateChecks
         // {
           vexctl = vexctl.test;
           vexctl-lint = vexctl.lint;

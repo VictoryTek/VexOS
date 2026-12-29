@@ -1,0 +1,1 @@
+{"version": 2, "stateVersion": "26.11", "hostName": "a", "role": "desktop", "user": {"name": "vex"}, "storage": {"remote": [{"type": "nfs", "server": "nas", "export": "/x", "mountPoint": "/mnt/x", "gid": -1}]}}

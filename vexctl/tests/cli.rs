@@ -74,7 +74,9 @@ fn every_fixture_validates() {
 
 #[test]
 fn every_invalid_file_fails_with_a_path() {
-    for f in files("tests/schema-invalid") {
+    // tests/state-invalid/ holds what JSON Schema cannot express.
+    let cases = [files("tests/schema-invalid"), files("tests/state-invalid")].concat();
+    for f in cases {
         let o = vexctl(&f, &["validate", "--json"]);
         assert_eq!(o.status.code(), Some(1), "{} should fail", f.display());
         let v = json_out(&o);
@@ -158,6 +160,55 @@ fn invalid_set_writes_nothing() {
             "set {key} {value} changed the file"
         );
     }
+}
+
+#[test]
+fn a_setting_nix_refuses_writes_nothing() {
+    let (_d, f) = fixture();
+    let before = fs::read(&f).unwrap();
+    let shares = |second: &str| {
+        format!(
+            r#"[{{"type":"nfs","server":"nas","export":"/x","mountPoint":"/mnt/x","gid":1}},{second}]"#
+        )
+    };
+    let duplicate = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/x"}"#);
+    let gids = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/y","gid":2}"#);
+    for (key, value, says) in [
+        ("display", "false", "always run a desktop session"),
+        ("user.name", "root", "NixOS account"),
+        ("user", r#"{"name":"nobody"}"#, "NixOS account"),
+        ("hardware.asus.enable", "true", "QEMU guest"),
+        (
+            "storage.remote",
+            r#"[{"type":"cifs","server":"nas","export":"x","mountPoint":"/mnt/x"}]"#,
+            "credentialsFile",
+        ),
+        ("storage.remote", &duplicate, "same mountPoint"),
+        ("storage.remote", &gids, "one local media group"),
+    ] {
+        let o = vexctl(&f, &["set", key, value, "--json"]);
+        assert_eq!(o.status.code(), Some(1), "set {key} {value}");
+        let errors = json_out(&o)["errors"].to_string();
+        assert!(errors.contains(says), "set {key} {value}: {errors}");
+        assert_eq!(fs::read(&f).unwrap(), before, "set {key} {value}");
+    }
+}
+
+#[test]
+fn a_command_that_changes_nothing_still_refuses_an_invalid_file() {
+    let (_d, f) = fixture();
+    let mut doc = state_of(&f);
+    doc["user"]["name"] = "root".into();
+    fs::write(&f, doc.to_string()).unwrap();
+    let before = fs::read(&f).unwrap();
+    for args in [
+        &["unset", "kernel"][..],
+        &["static-ip", "remove"],
+        &["remote-storage", "detach", "/mnt/none"],
+    ] {
+        assert_eq!(vexctl(&f, args).status.code(), Some(1), "{args:?}");
+    }
+    assert_eq!(fs::read(&f).unwrap(), before);
 }
 
 #[test]
@@ -1041,6 +1092,52 @@ fn install_refuses_a_state_that_fails_the_schema() {
     assert!(!o.status.success(), "grub on UEFI must fail the schema");
     let o = install_dry_run_as("gaming", &["--mode", "iso", "--disk", "/dev/vdz"]);
     assert!(!o.status.success());
+}
+
+#[test]
+fn install_refuses_what_nix_refuses_before_any_disk_step() {
+    // A stand-in lsblk, the first look at the disk, that leaves a mark.
+    let bin = tempfile::tempdir().unwrap();
+    let looked = bin.path().join("looked");
+    let lsblk = bin.path().join("lsblk");
+    fs::write(&lsblk, format!("#!/bin/sh\n: > '{}'\n", looked.display())).unwrap();
+    fs::set_permissions(&lsblk, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let install = |user: &str, zone: &str| {
+        Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .env("PATH", &path)
+            .arg("--file")
+            .arg(bin.path().join("vexos.json"))
+            .args(["--json", "install", "--dry-run", "--yes"])
+            .args(["--mode", "iso", "--disk", "/dev/vdz", "--role", "desktop"])
+            .args(["--hostname", "box", "--user", user])
+            .args(["--password-hash", "$y$j9T$salt$hash"])
+            .args(["--timezone", zone, "--firmware", "uefi"])
+            .args(["--state-version", "26.11"])
+            .arg("--profiles-dir")
+            .arg(repo().join("profiles"))
+            .arg("--template")
+            .arg(repo().join("template/flake.nix"))
+            .output()
+            .unwrap()
+    };
+    for (user, zone, refused) in [
+        ("root", "UTC", "/user/name"),
+        ("nobody", "UTC", "/user/name"),
+        ("vex", "America/New York", "/timeZone"),
+    ] {
+        let o = install(user, zone);
+        assert_eq!(o.status.code(), Some(1), "{user} {zone}");
+        let v = json_out(&o);
+        assert_eq!(v["errors"][0]["path"], refused, "{v}");
+        assert!(!looked.exists(), "{user} {zone}: the disk was looked at");
+    }
+    assert!(install("vex", "UTC").status.success());
+    assert!(looked.exists());
 }
 
 #[test]

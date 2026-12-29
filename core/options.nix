@@ -109,7 +109,7 @@ in
     };
 
     timeZone = mkOption {
-      type = types.nullOr types.nonEmptyStr;
+      type = types.nullOr (types.strMatching "[^ ]+");
       default = null;
       description = "IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install.";
     };
@@ -203,7 +203,7 @@ in
               description = "NFS export path, or CIFS share name.";
             };
             mountPoint = mkOption {
-              type = types.strMatching "/[A-Za-z0-9._/-]+";
+              type = types.strMatching "/[A-Za-z0-9._/-]*[A-Za-z0-9._-]";
               example = "/mnt/nas-media";
               description = "Absolute local directory the share is mounted on.";
             };
@@ -284,7 +284,8 @@ in
       };
 
       device = mkOption {
-        type = types.nullOr types.nonEmptyStr;
+        # nodev is GRUB's word for installing to no disk.
+        type = types.nullOr (types.strMatching "/.+|nodev");
         default = null;
         description = "Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios.";
       };
@@ -296,12 +297,15 @@ in
 
     user = {
       name = mkOption {
-        type = types.strMatching "[a-z_][a-z0-9_-]{0,31}";
+        type = types.strMatching "[a-z_][a-z0-9_-]{0,30}";
         description = "Login name of the machine's primary user. Its password is set at install, not here.";
       };
 
       sshKeys = mkOption {
-        type = types.listOf types.nonEmptyStr;
+        # One key per entry: sshd's option takes single lines.
+        type = types.listOf (
+          types.strMatching "[^\n\r]+\n?" // { description = "non-empty single-line string"; }
+        );
         default = [ ];
         description = "SSH public keys allowed to log in as the primary user.";
       };
