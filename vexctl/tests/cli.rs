@@ -1107,7 +1107,7 @@ fn install_refuses_what_nix_refuses_before_any_disk_step() {
         bin.path().display(),
         std::env::var("PATH").unwrap()
     );
-    let install = |user: &str| {
+    let install = |user: &str, zone: &str| {
         Command::new(env!("CARGO_BIN_EXE_vexctl"))
             .env("PATH", &path)
             .arg("--file")
@@ -1116,7 +1116,7 @@ fn install_refuses_what_nix_refuses_before_any_disk_step() {
             .args(["--mode", "iso", "--disk", "/dev/vdz", "--role", "desktop"])
             .args(["--hostname", "box", "--user", user])
             .args(["--password-hash", "$y$j9T$salt$hash"])
-            .args(["--timezone", "UTC", "--firmware", "uefi"])
+            .args(["--timezone", zone, "--firmware", "uefi"])
             .args(["--state-version", "26.11"])
             .arg("--profiles-dir")
             .arg(repo().join("profiles"))
@@ -1125,14 +1125,18 @@ fn install_refuses_what_nix_refuses_before_any_disk_step() {
             .output()
             .unwrap()
     };
-    for user in ["root", "nobody"] {
-        let o = install(user);
-        assert_eq!(o.status.code(), Some(1), "{user}");
+    for (user, zone, refused) in [
+        ("root", "UTC", "/user/name"),
+        ("nobody", "UTC", "/user/name"),
+        ("vex", "America/New York", "/timeZone"),
+    ] {
+        let o = install(user, zone);
+        assert_eq!(o.status.code(), Some(1), "{user} {zone}");
         let v = json_out(&o);
-        assert_eq!(v["errors"][0]["path"], "/user/name", "{v}");
-        assert!(!looked.exists(), "{user}: the disk was looked at");
+        assert_eq!(v["errors"][0]["path"], refused, "{v}");
+        assert!(!looked.exists(), "{user} {zone}: the disk was looked at");
     }
-    assert!(install("vex").status.success());
+    assert!(install("vex", "UTC").status.success());
     assert!(looked.exists());
 }
 

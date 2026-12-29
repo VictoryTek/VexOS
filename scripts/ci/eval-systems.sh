@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Evaluate all fixture systems, isolation checks and GPU display checks purely.
+# Evaluate all fixture systems and flake checks purely.
 #
 #   scripts/ci/eval-systems.sh [FLAKE]   prints "<name> <role> <drvPath>"
 # Checks use "-" in the role column.

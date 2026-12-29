@@ -118,8 +118,8 @@ body
     };
   };
   required = [ "version" ] ++ body.required;
-  # Mirrors the assertions of core/ and profiles/, and the account names NixOS
-  # already has, which option types cannot express. What a schema cannot
+  # Mirrors the assertions of core/ and profiles/, and refuses the login names
+  # root and nobody, which option types cannot express. What a schema cannot
   # express either, comparing list entries, is in vexctl/src/state.rs.
   allOf = [
     (whenSet [ "role" ] [ "desktop" "htpc" ] { properties.display.const = true; })
@@ -133,31 +133,17 @@ body
       ];
     }
     { properties.storage.properties.remote.items.allOf = shareRules; }
-    {
-      "if" = {
-        required = [ "boot" ];
-        properties.boot = {
-          required = [ "firmware" ];
-          properties.firmware.const = "bios";
-        };
-      };
-      "then".properties.boot = {
+    (whenSet [ "boot" "firmware" ] [ "bios" ] {
+      properties.boot = {
         required = [ "device" ];
         properties.device.type = "string";
       };
-    }
-    {
-      "if" = {
-        required = [ "boot" ];
-        properties.boot = {
-          required = [ "loader" ];
-          properties.loader.const = "grub";
-        };
-      };
-      "then".properties.boot = {
+    })
+    (whenSet [ "boot" "loader" ] [ "grub" ] {
+      properties.boot = {
         required = [ "firmware" ];
         properties.firmware.const = "bios";
       };
-    }
+    })
   ];
 }

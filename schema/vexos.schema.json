@@ -137,7 +137,9 @@
           "boot": {
             "properties": {
               "firmware": {
-                "const": "bios"
+                "enum": [
+                  "bios"
+                ]
               }
             },
             "required": [
@@ -170,7 +172,9 @@
           "boot": {
             "properties": {
               "loader": {
-                "const": "grub"
+                "enum": [
+                  "grub"
+                ]
               }
             },
             "required": [
@@ -525,7 +529,7 @@
               },
               "mountPoint": {
                 "description": "Absolute local directory the share is mounted on.",
-                "pattern": "^(?:/[A-Za-z0-9._/-]+)$",
+                "pattern": "^(?:/[A-Za-z0-9._/-]*[A-Za-z0-9._-])$",
                 "type": "string"
               },
               "server": {
@@ -595,7 +599,7 @@
           "type": "null"
         },
         {
-          "minLength": 1,
+          "pattern": "^(?:[^ ]+)$",
           "type": "string"
         }
       ],

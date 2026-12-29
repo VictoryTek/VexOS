@@ -32,6 +32,6 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | `vexos.storage.remote` | `list of (submodule)` | `[ ]` | NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one. |
 | `vexos.swap.enable` | `boolean` | `true` | An 8 GiB swap file at /var/lib/swapfile on top of the compressed RAM swap. Ignored in a QEMU guest, which never gets one. |
 | `vexos.tailscale.enable` | `boolean` | `true` | Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted. |
-| `vexos.timeZone` | `null or non-empty string` | `null` | IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install. |
+| `vexos.timeZone` | `null or string matching the pattern [^ ]+` | `null` | IANA time zone, for example Europe/Berlin. Null leaves it to be set on the running system with timedatectl. Set at install. |
 | `vexos.user.name` | `string matching the pattern [a-z_][a-z0-9_-]{0,31}` | required | Login name of the machine's primary user. Its password is set at install, not here. |
 | `vexos.user.sshKeys` | `list of non-empty string` | `[ ]` | SSH public keys allowed to log in as the primary user. |

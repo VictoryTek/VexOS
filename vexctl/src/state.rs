@@ -22,7 +22,7 @@ pub struct Problem {
     pub message: String,
 }
 
-/// A state that does not pass the schema; carries every problem found.
+/// A state that does not validate; carries every problem found.
 #[derive(Debug)]
 pub struct Invalid(pub Vec<Problem>);
 
@@ -78,7 +78,8 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
             let message = if SECRET_FILE_KEYS.iter().any(|k| path.ends_with(k)) {
                 format!("{} is not allowed: {SECRET_FILE_RULE}", e.instance())
             } else {
-                rule(&path, e.instance()).map_or_else(|| e.to_string(), str::to_string)
+                let negated = e.schema_path().to_string().ends_with("/not");
+                rule(&path, e.instance(), negated).map_or_else(|| e.to_string(), str::to_string)
             };
             Problem { path, message }
         })
@@ -87,7 +88,7 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
 }
 
 /// What to say where the schema refuses a value for the sake of another setting.
-fn rule(path: &str, value: &Value) -> Option<&'static str> {
+fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
     match (path, value) {
         ("/display", Value::Bool(false)) => {
             Some("the desktop and htpc roles always run a desktop session")
@@ -95,7 +96,7 @@ fn rule(path: &str, value: &Value) -> Option<&'static str> {
         ("/hardware/asus/enable", Value::Bool(true)) => {
             Some("ASUS support needs an ASUS laptop, not a QEMU guest")
         }
-        ("/user/name", Value::String(n)) if n == "root" || n == "nobody" => {
+        ("/user/name", _) if negated => {
             Some("root and nobody are each a NixOS account; pick another login name")
         }
         _ => None,
@@ -174,7 +175,7 @@ pub fn write(path: &Path, state: &Value) -> Result<()> {
     result.with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Fail on a state that does not pass the schema.
+/// Fail on a state that does not validate.
 pub fn check(state: &Value) -> Result<()> {
     let problems = validate(state)?;
     if !problems.is_empty() {
@@ -193,7 +194,7 @@ pub fn write_if_changed(path: &Path, state: &Value, changed: bool) -> Result<()>
     }
 }
 
-/// Refuse to write a state that does not pass the schema.
+/// Refuse to write a state that does not validate.
 pub fn write_checked(path: &Path, state: &Value) -> Result<()> {
     check(state)?;
     write(path, state)

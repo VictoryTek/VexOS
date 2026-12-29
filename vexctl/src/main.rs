@@ -70,7 +70,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check the file against the schema.
+    /// Check the file against the schema and the rules between its settings.
     Validate,
     /// Print one setting, addressed by a dotted key such as boot.loader.
     Get { key: String },
@@ -304,7 +304,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// An invalid state keeps one entry per schema problem; anything else is one
+/// An invalid state keeps one entry per problem; anything else is one
 /// message about the file as a whole.
 fn failure(e: anyhow::Error) -> Outcome {
     match e.downcast::<state::Invalid>() {
