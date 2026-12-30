@@ -33,6 +33,12 @@ let
         type = "string";
         enum = type.values;
       }
+    else if name == "userName" then
+      {
+        type = "string";
+        pattern = "^(?:${type.functor.payload.pattern})$";
+        not.enum = type.reserved;
+      }
     else if name == "secretFile" then
       {
         type = "string";
@@ -123,20 +129,13 @@ body
     };
   };
   required = [ "version" ] ++ body.required;
-  # Mirrors the assertions of core/ and profiles/, and refuses the login names
-  # root and nobody, which option types cannot express. What a schema cannot
-  # express either, comparing list entries, is in vexctl/src/state.rs.
+  # Mirrors the assertions of core/ and profiles/. What a schema cannot
+  # express, comparing list entries, is in vexctl/src/state.rs.
   allOf = [
     (whenSet [ "role" ] [ "desktop" "htpc" ] { properties.display.const = true; })
     (whenSet [ "platform" ] [ "qemu" ] {
       properties.hardware.properties.asus.properties.enable.const = false;
     })
-    {
-      properties.user.properties.name.not.enum = [
-        "root"
-        "nobody"
-      ];
-    }
     { properties.storage.properties.remote.items.allOf = shareRules; }
     (whenSet [ "boot" "firmware" ] [ "bios" ] {
       properties.boot = {

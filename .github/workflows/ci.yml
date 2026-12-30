@@ -43,6 +43,8 @@ jobs:
         run: scripts/ci/check-doc-refs.sh
       - name: Accepted locales
         run: scripts/ci/check-locales.sh
+      - name: Reserved login names
+        run: scripts/ci/check-reserved-users.sh
       - name: State-file schema
         run: scripts/ci/check-schema.sh
       - name: Option documentation

@@ -88,6 +88,64 @@ let
     user.name = "vex";
   };
 
+  # The account names no primary user may take: every user a VexOS system
+  # declares, over each role, GPU and platform with every switch on, so that a
+  # feature turned on later finds its account name free.
+  # scripts/ci/check-reserved-users.sh writes them to core/reserved-users.json.
+  reservedUserNames =
+    let
+      options = (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos;
+      switches = lib.filter (o: o.type.name == "bool") (lib.collect lib.isOption options);
+      allOn = lib.foldl' (on: o: lib.recursiveUpdate on (lib.setAttrByPath (lib.tail o.loc) true)) { } (
+        switches
+      );
+      names =
+        state:
+        lib.attrNames
+          (mkVexosSystem {
+            hardware = ../tests/stub-hardware.nix;
+            inherit state;
+          }).config.users.users;
+      states =
+        lib.mapCartesianProduct
+          (
+            {
+              role,
+              gpu,
+              platform,
+            }:
+            lib.recursiveUpdate allOn (
+              minimalState role
+              // {
+                inherit gpu platform;
+                notify.ntfyUrl = "https://ntfy.sh/x";
+                # Lists and nullable settings that bring services with them.
+                storage.remote = [
+                  {
+                    type = "nfs";
+                    server = "nas";
+                    export = "/x";
+                    mountPoint = "/mnt/nfs";
+                  }
+                  {
+                    type = "cifs";
+                    server = "nas";
+                    export = "x";
+                    mountPoint = "/mnt/cifs";
+                    credentialsFile = "/run/secrets/nas";
+                  }
+                ];
+              }
+            )
+          )
+          {
+            role = options.role.type.functor.payload.values;
+            gpu = options.gpu.type.functor.payload.values;
+            platform = options.platform.type.functor.payload.values;
+          };
+    in
+    lib.subtractLists [ (minimalState "server").user.name ] (lib.unique (lib.concatMap names states));
+
   # Each profile, and later each feature module, evaluated alone with core
   # (docs/adr/0011-layers-and-one-way-imports.md).
   isolationChecks =
@@ -434,6 +492,7 @@ in
     mkVexosSystem
     vexosModules
     fixtureSystems
+    reservedUserNames
     isolationChecks
     gpuDisplayChecks
     gliffUnlockChecks

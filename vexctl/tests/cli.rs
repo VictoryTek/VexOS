@@ -178,6 +178,7 @@ fn a_setting_nix_refuses_writes_nothing() {
         ("locale", "de_DE", "glibc supports"),
         ("locale", "en_US.utf8", "glibc supports"),
         ("user.name", "root", "NixOS account"),
+        ("user.name", "sshd", "NixOS account"),
         ("user", r#"{"name":"nobody"}"#, "NixOS account"),
         ("hardware.asus.enable", "true", "QEMU guest"),
         (
@@ -1232,6 +1233,7 @@ fn install_refuses_what_nix_refuses_before_any_disk_step() {
     for (user, zone, refused) in [
         ("root", "UTC", "/user/name"),
         ("nobody", "UTC", "/user/name"),
+        ("sshd", "UTC", "/user/name"),
         ("vex", "America/New York", "/timeZone"),
     ] {
         let o = install(user, zone);
