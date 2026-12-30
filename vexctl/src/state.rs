@@ -126,9 +126,8 @@ fn share_conflicts(state: &Value) -> Vec<Problem> {
             if *first_gid.get_or_insert(gid) != gid {
                 problems.push(Problem {
                     path: format!("/storage/remote/{i}/gid"),
-                    message:
-                        "every share with a gid uses the same one; they share one local media group"
-                            .into(),
+                    message: "every share with a gid uses the same one; they share one local group"
+                        .into(),
                 });
             }
         }
