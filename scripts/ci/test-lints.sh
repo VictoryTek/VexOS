@@ -117,4 +117,43 @@ runtime_case "virtualisation.docker.enable = true;" "virtualisation.docker.enabl
 runtime_case "virtualisation.docker.rootless.enable = true;" "virtualisation.docker.rootless.enable is set"
 runtime_case 'virtualisation.oci-containers.backend = "docker";' 'virtualisation.oci-containers.backend is "docker"'
 
+# CI skips the VM tests when docs-only.sh accepts a change, so it must reject
+# everything else.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+docs_git() { git -C "$work" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+docs_git init -q
+mkdir "$work/docs" "$work/core"
+echo code >"$work/core/a.nix"
+docs_git add -A
+docs_git commit -qm base
+# docs_case WHAT WANT BASE: docs-only.sh on HEAD must give WANT (skip or run).
+docs_case() {
+  local got=run
+  if "$repo/scripts/ci/docs-only.sh" "$3" "$work" >/dev/null 2>&1; then got=skip; fi
+  if [[ $got == "$2" ]]; then
+    echo "test-lints: docs-only on $1 says $2, as expected"
+  else
+    echo "test-lints: docs-only on $1 says $got but must say $2" >&2
+    status=1
+  fi
+}
+docs_commit() {
+  docs_git add -A
+  docs_git commit -qm "$1"
+}
+docs_case "an empty change" run HEAD
+echo text >"$work/docs/a.json"
+echo text >"$work/README.md"
+docs_commit docs
+docs_case "docs/ and .md files" skip HEAD~1
+docs_case "an unknown base" run 0000000000000000000000000000000000000000
+echo more >>"$work/README.md"
+echo more >>"$work/core/a.nix"
+docs_commit mixed
+docs_case "docs and code" run HEAD~1
+docs_git mv core/a.nix docs/a.nix
+docs_commit move
+docs_case "code moved into docs/" run HEAD~1
+
 exit "$status"
