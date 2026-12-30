@@ -5,7 +5,7 @@
   imports = [ ./installer-local.nix ];
 
   nix.settings = {
-    substituters = lib.mkForce [ ];
+    substituters = lib.mkOverride 50 [ ];
     flake-registry = "";
     connect-timeout = 1;
   };

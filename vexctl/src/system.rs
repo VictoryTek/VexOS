@@ -49,8 +49,8 @@ fn tmpfs_on_tmp(toplevel: &Path) -> bool {
 }
 
 /// Two changes cannot be applied live: a different display manager (or none
-/// against one), which would end the running session, and /tmp no longer a
-/// tmpfs, whose unmount stops the units that need /tmp, D-Bus among them.
+/// against one), which would end the running session, and /tmp leaving a
+/// tmpfs behind, whose unmount stops the units that need /tmp, D-Bus among them.
 pub fn decide(current: &Path, new: &Path) -> Activation {
     if display_manager(current) != display_manager(new)
         || (tmpfs_on_tmp(current) && !tmpfs_on_tmp(new))
