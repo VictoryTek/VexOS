@@ -1,5 +1,6 @@
 //! vexctl: the only tool that writes the host state file.
 
+mod apply;
 mod install;
 mod migrate;
 mod network;
@@ -9,7 +10,8 @@ mod state;
 mod system;
 mod update;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
+use apply::Scratch;
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 use std::{
@@ -50,6 +52,10 @@ struct Cli {
         default_value = "https://api.github.com/repos/VictoryTek/VexOS/releases?per_page=100"
     )]
     releases_from: String,
+
+    /// What the wrapper flake's `vexos` input reads before the release tag.
+    #[arg(long, global = true, hide = true, default_value = update::PIN_PREFIX)]
+    release_flake: String,
 
     /// Read the schema from this file instead of the embedded one.
     #[arg(long, global = true, hide = true)]
@@ -928,10 +934,7 @@ impl Runner {
     /// Make `toplevel` take effect: live when that is safe, else as the next
     /// boot, with a marker that a reboot is due.
     fn activate(&mut self, cli: &Cli, toplevel: &Path) -> Result<Activation> {
-        let how = system::decide(
-            system::display_manager(&cli.current_system).as_deref(),
-            system::display_manager(toplevel).as_deref(),
-        );
+        let how = system::decide(&cli.current_system, toplevel);
         for s in system::activation_steps(toplevel, how) {
             self.exec(s)?;
         }
@@ -959,8 +962,9 @@ impl Runner {
     }
 }
 
-const BOOT_NOTE: &str = "The display manager changes, so this generation is the next boot default \
-and the running session is untouched. Reboot to start it.";
+const BOOT_NOTE: &str = "This change cannot be applied to the running system (the display manager \
+changes, or /tmp stops being a tmpfs), so this generation is the next boot default and the running \
+system is untouched. Reboot to start it.";
 
 fn toplevel_attr(cli: &Cli) -> String {
     toplevel_attr_in(&cli.flake)
@@ -973,96 +977,11 @@ fn toplevel_attr_in(flake: &Path) -> String {
     )
 }
 
-/// The files an update edits, as they were, so a blocked or failed update leaves them alone.
-struct Snapshot(Vec<(PathBuf, Option<Vec<u8>>)>);
-
-impl Snapshot {
-    fn take(paths: &[PathBuf]) -> Result<Self> {
-        let mut saved = vec![];
-        for p in paths {
-            let content = match fs::read(p) {
-                Ok(c) => Some(c),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                Err(e) => return Err(e).with_context(|| format!("cannot read {}", p.display())),
-            };
-            saved.push((p.clone(), content));
-        }
-        Ok(Self(saved))
-    }
-
-    fn restore(&self) -> Result<()> {
-        for (p, content) in &self.0 {
-            match content {
-                Some(c) => fs::write(p, c),
-                None => match fs::remove_file(p) {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    r => r,
-                },
-            }
-            .with_context(|| format!("cannot restore {}", p.display()))?;
-        }
-        Ok(())
-    }
-}
-
-/// A private copy of the machine's flake directory, removed when dropped.
-/// An update works here, so an interrupted or refused one never touches the
-/// live files, and a plain user can `--check`.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    /// Copies the regular files at the top of `from`: the flake, its lock,
-    /// the state file, hardware configuration and the like.
-    fn copy_of(from: &Path) -> Result<Self> {
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        let dir = std::env::temp_dir().join(format!("vexctl-update-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&dir)
-            .with_context(|| format!("cannot create {}", dir.display()))?;
-        let scratch = Scratch(dir);
-        for entry in
-            fs::read_dir(from).with_context(|| format!("cannot read {}", from.display()))?
-        {
-            let entry = entry?;
-            let name = entry.file_name();
-            if name.to_string_lossy().starts_with('.') || !fs::metadata(entry.path())?.is_file() {
-                continue;
-            }
-            let to = scratch.0.join(&name);
-            fs::copy(entry.path(), &to)
-                .with_context(|| format!("cannot copy {}", entry.path().display()))?;
-            fs::set_permissions(&to, fs::Permissions::from_mode(0o600))?;
-        }
-        Ok(scratch)
-    }
-
-    /// Put the scratch flake and lock in `live`, each by an atomic rename.
-    fn install(&self, live: &Path) -> Result<()> {
-        use std::os::unix::fs::PermissionsExt;
-        for name in ["flake.nix", "flake.lock"] {
-            let tmp = live.join(format!(".{name}.vexctl"));
-            fs::copy(self.0.join(name), &tmp)
-                .with_context(|| format!("cannot write {}", tmp.display()))?;
-            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644))?;
-            fs::rename(&tmp, live.join(name))
-                .with_context(|| format!("cannot replace {}", live.join(name).display()))?;
-        }
-        Ok(())
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// Move the flake to the newest release (and, with `all`, every input), and
-/// rebuild when that is cheap. The work happens in a scratch copy; the live
-/// `flake.nix` and `flake.lock` change only once the plan passes, and go back
-/// if the rebuild fails before it changed the system.
+/// rebuild when that is cheap. The work happens in a scratch copy, where the
+/// target release's own vexctl migrates the state file; the live files change
+/// only once the plan passes, and go back if the rebuild fails before it
+/// changed the system.
 fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
     if !check {
         system::require_root()?;
@@ -1070,7 +989,7 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
     let flake_nix = cli.flake.join("flake.nix");
     let text = fs::read_to_string(&flake_nix)
         .with_context(|| format!("cannot read {}", flake_nix.display()))?;
-    let from = update::pinned(&text)?;
+    let from = update::pinned(&text, &cli.release_flake)?;
     // Before anything else: without a readable release list nothing changes.
     let to = system::capture(&step([
         "curl",
@@ -1095,10 +1014,13 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
     }
 
     let scratch = Scratch::copy_of(&cli.flake)?;
-    let work = scratch.0.as_path();
+    let work = scratch.path();
     if to != from {
-        fs::write(work.join("flake.nix"), update::set_pin(&text, &to)?)
-            .context("cannot write the scratch flake.nix")?;
+        fs::write(
+            work.join("flake.nix"),
+            update::set_pin(&text, &cli.release_flake, &to)?,
+        )
+        .context("cannot write the scratch flake.nix")?;
     }
     let dir = work.to_string_lossy();
     let mut lock = vec!["nix", "flake", "update", "--flake", &dir];
@@ -1109,6 +1031,7 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
         &lock.iter().map(|s| s.to_string()).collect::<Step>(),
         cli.json,
     )?;
+    migrate_with_target(&dir, work)?;
     let dry = system::capture_stderr(&step([
         "nix",
         "build",
@@ -1140,30 +1063,38 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
         ));
     }
 
-    let saved = Snapshot::take(&[flake_nix, cli.flake.join("flake.lock")])?;
-    scratch.install(&cli.flake)?;
-    let generation = system::current_generation(&cli.profile_dir).ok();
-    match rebuild(cli, false) {
-        Ok(mut done) => {
-            if let (Some(o), Some(f)) = (done.fields.as_object_mut(), fields.as_object()) {
-                o.extend(f.clone());
-            }
-            done.text = format!("{} -> {}\n{}", from.tag(), to.tag(), done.text);
-            Ok(done)
-        }
-        Err(e) => {
-            // Once the system profile has moved, the machine is on the new
-            // release and the flake files must say so.
-            if system::current_generation(&cli.profile_dir).ok() == generation {
-                if let Err(r) = saved.restore() {
-                    return Err(anyhow!(
-                        "{e:#}; and restoring flake.nix and flake.lock failed: {r:#}"
-                    ));
-                }
-            }
-            Err(e)
-        }
+    let generation = || system::current_generation(&cli.profile_dir).ok();
+    let mut done = scratch.apply(generation, || rebuild(cli, false))?;
+    if let (Some(o), Some(f)) = (done.fields.as_object_mut(), fields.as_object()) {
+        o.extend(f.clone());
     }
+    done.text = format!("{} -> {}\n{}", from.tag(), to.tag(), done.text);
+    Ok(done)
+}
+
+/// Bring the scratch state file to the format the locked `vexos` reads, with
+/// that release's own vexctl. Building the tool evaluates none of this
+/// machine's configuration, which an older state file would fail.
+fn migrate_with_target(flake: &str, work: &Path) -> Result<()> {
+    let tool = system::capture(&step([
+        "nix",
+        "build",
+        "--no-link",
+        "--print-out-paths",
+        "--inputs-from",
+        flake,
+        "vexos#vexctl",
+    ]))
+    .context("cannot build the target release's vexctl")?;
+    let tool = format!("{}/bin/vexctl", tool.lines().last().unwrap_or_default());
+    let state = work.join("vexos.json");
+    let state = state.to_string_lossy();
+    // `validate` also covers a release whose rules changed without its version.
+    for command in ["migrate", "validate"] {
+        system::capture(&step([&tool, "--file", &state, command]))
+            .with_context(|| format!("the target release cannot {command} this state file"))?;
+    }
+    Ok(())
 }
 
 fn rebuild(cli: &Cli, dry_run: bool) -> Result<Outcome> {

@@ -130,14 +130,33 @@
           vm-htpc = import ./tests/vm/htpc.nix { inherit pkgs vexos; };
           vm-server = import ./tests/vm/server.nix { inherit pkgs vexos; };
           vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
-          vm-upgrade = import ./tests/vm/upgrade.nix {
-            inherit
-              pkgs
-              nixpkgs
-              sops-nix
-              vexos
-              ;
-          };
+          vm-upgrade =
+            let
+              previous = import ./tests/vm/previous-release.nix {
+                inherit
+                  nixpkgs
+                  sops-nix
+                  gliff
+                  nix-flatpak
+                  vextheater
+                  ;
+              };
+            in
+            pkgs.linkFarm "vexos-upgrade-tests" {
+              bootstrap = import ./tests/vm/upgrade.nix { inherit pkgs vexos previous; };
+              updater = import ./tests/vm/update.nix {
+                inherit
+                  pkgs
+                  vexos
+                  previous
+                  self
+                  sops-nix
+                  gliff
+                  nix-flatpak
+                  vextheater
+                  ;
+              };
+            };
           vm-installer = pkgs.linkFarm "vexos-installer-tests" (
             pkgs.lib.genAttrs [ "server" "desktop" "htpc" ] (
               role:

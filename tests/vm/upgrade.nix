@@ -1,32 +1,22 @@
-# The last release runs, then the system switches to the candidate on the same
+# The bootstrap path, for a host on a release without `vexctl update`: the last
+# release runs, then the system switches to the candidate on the same
 # state file (docs/adr/0009-ci-builds-and-tests.md, docs/adr/0013-releases-and-fleet.md).
 #
-# Both systems are built here from the release's source (tests/vm/previous-release.json)
-# and from this checkout; the VM has no network, so `vexctl update`'s lookup of
-# a release and the flake input fetch are left to the vexctl tests. What this test
-# covers is the part only a running system shows: switching a live
-# system from the last release's configuration to the candidate's, and the
-# services answering afterwards.
+# Both systems are built here from the release's source (tests/vm/previous-release.nix)
+# and from this checkout. What this test covers is the part only a running system
+# shows: switching a live system from the last release's configuration to the
+# candidate's, and the services answering afterwards. tests/vm/update.nix drives
+# the updater itself.
 #
-# Both systems are evaluated with this checkout's nixpkgs and sops-nix (a test
-# harness node has one nixpkgs), so a nixpkgs bump between releases is not covered.
-#
-# The pin moves to the new release's tag after each release is tagged.
+# Both systems are evaluated with this checkout's inputs (a test harness node has
+# one nixpkgs), so a nixpkgs bump between releases is not covered.
 {
   pkgs,
-  nixpkgs,
-  sops-nix,
   vexos,
+  previous,
 }:
 let
-  pin = builtins.fromJSON (builtins.readFile ./previous-release.json);
-  previousSource = builtins.fetchTree {
-    type = "github";
-    owner = "VictoryTek";
-    repo = "VexOS";
-    inherit (pin) rev narHash;
-  };
-  previous = import "${previousSource}/lib" { inherit nixpkgs sops-nix; };
+  previousSource = previous.source;
 
   # The state file of an installed machine at the last release, and what the
   # candidate's `vexctl migrate` makes of it. The test checks that the migration
@@ -58,7 +48,7 @@ pkgs.testers.runNixOSTest (
 
     nodes.machine = {
       imports =
-        previous.vexosModules {
+        previous.lib.vexosModules {
           inherit hardware;
           state = oldState;
         }

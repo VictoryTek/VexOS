@@ -53,6 +53,10 @@ expect_fail "release check on tests/lint/template-wrong-tag.nix" "it must be git
   "$repo/scripts/ci/check-release.sh" "$repo/tests/lint/template-wrong-tag.nix"
 expect_fail "release check on a wrong tag" "is not v" \
   "$repo/scripts/ci/check-release.sh" --tag v9.9.9
+expect_fail "release check on a stale upgrade pin" "but the last release is" \
+  "$repo/scripts/ci/check-release.sh" --previous "$repo/tests/lint/previous-release-stale.json" 0.2.0
+expect_fail "release check on an upgrade pin with a wrong rev" "which is not the commit of" \
+  "$repo/scripts/ci/check-release.sh" --previous "$repo/tests/lint/previous-release-wrong-rev.json" 0.2.0
 expect_fail "fixture check on tests/lint/fixtures-missing" "no fixture in tests/lint/fixtures-missing/fixtures sets role = server" \
   "$repo/scripts/ci/check-fixtures.sh" "$repo/tests/lint/fixtures-missing/schema.json" "$repo/tests/lint/fixtures-missing/fixtures"
 expect_fail "fixture check on a schema without an enum" "has no enum for 'role'" \

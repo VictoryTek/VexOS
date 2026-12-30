@@ -93,12 +93,12 @@ pub fn newest(releases: &str) -> Result<Release> {
 }
 
 /// The span of the one release tag the `vexos` input is pinned to.
-fn pin_span(flake: &str) -> Result<(usize, usize)> {
+fn pin_span(flake: &str, prefix: &str) -> Result<(usize, usize)> {
     // Comments may mention the repository; only the code pins it.
     let mut line_start = 0;
     let mut hits = vec![];
     for line in flake.split_inclusive('\n') {
-        if let Some(i) = line.find(PIN_PREFIX).filter(|&i| !line[..i].contains('#')) {
+        if let Some(i) = line.find(prefix).filter(|&i| !line[..i].contains('#')) {
             hits.push(line_start + i);
         }
         line_start += line.len();
@@ -106,11 +106,11 @@ fn pin_span(flake: &str) -> Result<(usize, usize)> {
     let mut found = hits.into_iter();
     let at = found
         .next()
-        .ok_or_else(|| anyhow!("flake.nix has no input pinned to {PIN_PREFIX}<release>"))?;
+        .ok_or_else(|| anyhow!("flake.nix has no input pinned to {prefix}<release>"))?;
     if found.next().is_some() {
-        bail!("flake.nix pins {PIN_PREFIX} more than once; cannot tell which to move");
+        bail!("flake.nix pins {prefix} more than once; cannot tell which to move");
     }
-    let start = at + PIN_PREFIX.len();
+    let start = at + prefix.len();
     let len = flake[start..]
         .find(|c: char| !(c == 'v' || c == '.' || c.is_ascii_digit()))
         .unwrap_or(flake.len() - start);
@@ -118,8 +118,8 @@ fn pin_span(flake: &str) -> Result<(usize, usize)> {
 }
 
 /// The release `flake` is pinned to.
-pub fn pinned(flake: &str) -> Result<Release> {
-    let (a, b) = pin_span(flake)?;
+pub fn pinned(flake: &str, prefix: &str) -> Result<Release> {
+    let (a, b) = pin_span(flake, prefix)?;
     Release::parse(&flake[a..b]).ok_or_else(|| {
         anyhow!(
             "flake.nix pins '{}', which is not a release tag vN.N.N",
@@ -129,8 +129,8 @@ pub fn pinned(flake: &str) -> Result<Release> {
 }
 
 /// `flake` with its pin moved to `to`; nothing else changes.
-pub fn set_pin(flake: &str, to: &Release) -> Result<String> {
-    let (a, b) = pin_span(flake)?;
+pub fn set_pin(flake: &str, prefix: &str, to: &Release) -> Result<String> {
+    let (a, b) = pin_span(flake, prefix)?;
     Ok(format!("{}{}{}", &flake[..a], to.tag(), &flake[b..]))
 }
 
@@ -298,20 +298,20 @@ mod tests {
 
     #[test]
     fn the_pin_is_read_and_moved_alone() {
-        assert_eq!(pinned(FLAKE).unwrap().tag(), "v0.1.0");
+        assert_eq!(pinned(FLAKE, PIN_PREFIX).unwrap().tag(), "v0.1.0");
         let to = Release::parse("v0.12.3").unwrap();
-        let moved = set_pin(FLAKE, &to).unwrap();
+        let moved = set_pin(FLAKE, PIN_PREFIX, &to).unwrap();
         assert_eq!(moved, FLAKE.replace("v0.1.0", "v0.12.3"));
-        assert_eq!(pinned(&moved).unwrap(), to);
+        assert_eq!(pinned(&moved, PIN_PREFIX).unwrap(), to);
     }
 
     #[test]
     fn a_missing_or_doubled_pin_is_an_error() {
-        assert!(pinned("{ }").is_err());
+        assert!(pinned("{ }", PIN_PREFIX).is_err());
         let twice = format!("{FLAKE}{FLAKE}");
-        assert!(pinned(&twice).is_err());
-        assert!(set_pin(&twice, &Release::parse("v1.0.0").unwrap()).is_err());
-        assert!(pinned("url = \"github:VictoryTek/VexOS/main\";").is_err());
+        assert!(pinned(&twice, PIN_PREFIX).is_err());
+        assert!(set_pin(&twice, PIN_PREFIX, &Release::parse("v1.0.0").unwrap()).is_err());
+        assert!(pinned("url = \"github:VictoryTek/VexOS/main\";", PIN_PREFIX).is_err());
     }
 
     const DRY: &str = "\
@@ -426,9 +426,9 @@ these 3 paths will be fetched (10.0 MiB download, 50.0 MiB unpacked):
     #[test]
     fn a_comment_that_mentions_the_repository_is_not_a_pin() {
         let flake = format!("# was github:VictoryTek/VexOS/v0.0.9\n{FLAKE}");
-        assert_eq!(pinned(&flake).unwrap().tag(), "v0.1.0");
-        let moved = set_pin(&flake, &Release::parse("v0.2.0").unwrap()).unwrap();
+        assert_eq!(pinned(&flake, PIN_PREFIX).unwrap().tag(), "v0.1.0");
+        let moved = set_pin(&flake, PIN_PREFIX, &Release::parse("v0.2.0").unwrap()).unwrap();
         assert!(moved.starts_with("# was github:VictoryTek/VexOS/v0.0.9\n"));
-        assert_eq!(pinned(&moved).unwrap().tag(), "v0.2.0");
+        assert_eq!(pinned(&moved, PIN_PREFIX).unwrap().tag(), "v0.2.0");
     }
 }
