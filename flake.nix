@@ -107,6 +107,7 @@
         vexos.isolationChecks
         // vexos.gpuDisplayChecks
         // vexos.gliffUnlockChecks
+        // vexos.shareGidChecks
         // vexos.secretPathChecks
         // vexos.invalidStateChecks
         // {

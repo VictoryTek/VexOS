@@ -246,6 +246,59 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # A share gid NixOS already uses goes to the group that owns it, and only a
+  # free one gets the media group.
+  shareGidChecks =
+    let
+      cases = {
+        free = {
+          gid = 3000;
+          group = "media";
+        };
+        # A group every system declares.
+        users = {
+          gid = 100;
+          group = "users";
+        };
+        # An id NixOS reserves for a service this system does not run.
+        reserved = {
+          gid = 71;
+          group = "postgres";
+        };
+      };
+      check =
+        name:
+        { gid, group }:
+        let
+          c =
+            (mkVexosSystem {
+              hardware = ../tests/stub-hardware.nix;
+              state = minimalState "server" // {
+                storage.remote = [
+                  {
+                    type = "nfs";
+                    server = "nas";
+                    export = "/x";
+                    mountPoint = "/mnt/x";
+                    inherit gid;
+                  }
+                ];
+              };
+            }).config;
+          owners = lib.attrNames (lib.filterAttrs (_: g: g.gid == gid) c.users.groups);
+        in
+        lib.nameValuePair "share-gid-${name}" (
+          if owners == [ group ] then
+            # Fails on a system that does not build.
+            builtins.seq c.system.build.toplevel.drvPath (
+              nixpkgs.legacyPackages.x86_64-linux.runCommand "share-gid-${name}" { } "touch $out"
+            )
+          else
+            throw "share gid ${toString gid}: owned by ${builtins.toJSON owners}, want ${group}"
+        );
+    in
+    lib.mapAttrs' check cases;
+
   # A secret file stays on the machine: the options refuse a path in the flake
   # or the Nix store, also when local.nix sets it
   # (docs/adr/0007-no-personal-data-and-sops-secrets.md).
@@ -384,6 +437,7 @@ in
     isolationChecks
     gpuDisplayChecks
     gliffUnlockChecks
+    shareGidChecks
     secretPathChecks
     invalidStateChecks
     schema

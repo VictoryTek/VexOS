@@ -87,7 +87,7 @@ pub fn attach(state: &mut Value, share: &Share) -> Result<bool> {
         });
         if let Some(other) = other {
             bail!(
-                "gid {gid} differs from {} on {}; every share uses one local media group",
+                "gid {gid} differs from {} on {}; every share uses one local group",
                 other["gid"],
                 other["mountPoint"]
             );
@@ -239,7 +239,7 @@ mod tests {
         let mut b = nfs("/mnt/b");
         b.gid = Some(3001);
         let e = attach(&mut s, &b).unwrap_err().to_string();
-        assert!(e.contains("one local media group"), "{e}");
+        assert!(e.contains("one local group"), "{e}");
         // Re-attaching the same mount point with a new gid is a change of that share.
         a.gid = Some(3001);
         assert!(attach(&mut s, &a).unwrap());

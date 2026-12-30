@@ -229,7 +229,7 @@ in
             gid = mkOption {
               type = types.nullOr types.ints.unsigned;
               default = null;
-              description = "Group id that has write access on the server. Declares a local media group with this id, which the files belong to on CIFS; on NFS the server's export must grant it. Every entry that sets it uses the same value.";
+              description = "Group id that has write access on the server. On CIFS the files belong to the local group with this id: the NixOS group that already owns it, such as users (100), or else a new media group. On NFS the server's export must grant it. Every entry that sets it uses the same value.";
             };
           };
         }

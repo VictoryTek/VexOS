@@ -12,6 +12,12 @@ let
   cifs = lib.filter (r: r.type == "cifs") shares;
   gids = lib.unique (lib.filter (g: g != null) (map (r: r.gid) shares));
 
+  # NixOS keeps its static ids unique, so a gid it already uses goes to the group
+  # that owns it, such as users (100). Read from config.ids: the declared groups
+  # cannot name one of their own.
+  group =
+    gid: lib.findFirst (name: config.ids.gids.${name} == gid) "media" (lib.attrNames config.ids.gids);
+
   # Mount on first use; a NAS that is off or unreachable never blocks boot.
   lazy = [
     "_netdev"
@@ -66,7 +72,7 @@ in
         }
         {
           assertion = lib.length gids <= 1;
-          message = "Every vexos.storage.remote entry that sets gid must use the same value; they share one local media group.";
+          message = "Every vexos.storage.remote entry that sets gid must use the same value; they share one local group.";
         }
         {
           assertion = lib.length (lib.unique (map (r: r.mountPoint) shares)) == lib.length shares;
@@ -74,7 +80,12 @@ in
         }
       ];
 
-      users.groups.media = lib.mkIf (gids != [ ]) { gid = lib.head gids; };
+      users.groups = lib.listToAttrs (
+        map (gid: {
+          name = group gid;
+          value = { inherit gid; };
+        }) gids
+      );
 
       boot.supportedFilesystems = lib.optional (nfs != [ ]) "nfs" ++ lib.optional (cifs != [ ]) "cifs";
       environment.systemPackages =
