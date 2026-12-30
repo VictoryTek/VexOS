@@ -12,7 +12,7 @@ Each machine has one state file, `/etc/nixos/vexos.json`, read with `lib.importJ
 
 Only `vexctl` (ADR 0008) writes the file. A change to its format ships with a `vexctl` migration from the previous version and a test of that migration.
 
-`vexos.user.name` refuses the name of any system account. The list, `core/reserved-users.json`, is generated from the accounts the built systems declare, over every role, GPU and platform with every switch on, so a name is refused on every machine and a feature turned on later finds its account free. Accounts that only `local.nix` declares are not in it.
+`vexos.user.name` refuses the name of any account a VexOS system declares in `users.users`. The list, `core/reserved-users.json`, is generated from the accounts the built systems declare, over every role, GPU and platform with every switch on, so a name is refused on every machine and a feature turned on later finds its account free. Accounts that only `local.nix` declares are not in it, nor are the ones systemd creates while a `DynamicUser` service runs.
 
 Evaluation is pure: nothing reads the filesystem outside the flake and its inputs, and no command uses `--impure`. `local.nix` stays as a free-form escape hatch for settings the schema does not cover; the wrapper imports it if present, and the state file never points into it.
 

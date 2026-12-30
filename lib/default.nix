@@ -114,29 +114,7 @@ let
               gpu,
               platform,
             }:
-            lib.recursiveUpdate allOn (
-              minimalState role
-              // {
-                inherit gpu platform;
-                notify.ntfyUrl = "https://ntfy.sh/x";
-                # Lists and nullable settings that bring services with them.
-                storage.remote = [
-                  {
-                    type = "nfs";
-                    server = "nas";
-                    export = "/x";
-                    mountPoint = "/mnt/nfs";
-                  }
-                  {
-                    type = "cifs";
-                    server = "nas";
-                    export = "x";
-                    mountPoint = "/mnt/cifs";
-                    credentialsFile = "/run/secrets/nas";
-                  }
-                ];
-              }
-            )
+            lib.recursiveUpdate allOn (minimalState role // { inherit gpu platform; })
           )
           {
             role = options.role.type.functor.payload.values;
