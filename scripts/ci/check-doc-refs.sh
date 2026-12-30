@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every relative Markdown link points at a file that exists
+# Check relative Markdown links and the decision record index
 # (docs/adr/0010-decision-records-and-present-tense-docs.md).
 #
 #   scripts/ci/check-doc-refs.sh [FILE...]   defaults to AGENTS.md, README.md,
@@ -10,12 +10,52 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 if (($#)); then
   files=("$@")
 else
+  if [[ ! -f "$repo/docs/adr/README.md" ]]; then
+    echo "doc-refs: missing docs/adr/README.md" >&2
+    exit 1
+  fi
   mapfile -t files < <(cd "$repo" && ls AGENTS.md README.md GLOSSARY.md 2>/dev/null; cd "$repo" && find docs -name '*.md' | sort)
   files=("${files[@]/#/$repo/}")
 fi
 
+# Count index entries only. Links in the introduction or template do not count.
+check_index() {
+  local index="$1" entries file name id entry
+  local -A seen=([0019]=1)
+  entries="$(sed -n '/^## Index$/,/^## /p' "$index" | grep '^- \[' || true)"
+  for file in "${index%/*}"/[0-9]*.md; do
+    [[ -f "$file" ]] || continue
+    name="${file##*/}"
+    id="${name%%-*}"
+    # Only these two historical filenames share a number.
+    case "$name" in
+      0019-boot-loader.md|0019-gpu-modules.md) id="${name%.md}" ;;
+    esac
+    if [[ -v "seen[$id]" ]]; then
+      echo "doc-refs: duplicate ADR number $id in $name" >&2
+      missing=$((missing + 1))
+    fi
+    seen[$id]=1
+    entry="$(grep -F "]($name)" <<<"$entries" || true)"
+    if [[ -z "$entry" || "$entry" == *$'\n'* ]]; then
+      echo "doc-refs: $name must appear once in $index" >&2
+      missing=$((missing + 1))
+    elif [[ "$entry" != "- [$id. "* ]]; then
+      echo "doc-refs: expected $id for $name in $index" >&2
+      missing=$((missing + 1))
+    fi
+  done
+}
+
 missing=0
 for f in "${files[@]}"; do
+  if [[ "$f" == */adr/README.md || "$f" == adr/README.md ]]; then
+    check_index "$f"
+  fi
+  if grep -nE '((^|[^[:alnum:]])ADR[ -]|\[)0019([^[:alnum:]-]|$)' "$f" >&2; then
+    echo "doc-refs: $f has an ambiguous ADR 0019, use the full filename stem" >&2
+    missing=$((missing + 1))
+  fi
   dir="$(dirname "$f")"
   # Inline links outside code spans: ](target) or ](target#anchor)
   # shellcheck disable=SC2016 # backticks are literal: they strip code spans

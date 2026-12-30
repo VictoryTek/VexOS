@@ -61,6 +61,36 @@ expect_fail "option docs check on tests/lint/options-stale.md" "is out of date" 
   "$repo/scripts/ci/check-option-docs.sh" "$repo/tests/lint/options-stale.md"
 expect_fail "doc-refs on tests/lint/broken-link.md" "which does not exist" \
   "$repo/scripts/ci/check-doc-refs.sh" "$repo/tests/lint/broken-link.md"
+
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+adr="$scratch/adr"
+mkdir "$adr"
+touch "$adr/0030-first.md"
+echo '## Index' >"$adr/README.md"
+expect_fail "doc-refs on an unindexed ADR" "0030-first.md must appear once" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/README.md"
+
+echo 'See [ADR 0019](0030-first.md).' >"$adr/reference.md"
+expect_fail "doc-refs on an ambiguous citation" "ambiguous ADR 0019" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
+
+echo 'See [0019](0030-first.md).' >"$adr/reference.md"
+expect_fail "doc-refs on a bare number link" "ambiguous ADR 0019" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
+
+touch "$adr/0019-boot-loader.md"
+echo '- [0030. First](0030-first.md)' >>"$adr/README.md"
+echo '- [0019. Boot](0019-boot-loader.md)' >>"$adr/README.md"
+expect_fail "doc-refs on an ambiguous index entry" "expected 0019-boot-loader" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/README.md"
+
+printf '%s\n' '## Index' '- [0019-boot-loader. Boot](0019-boot-loader.md)' >"$adr/README.md"
+touch "$adr/0030-second.md"
+printf '%s\n' '- [0030. First](0030-first.md)' '- [0030. Second](0030-second.md)' >>"$adr/README.md"
+expect_fail "doc-refs on a new ADR number collision" "duplicate ADR number 0030" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/README.md"
+
 expect_fail "recipe check on a removed and a renamed-parameter recipe" "'rollback' from the last release is missing" \
   "$repo/scripts/ci/check-recipes.sh" "$repo/tests/lint/recipes-old.just" "$repo/tests/lint/recipes-removed.just"
 expect_fail "recipe check on a renamed parameter" "'ssh target' from the last release" \
