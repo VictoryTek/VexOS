@@ -1,7 +1,7 @@
 name: Release
 
 # A release is a tag v<version>, cut from a commit whose template pins that tag.
-# Hosts follow these tags, not main (docs/adr/0013-releases-and-fleet.md).
+# Hosts follow the releases published here, not main or bare tags (docs/releasing.md).
 on:
   push:
     tags: ["v*"]
