@@ -260,7 +260,9 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 
 ## 9. Tooling and install
 
-[ADR 0018](adr/0018-installer.md) describes two implemented modes. The ISO path partitions a chosen disk. Installed-NixOS mode keeps the hardware configuration, backs up other configuration, explicitly locks root and builds fresh state from answers without formatting. It does **not** import vexos-nix settings or preserve the original state version automatically. See [#61](https://github.com/VictoryTek/VexOS/issues/61) before attempting cutover.
+[ADR 0018](adr/0018-installer.md) describes two implemented modes. The ISO path partitions a chosen disk. Installed-NixOS mode keeps the hardware configuration, backs up other configuration, explicitly locks root and builds fresh state from answers without formatting.
+
+**Check account access before activation.** NixOS removes accounts declared by the old configuration if the new one omits them. The installer does **not** import vexos-nix settings or preserve the original state version automatically. See [#61](https://github.com/VictoryTek/VexOS/issues/61) before attempting cutover.
 
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|

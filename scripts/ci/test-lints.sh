@@ -79,7 +79,15 @@ echo 'See [0019](0030-first.md).' >"$adr/reference.md"
 expect_fail "doc-refs on a bare number link" "ambiguous ADR 0019" \
   "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
 
+echo 'See ADRs 0019 and 0028.' >"$adr/reference.md"
+expect_fail "doc-refs on an ambiguous plural citation" "ambiguous ADR 0019" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
+
 touch "$adr/0019-boot-loader.md"
+echo 'See [ADR 0019-gpu-modules](0019-boot-loader.md).' >"$adr/reference.md"
+expect_fail "doc-refs on a misdirected ADR link" "does not match" \
+  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
+
 echo '- [0030. First](0030-first.md)' >>"$adr/README.md"
 echo '- [0019. Boot](0019-boot-loader.md)' >>"$adr/README.md"
 expect_fail "doc-refs on an ambiguous index entry" "expected 0019-boot-loader" \

@@ -52,10 +52,21 @@ for f in "${files[@]}"; do
   if [[ "$f" == */adr/README.md || "$f" == adr/README.md ]]; then
     check_index "$f"
   fi
-  if grep -nE '((^|[^[:alnum:]])ADR[ -]|\[)0019([^[:alnum:]-]|$)' "$f" >&2; then
+  if grep -nE '((^|[^[:alnum:]])ADRs?[ -]|\[)0019([^[:alnum:]-]|$)' "$f" >&2; then
     echo "doc-refs: $f has an ambiguous ADR 0019, use the full filename stem" >&2
     missing=$((missing + 1))
   fi
+  # Match the visible ID to the filename, including links outside docs/adr/.
+  while read -r link; do
+    id="${link%%]*}"
+    id="${id##* }"
+    target="${link#*](}"
+    target="${target%%#*}"
+    if [[ "${target##*/}" != "$id.md" ]]; then
+      echo "doc-refs: $f label $id does not match $target" >&2
+      missing=$((missing + 1))
+    fi
+  done < <(grep -oE '\[ADR 0019-[a-z-]+\]\([^) ]+' "$f")
   dir="$(dirname "$f")"
   # Inline links outside code spans: ](target) or ](target#anchor)
   # shellcheck disable=SC2016 # backticks are literal: they strip code spans
