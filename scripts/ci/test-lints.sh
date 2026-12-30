@@ -71,15 +71,8 @@ echo '## Index' >"$adr/README.md"
 expect_fail "doc-refs on an unindexed ADR" "0030-first.md must appear once" \
   "$repo/scripts/ci/check-doc-refs.sh" "$adr/README.md"
 
-echo 'See [ADR 0019](0030-first.md).' >"$adr/reference.md"
-expect_fail "doc-refs on an ambiguous citation" "ambiguous ADR 0019" \
-  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
-
-echo 'See [0019](0030-first.md).' >"$adr/reference.md"
-expect_fail "doc-refs on a bare number link" "ambiguous ADR 0019" \
-  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
-
-for citation in 'ADRs 0019 and 0028' 'ADRs 0028 and 0019'; do
+for citation in '[ADR 0019](0030-first.md)' '[0019](0030-first.md)' \
+  'ADRs 0019 and 0028' 'ADRs 0028 and 0019'; do
   echo "See $citation." >"$adr/reference.md"
   expect_fail "doc-refs on $citation" "ambiguous ADR 0019" \
     "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"

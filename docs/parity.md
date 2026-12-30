@@ -120,6 +120,7 @@ The [GNOME baseline](adr/0023-gnome-desktop-baseline.md) and [package policies](
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|
 | GNOME extensions, accent and dock | `gnome.nix`, `gnome-desktop.nix`, `home/gnome-common.nix` | Change | Delivered | System dconf sets ten extensions plus the indicator when Tailscale is enabled. Roles set the accent and dock. |
+| Desktop microphone shortcut and mute on login | `gnome-desktop.nix` | Change | Pending [#113](https://github.com/VictoryTek/VexOS/issues/113) | The indicator ships with its shortcut cleared. The global mute toggle and login mute are missing. Wayland push-to-talk needs separate client testing. |
 | Desktop common (fonts, printing, Bluetooth, portals) | `desktop-common.nix` | Keep | Delivered | Only with a display. HTPC disables printing. |
 | Desktop environment choice (gnome/cosmic/hyprland) | `desktop-environment.nix` | Drop | Dropped | COSMIC and Hyprland are dropped, so GNOME is the only desktop and there is nothing to choose. |
 | COSMIC | `cosmic-desktop.nix` | Drop | Dropped | Not used; each extra desktop multiplies testing. |
