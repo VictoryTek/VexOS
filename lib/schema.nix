@@ -28,6 +28,11 @@ let
         # Nix matches the whole string; JSON Schema patterns match anywhere.
         pattern = "^(?:${type.functor.payload.pattern})$";
       }
+    else if name == "locale" then
+      {
+        type = "string";
+        enum = type.values;
+      }
     else if name == "secretFile" then
       {
         type = "string";

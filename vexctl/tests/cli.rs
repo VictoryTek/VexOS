@@ -175,6 +175,8 @@ fn a_setting_nix_refuses_writes_nothing() {
     let gids = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/y","gid":2}"#);
     for (key, value, says) in [
         ("display", "false", "always run a desktop session"),
+        ("locale", "de_DE", "glibc supports"),
+        ("locale", "en_US.utf8", "glibc supports"),
         ("user.name", "root", "NixOS account"),
         ("user", r#"{"name":"nobody"}"#, "NixOS account"),
         ("hardware.asus.enable", "true", "QEMU guest"),

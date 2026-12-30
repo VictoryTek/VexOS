@@ -7,6 +7,7 @@
 - Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
 - Test: `timeout 60m nix build .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-htpc .#checks.x86_64-linux.vm-server .#checks.x86_64-linux.vm-secrets .#checks.x86_64-linux.vm-installer .#checks.x86_64-linux.vm-upgrade` (VM tests, need KVM)
 - Schema and option docs: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and `scripts/ci/check-option-docs.sh --write`, and commit `schema/vexos.schema.json` and `docs/options.md`
+- Accepted locales: after a nixpkgs update, run `scripts/ci/check-locales.sh --write`, then the schema command, and commit `core/locales.json`
 - vexctl: `timeout 30m nix build .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint` (tests, rustfmt, clippy); `nix develop` for cargo; every schema version needs a migration step and `vexctl/tests/migrations/v<N>/{in,out}.json`, enforced by the vexctl tests
 - Format: `nix fmt`
 - Preflight (final gate, everything CI runs except the VM test): `bash scripts/preflight.sh`
@@ -29,6 +30,7 @@
 - A profile imports only `core/` and its own files, and uses `mkForce` only on `vexos.<role>.*`; `mkForce` stays under the cap in `scripts/ci/mkforce-cap`; activation scripts and one-shot services need an entry in `scripts/ci/allowlist.txt`. Enforced by `scripts/ci/lint.sh`.
 - `template/flake.nix` holds no logic and builds the same system as the fixtures. Enforced by `scripts/ci/check-template.sh`.
 - `template/flake.nix` pins `vexos` to the tag `v<version>` of `vexctl/Cargo.toml` (also `vexctl/package.nix`). Enforced by `scripts/ci/check-release.sh`. To cut a release run `scripts/release.sh <version>`, merge, then tag the merge commit.
+- `core/locales.json` is generated from the pinned nixpkgs, never hand-edited. Enforced by `scripts/ci/check-locales.sh`.
 - Recipes are one command each, run as `vex <recipe>`. Recipe and parameter names of `core/vex/justfile` in the last release stay. Enforced by `scripts/ci/check-recipes.sh` (core recipes only).
 - `schema/vexos.schema.json` and `docs/options.md` are generated, never hand-edited. Enforced by `scripts/ci/check-schema.sh` and `scripts/ci/check-option-docs.sh`.
 - A new role, desktop environment, flake input or service category needs a decision record first. Enforced for roles and flake inputs by `scripts/ci/lint.sh`: the record names them as `profiles/<name>/` and `inputs.<name>`.

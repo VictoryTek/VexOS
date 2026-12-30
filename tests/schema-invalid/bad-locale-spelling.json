@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "a",
+  "role": "desktop",
+  "user": {
+    "name": "vex"
+  },
+  "locale": "en_US.utf8"
+}

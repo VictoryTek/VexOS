@@ -41,6 +41,8 @@ jobs:
         run: scripts/ci/test-lints.sh
       - name: Documentation links
         run: scripts/ci/check-doc-refs.sh
+      - name: Accepted locales
+        run: scripts/ci/check-locales.sh
       - name: State-file schema
         run: scripts/ci/check-schema.sh
       - name: Option documentation

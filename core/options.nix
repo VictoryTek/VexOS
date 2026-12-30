@@ -23,6 +23,15 @@ let
       inherit forbidden;
     };
 
+  # The locales glibc builds as `<name>/UTF-8`, which is what NixOS asks for.
+  # scripts/ci/check-locales.sh generates the list from the pinned nixpkgs.
+  locales = lib.importJSON ./locales.json;
+  locale = types.addCheck types.str (l: lib.elem l locales) // {
+    name = "locale";
+    description = "locale glibc supports in UTF-8";
+    values = locales;
+  };
+
   # A role exists when profiles/<role>/ exists.
   roles = lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../profiles)
@@ -103,7 +112,7 @@ in
     };
 
     locale = mkOption {
-      type = types.strMatching "[A-Za-z_]+(\\.[A-Za-z0-9-]+)?(@[A-Za-z0-9]+)?";
+      type = locale;
       default = "en_US.UTF-8";
       description = "System locale, for example en_US.UTF-8. Set at install.";
     };
