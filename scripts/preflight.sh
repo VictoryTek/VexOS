@@ -24,6 +24,7 @@ run scripts/ci/check-schema.sh
 run scripts/ci/check-option-docs.sh
 run scripts/ci/check-fixtures.sh
 run scripts/ci/check-release.sh
+run scripts/ci/check-install.sh
 run scripts/ci/check-recipes.sh
 run scripts/ci/eval-systems.sh
 run nix build --no-link .#checks.x86_64-linux.craft-apps .#checks.x86_64-linux.brave-origin

@@ -3,7 +3,7 @@
 # that installs it compiles it.
 {
   lib,
-  git,
+  curl,
   rustPlatform,
   clippy,
   rustfmt,
@@ -51,14 +51,14 @@ in
 {
   package = rustPlatform.buildRustPackage (common // { doCheck = false; });
 
-  # `cargo test` runs in the check phase. The update tests build a git
-  # repository of release tags.
+  # `cargo test` runs in the check phase. The update tests read a release list
+  # from a file with curl.
   test = rustPlatform.buildRustPackage (
     common
     // {
       pname = "vexctl-test";
       src = testSrc;
-      nativeCheckInputs = [ git ];
+      nativeCheckInputs = [ curl ];
     }
   );
 

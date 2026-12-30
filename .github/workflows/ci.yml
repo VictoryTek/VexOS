@@ -51,6 +51,8 @@ jobs:
         run: scripts/ci/check-fixtures.sh
       - name: Template pinned to the release tag
         run: scripts/ci/check-release.sh
+      - name: Installer picks only published releases
+        run: scripts/ci/check-install.sh
       - name: Recipes of the last release kept
         run: scripts/ci/check-recipes.sh
       # Only pull requests and pushes to main have a base to compare with; a

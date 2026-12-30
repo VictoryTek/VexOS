@@ -610,11 +610,15 @@ fn rebuild_without_root_changes_nothing() {
     }
 }
 
-/// A machine flake pinned to v0.1.0, a git repository whose tags are the
-/// releases, and a stand-in `nix` that records its calls, rewrites the lock
+/// A machine flake pinned to v0.1.0, a release list as GitHub's API returns it,
+/// and a stand-in `nix` that records its calls, rewrites the lock
 /// file on `flake update` and prints a canned plan on `build --dry-run`.
 struct UpdateHost {
     dir: tempfile::TempDir,
+}
+
+fn release(tag: &str, draft: bool, prerelease: bool) -> Value {
+    serde_json::json!({ "tag_name": tag, "draft": draft, "prerelease": prerelease })
 }
 
 const PINNED: &str = "{ inputs.vexos.url = \"github:VictoryTek/VexOS/v0.1.0\"; }\n";
@@ -624,7 +628,7 @@ impl UpdateHost {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        for sub in ["machine", "releases", "bin"] {
+        for sub in ["machine", "bin"] {
             fs::create_dir(root.join(sub)).unwrap();
         }
         fs::write(root.join("machine/flake.nix"), PINNED).unwrap();
@@ -643,29 +647,19 @@ impl UpdateHost {
         )
         .unwrap();
         fs::set_permissions(&nix, fs::Permissions::from_mode(0o755)).unwrap();
-        let git = |args: &[&str]| {
-            let o = Command::new("git")
-                .current_dir(root.join("releases"))
-                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(
-                o.status.success(),
-                "git {args:?}: {}",
-                String::from_utf8_lossy(&o.stderr)
-            );
-        };
-        git(&["init", "-q"]);
-        git(&["commit", "-q", "--allow-empty", "-m", "release"]);
-        for tag in tags {
-            git(&["tag", tag]);
-        }
+        let releases: Vec<Value> = tags.iter().map(|t| release(t, false, false)).collect();
+        let list = serde_json::to_string(&releases).unwrap();
+        fs::write(root.join("releases.json"), list).unwrap();
         UpdateHost { dir }
     }
 
     fn flake(&self) -> PathBuf {
         self.dir.path().join("machine")
+    }
+
+    /// Replace what the release source answers.
+    fn releases(&self, body: &str) {
+        fs::write(self.dir.path().join("releases.json"), body).unwrap();
     }
 
     fn nix_calls(&self) -> Vec<String> {
@@ -689,7 +683,7 @@ impl UpdateHost {
             .arg("--flake")
             .arg(self.flake())
             .arg("--releases-from")
-            .arg(root.join("releases"))
+            .arg(format!("file://{}", root.join("releases.json").display()))
             .args(args)
             .env("PATH", path)
             .env("FAKE_NIX_LOG", root.join("nix.log"))
@@ -796,6 +790,54 @@ fn a_check_works_on_a_flake_it_may_not_write() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(v["releaseTo"], "v0.2.0");
     host.assert_untouched();
+}
+
+#[test]
+fn drafts_and_prereleases_are_not_picked() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&[], CHEAP);
+    let list = [
+        release("v0.4.0", true, false),
+        release("v0.3.0", false, true),
+        release("v0.2.0", false, false),
+    ];
+    host.releases(&serde_json::to_string(&list).unwrap());
+    for command in ["update", "update-all"] {
+        let v = json_out(&host.run(&f, &[command, "--check", "--json"]));
+        assert_eq!(v["releaseTo"], "v0.2.0", "{command}");
+    }
+}
+
+#[test]
+fn an_older_newest_release_never_downgrades() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.0.9"], CHEAP);
+    let v = json_out(&host.run(&f, &["update", "--check", "--json"]));
+    assert_eq!(v["releaseTo"], "v0.1.0");
+    host.assert_untouched();
+}
+
+#[test]
+fn a_failed_release_lookup_changes_nothing() {
+    let (_d, f) = fixture();
+    let host = UpdateHost::new(&["v0.2.0"], CHEAP);
+    let check = |why: &str| {
+        for command in ["update", "update-all"] {
+            let o = host.run(&f, &[command, "--check", "--json"]);
+            assert_eq!(o.status.code(), Some(1), "{why}: {command}");
+            assert_eq!(json_out(&o)["ok"], false, "{why}");
+        }
+        assert!(host.nix_calls().is_empty(), "{why}");
+        host.assert_untouched();
+    };
+    host.releases("[]");
+    check("no release");
+    host.releases(&serde_json::to_string(&[release("v0.2.0", true, false)]).unwrap());
+    check("no eligible release");
+    host.releases(r#"{"message":"API rate limit exceeded"}"#);
+    check("an error body");
+    fs::remove_file(host.dir.path().join("releases.json")).unwrap();
+    check("an unreachable source");
 }
 
 /// Runs vexctl against the test schema, which declares the services `alpha`
