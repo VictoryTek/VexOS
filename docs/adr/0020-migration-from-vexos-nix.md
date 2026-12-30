@@ -1,6 +1,6 @@
 # 0020. Migration from vexos-nix: a one-time import, in place where the role allows
 
-Status: proposed
+Status: proposed. The installer creates fresh state from answers. The import, report and rollback rehearsal are pending [#61](https://github.com/VictoryTek/VexOS/issues/61). See the [migration inventory](../parity.md#migration-inputs) for additional wrapper inputs and open questions.
 
 ## Context
 

@@ -11,7 +11,7 @@ vexos-nix imported the ASUS ROG/TUF module in every configuration and the Razer 
 - `vexos.hardware.<vendor>.*` holds vendor-specific support. Every setting defaults to off, so a machine that does not set it builds as before.
 - `hardware.asus.enable` turns on asusd, supergfxd, power-profiles-daemon, asusctl, Aura and keyboard lighting; `hardware.asus.batteryChargeLimit` (20 to 100, default 100) caps the charge. Enabling it on `platform = qemu` fails evaluation.
 - `hardware.razer.enable` turns on OpenRazer for the primary user and Polychromatic.
-- The modules live in `core/hardware/`, one per vendor. Each acts only when its setting is on, as the GPU modules do ([ADR 0019](0019-gpu-modules.md)), so every role can use them.
+- The modules live in `core/hardware/`, one per vendor. Each acts only when its setting is on, as the GPU modules do ([ADR 0019-gpu-modules](0019-gpu-modules.md)), so every role can use them.
 
 ## Consequences
 

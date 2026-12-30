@@ -2,15 +2,19 @@
 
 One file per decision: `NNNN-short-title.md`, numbered in order, never renumbered. A changed decision gets a new record that supersedes the old one; the old one stays, with its status updated.
 
+Use the next unused number and add one entry under **Index**. The boot and GPU records share a historical number. Cite them as [ADR 0019-boot-loader](0019-boot-loader.md) and [ADR 0019-gpu-modules](0019-gpu-modules.md). Keep their filenames and headings stable. [The documentation check](../../scripts/ci/check-doc-refs.sh) checks index coverage, IDs and citations.
+
+A proposal can describe code that ships today. See the [parity inventory](../parity.md) for implementation status and open decisions.
+
 ## Index
 
 - [0001. Podman is the only container runtime](0001-podman-only-container-runtime.md) (proposed)
 - [0002. One build path](0002-one-build-path.md) (accepted)
 - [0003. Host state lives in one typed JSON file](0003-host-state-in-one-json-file.md) (proposed)
 - [0004. Composable settings instead of an output matrix](0004-composable-settings.md) (proposed)
-- [0005. Declarative configuration over imperative fix-ups](0005-declarative-over-imperative.md) (accepted)
+- [0005. Declarative configuration over imperative fix-ups](0005-declarative-over-imperative.md) (accepted, home-manager clause superseded by 0023 and 0026)
 - [0006. One choice per category by default](0006-one-choice-per-category.md) (proposed)
-- [0007. No personal data in the distro; secrets through sops-nix](0007-no-personal-data-and-sops-secrets.md) (proposed)
+- [0007. No personal data in the distro; secrets through sops-nix](0007-no-personal-data-and-sops-secrets.md) (proposed, Tailscale default superseded by 0022, see 0018 and 0020 for installation)
 - [0008. vexctl: one typed CLI in Rust](0008-vexctl-typed-cli.md) (proposed; recipe clause superseded by 0016)
 - [0009. CI builds and tests, not only evaluates](0009-ci-builds-and-tests.md) (proposed)
 - [0010. Decision records are the history; docs describe the present](0010-decision-records-and-present-tense-docs.md) (proposed)
@@ -22,8 +26,9 @@ One file per decision: `NNNN-short-title.md`, numbered in order, never renumbere
 - [0016. Recipes: a thin `vex` command over vexctl](0016-vex-recipes.md) (accepted)
 - [0017. Service catalog in the state file, read by vexctl](0017-service-catalog.md) (accepted)
 - [0018. One installer: `vexctl install`, disko for the disk](0018-installer.md) (proposed)
-- [0019. GPU modules in core, switched by `gpu` and `display`](0019-gpu-modules.md) (accepted)
-- [0020. Migration from vexos-nix: a one-time import, in place where the role allows](0020-migration-from-vexos-nix.md) (proposed)
+- [0019-boot-loader. Limine boots every machine, GRUB is the BIOS fallback](0019-boot-loader.md) (proposed)
+- [0019-gpu-modules. GPU modules in core, switched by `gpu` and `display`](0019-gpu-modules.md) (accepted)
+- [0020. Migration from vexos-nix: a one-time import, in place where the role allows](0020-migration-from-vexos-nix.md) (proposed, import pending #61)
 - [0021. Vendor hardware support as opt-in `hardware.*` settings in core](0021-vendor-hardware-opt-ins.md) (accepted)
 - [0022. Network settings: static IP, Tailscale and remote storage in the state file](0022-network-settings.md) (accepted)
 - [0023. GNOME desktop baseline in core, role settings in profiles](0023-gnome-desktop-baseline.md) (accepted)

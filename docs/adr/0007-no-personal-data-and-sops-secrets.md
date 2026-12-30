@@ -1,6 +1,6 @@
 # 0007. No personal data in the distro; secrets through sops-nix
 
-Status: proposed
+Status: proposed. [0022](0022-network-settings.md) supersedes the Tailscale default below. The daemon defaults to on and joining needs a login. The reinstall-only advice conflicts with the implemented installed-NixOS mode in [0018](0018-installer.md), which explicitly locks root. In-place legacy import and account handling remain proposed in [0020](0020-migration-from-vexos-nix.md).
 
 ## Context
 

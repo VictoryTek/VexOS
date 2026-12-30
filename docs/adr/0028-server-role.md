@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-vexos-nix had two server roles: a GNOME server and a headless server, each with its own GPU modules and files. [ADR 0004](0004-composable-settings.md) made `display` a setting, and [ADR 0019](0019-gpu-modules.md) made the GPU modules follow it. `docs/parity.md` §2 merges the two roles into one.
+vexos-nix had two server roles: a GNOME server and a headless server, each with its own GPU modules and files. [ADR 0004](0004-composable-settings.md) made `display` a setting, and [ADR 0019-gpu-modules](0019-gpu-modules.md) made the GPU modules follow it. `docs/parity.md` §2 merges the two roles into one.
 
 ## Decision
 
