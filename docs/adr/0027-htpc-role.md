@@ -23,7 +23,7 @@ This adds a role, `profiles/htpc/`, and one flake input, `inputs.vextheater`, wh
 - Every HTPC build compiles VexTheater from source until a binary cache holds it.
 - Auto-login means the machine's physical console is open to anyone at the keyboard; the lock screen still applies after a lock, and SSH stays key-only ([ADR 0022](0022-network-settings.md)).
 
-- GDM's Plymouth handoff is unreliable with auto-login: a shell that takes over 10 seconds to draw ends up behind a greeter. `core/gnome.nix` therefore quits Plymouth before GDM starts whenever auto-login is on, and the boot splash stays frozen until the shell draws.
+- GDM's Plymouth handoff is unreliable with auto-login: a shell that takes over 10 seconds to draw ends up behind a greeter. `core/gnome.nix` therefore quits Plymouth before GDM starts whenever auto-login is on, and the boot splash stays frozen until the shell draws, or on VT1 if GDM never starts (other VTs and SSH still work).
 
 ## Enforced by
 
