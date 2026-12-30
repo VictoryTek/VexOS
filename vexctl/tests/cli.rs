@@ -186,7 +186,7 @@ fn a_setting_nix_refuses_writes_nothing() {
             "credentialsFile",
         ),
         ("storage.remote", &duplicate, "same mountPoint"),
-        ("storage.remote", &gids, "one local media group"),
+        ("storage.remote", &gids, "one local group"),
     ] {
         let o = vexctl(&f, &["set", key, value, "--json"]);
         assert_eq!(o.status.code(), Some(1), "set {key} {value}");
