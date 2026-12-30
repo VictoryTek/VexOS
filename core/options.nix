@@ -42,8 +42,7 @@ let
     types.addCheck (types.strMatching pattern) (n: !(lib.elem n reservedUsers))
     // {
       name = "userName";
-      description = "login name that no system account has";
-      inherit pattern;
+      description = "login name matching the pattern ${pattern} that no system account has";
       reserved = reservedUsers;
     };
 
