@@ -10,8 +10,12 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 list="$repo/core/locales.json"
 glibc="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#glibcLocales)"
-# Assigned first, so a missing or reshaped SUPPORTED stops the script.
+# Assigned first, so a missing SUPPORTED stops the script.
 names="$(sed -n 's|^\([^ /#]*\)/UTF-8 .*|\1|p' "$glibc/share/i18n/SUPPORTED")"
+[[ -n "$names" ]] || {
+  echo "locales: no UTF-8 names in $glibc/share/i18n/SUPPORTED" >&2
+  exit 1
+}
 generated="$(printf '%s\nC\n' "$names" | LC_ALL=C sort -u | jq -R . | jq -s .)"
 
 if [[ "${1:-}" == --write ]]; then
