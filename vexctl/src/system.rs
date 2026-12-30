@@ -20,8 +20,8 @@ pub const REBOOT_REQUIRED: &str = "/run/reboot-required";
 pub enum Activation {
     /// Applied to the running system.
     Switch,
-    /// Made the boot default only, because applying it live would start,
-    /// stop or swap the display manager under the running session.
+    /// Made the boot default only, because applying it live would pull
+    /// something out from under the running system.
     Boot,
 }
 
@@ -43,12 +43,21 @@ pub fn display_manager(toplevel: &Path) -> Option<String> {
     Some(fs::canonicalize(unit).ok()?.to_string_lossy().into_owned())
 }
 
-/// A different display manager, or none against one, cannot be applied live.
-pub fn decide(current: Option<&str>, new: Option<&str>) -> Activation {
-    if current == new {
-        Activation::Switch
-    } else {
+/// Whether the built system at `toplevel` mounts a tmpfs on /tmp.
+fn tmpfs_on_tmp(toplevel: &Path) -> bool {
+    toplevel.join("etc/systemd/system/tmp.mount").exists()
+}
+
+/// Two changes cannot be applied live: a different display manager (or none
+/// against one), which would end the running session, and /tmp leaving a
+/// tmpfs behind, whose unmount stops the units that need /tmp, D-Bus among them.
+pub fn decide(current: &Path, new: &Path) -> Activation {
+    if display_manager(current) != display_manager(new)
+        || (tmpfs_on_tmp(current) && !tmpfs_on_tmp(new))
+    {
         Activation::Boot
+    } else {
+        Activation::Switch
     }
 }
 
@@ -239,21 +248,32 @@ mod tests {
 
     #[test]
     fn same_manager_switches_live() {
-        assert_eq!(
-            decide(Some("gdm.service"), Some("gdm.service")),
-            Activation::Switch
-        );
-        assert_eq!(decide(None, None), Activation::Switch);
+        let d = tempfile::tempdir().unwrap();
+        let gdm = toplevel(d.path(), "a", Some("display-manager.service"));
+        let headless = toplevel(d.path(), "b", None);
+        assert_eq!(decide(&gdm, &gdm), Activation::Switch);
+        assert_eq!(decide(&headless, &headless), Activation::Switch);
     }
 
     #[test]
     fn a_changed_added_or_removed_manager_waits_for_boot() {
-        assert_eq!(
-            decide(Some("gdm.service"), Some("greetd.service")),
-            Activation::Boot
-        );
-        assert_eq!(decide(None, Some("gdm.service")), Activation::Boot);
-        assert_eq!(decide(Some("gdm.service"), None), Activation::Boot);
+        let d = tempfile::tempdir().unwrap();
+        let gdm = toplevel(d.path(), "a", Some("display-manager.service"));
+        let other = toplevel(d.path(), "b", Some("display-manager.service"));
+        let headless = toplevel(d.path(), "c", None);
+        assert_eq!(decide(&gdm, &other), Activation::Boot);
+        assert_eq!(decide(&headless, &gdm), Activation::Boot);
+        assert_eq!(decide(&gdm, &headless), Activation::Boot);
+    }
+
+    #[test]
+    fn dropping_the_tmpfs_on_tmp_waits_for_boot_and_adding_it_does_not() {
+        let d = tempfile::tempdir().unwrap();
+        let plain = toplevel(d.path(), "a", None);
+        let tmpfs = toplevel(d.path(), "b", None);
+        fs::write(tmpfs.join("etc/systemd/system/tmp.mount"), "").unwrap();
+        assert_eq!(decide(&tmpfs, &plain), Activation::Boot);
+        assert_eq!(decide(&plain, &tmpfs), Activation::Switch);
     }
 
     #[test]

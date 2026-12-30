@@ -611,8 +611,9 @@ fn rebuild_without_root_changes_nothing() {
 }
 
 /// A machine flake pinned to v0.1.0, a release list as GitHub's API returns it,
-/// and a stand-in `nix` that records its calls, rewrites the lock
-/// file on `flake update` and prints a canned plan on `build --dry-run`.
+/// and a stand-in `nix` that records its calls, rewrites the lock file on
+/// `flake update`, prints a canned plan on `build --dry-run` and "builds" the
+/// target release's vexctl: a script that rewrites the state file it is given.
 struct UpdateHost {
     dir: tempfile::TempDir,
 }
@@ -642,11 +643,24 @@ impl UpdateHost {
              case \"$1 $2\" in\n\
              'flake update') printf NEW > \"$4/flake.lock\" ;;\n\
              'build --dry-run') cat \"$FAKE_NIX_DRY\" >&2 ;;\n\
+             'build --no-link') printf '%s' \"$FAKE_TOOL\" ;;\n\
              *) exit 1 ;;\n\
              esac\n",
         )
         .unwrap();
         fs::set_permissions(&nix, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(root.join("machine/vexos.json"), "OLD STATE").unwrap();
+        fs::create_dir_all(root.join("tool/bin")).unwrap();
+        let tool = root.join("tool/bin/vexctl");
+        fs::write(
+            &tool,
+            "#!/bin/sh\n\
+             echo \"tool $3\" >> \"$FAKE_NIX_LOG\"\n\
+             test ! -e \"$FAKE_TOOL/refuses\" || exit 1\n\
+             case $3 in migrate) printf MIGRATED > \"$2\" ;; esac\n",
+        )
+        .unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
         let releases: Vec<Value> = tags.iter().map(|t| release(t, false, false)).collect();
         let list = serde_json::to_string(&releases).unwrap();
         fs::write(root.join("releases.json"), list).unwrap();
@@ -688,6 +702,7 @@ impl UpdateHost {
             .env("PATH", path)
             .env("FAKE_NIX_LOG", root.join("nix.log"))
             .env("FAKE_NIX_DRY", root.join("dry-run.txt"))
+            .env("FAKE_TOOL", root.join("tool"))
             .output()
             .unwrap()
     }
@@ -701,6 +716,10 @@ impl UpdateHost {
         assert_eq!(
             fs::read_to_string(self.flake().join("flake.lock")).unwrap(),
             "OLD"
+        );
+        assert_eq!(
+            fs::read_to_string(self.flake().join("vexos.json")).unwrap(),
+            "OLD STATE"
         );
     }
 }
@@ -727,7 +746,10 @@ fn an_allowed_update_targets_the_newest_release_and_changes_nothing_when_checked
         "update moves only vexos: {calls:?}"
     );
     assert!(
-        calls[1].starts_with("build --dry-run --no-link "),
+        calls
+            .last()
+            .unwrap()
+            .starts_with("build --dry-run --no-link "),
         "{calls:?}"
     );
 }
@@ -789,6 +811,39 @@ fn a_check_works_on_a_flake_it_may_not_write() {
     fs::set_permissions(host.flake(), fs::Permissions::from_mode(0o755)).unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(v["releaseTo"], "v0.2.0");
+    host.assert_untouched();
+}
+
+#[test]
+fn the_target_releases_vexctl_migrates_the_scratch_state_before_the_dry_build() {
+    let host = UpdateHost::new(&["v0.2.0"], CHEAP);
+    let (_d, f) = fixture();
+    assert!(host.run(&f, &["update", "--check"]).status.success());
+    let calls = host.nix_calls();
+    assert_eq!(calls.len(), 5, "{calls:?}");
+    assert!(calls[1].starts_with("build --no-link --print-out-paths --inputs-from "));
+    assert!(calls[1].ends_with(" vexos#vexctl"), "{calls:?}");
+    assert_eq!(calls[2..4], ["tool migrate", "tool validate"]);
+    assert!(calls[4].starts_with("build --dry-run "), "{calls:?}");
+    host.assert_untouched();
+}
+
+#[test]
+fn a_state_the_target_release_refuses_blocks_the_update() {
+    let host = UpdateHost::new(&["v0.2.0"], CHEAP);
+    fs::write(host.dir.path().join("tool/refuses"), "").unwrap();
+    let (_d, f) = fixture();
+    let o = host.run(&f, &["update", "--check", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(
+        o.stdout.windows(14).any(|w| w == b"cannot migrate"),
+        "{}",
+        String::from_utf8_lossy(&o.stdout)
+    );
+    assert!(!host
+        .nix_calls()
+        .iter()
+        .any(|c| c.starts_with("build --dry-run")));
     host.assert_untouched();
 }
 
