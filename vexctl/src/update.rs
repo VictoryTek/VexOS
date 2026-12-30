@@ -1,8 +1,9 @@
 //! Moving a host to the newest release and deciding whether that is cheap
 //! enough to build here (docs/adr/0016-vex-recipes.md): pure functions over
-//! the text of `git ls-remote`, `flake.nix` and `nix build --dry-run`.
+//! the text of GitHub's release list, `flake.nix` and `nix build --dry-run`.
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
+use serde_json::Value;
 
 /// The text before the release tag in the wrapper flake's `vexos` input.
 pub const PIN_PREFIX: &str = "github:VictoryTek/VexOS/";
@@ -68,14 +69,27 @@ impl Release {
     }
 }
 
-/// The newest release among the tags of `git ls-remote --tags --refs`; tags that
-/// are not plain `vN.N.N` (pre-releases, other names) are ignored.
-pub fn newest(ls_remote: &str) -> Option<Release> {
-    ls_remote
-        .lines()
-        .filter_map(|l| Some(l.split_once("refs/tags/")?.1.trim()))
-        .filter_map(Release::parse)
-        .max()
+/// The newest release a host may move to, from GitHub's "list releases" answer:
+/// published (neither draft nor prerelease) and tagged `vN.N.N`. A tag with no
+/// published release is not in the answer, so it is never picked. An answer
+/// that is not such a list, or holds no eligible release, is an error.
+pub fn newest(releases: &str) -> Result<Release> {
+    let releases: Vec<Value> =
+        serde_json::from_str(releases).context("the answer is not a list of releases")?;
+    let mut newest = None;
+    for r in &releases {
+        let (Some(tag), Some(draft), Some(prerelease)) = (
+            r["tag_name"].as_str(),
+            r["draft"].as_bool(),
+            r["prerelease"].as_bool(),
+        ) else {
+            bail!("the answer is not a list of releases");
+        };
+        if !draft && !prerelease {
+            newest = newest.max(Release::parse(tag));
+        }
+    }
+    newest.ok_or_else(|| anyhow!("there is no published release"))
 }
 
 /// The span of the one release tag the `vexos` input is pinned to.
@@ -226,6 +240,7 @@ pub fn block_reason(plan: &Plan) -> Option<(String, Vec<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     const FLAKE: &str =
         "{\n  inputs.vexos.url = \"github:VictoryTek/VexOS/v0.1.0\";\n  # keep\n}\n";
@@ -247,11 +262,38 @@ mod tests {
         }
     }
 
+    fn list(releases: &[(&str, bool, bool)]) -> String {
+        let all: Vec<_> = releases
+            .iter()
+            .map(|(tag, draft, pre)| json!({ "tag_name": tag, "draft": draft, "prerelease": pre }))
+            .collect();
+        json!(all).to_string()
+    }
+
     #[test]
-    fn newest_ignores_prereleases_and_other_tags() {
-        let out = "aaa\trefs/tags/v0.9.0\nbbb\trefs/tags/v0.10.0\nccc\trefs/tags/v1.0.0-rc1\nddd\trefs/tags/nightly\n";
-        assert_eq!(newest(out).unwrap().tag(), "v0.10.0");
-        assert_eq!(newest(""), None);
+    fn newest_is_the_highest_published_stable_release() {
+        let out = list(&[
+            ("v0.9.0", false, false),
+            ("v0.10.0", false, false),
+            ("v0.12.0", true, false),
+            ("v0.11.0", false, true),
+            ("v1.0.0-rc1", false, false),
+            ("nightly", false, false),
+        ]);
+        assert_eq!(newest(&out).unwrap().tag(), "v0.10.0");
+    }
+
+    #[test]
+    fn no_eligible_release_or_an_unreadable_list_is_an_error() {
+        for bad in [
+            "",
+            "[]",
+            r#"{"message":"Not Found"}"#,
+            r#"[{"tag_name":"v1.0.0"}]"#,
+            &list(&[("v1.0.0", true, false)]),
+        ] {
+            assert!(newest(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -42,12 +42,12 @@ struct Cli {
     #[arg(long, global = true, hide = true, default_value = "/etc/nixos")]
     flake: PathBuf,
 
-    /// Git repository whose tags are the releases.
+    /// URL of the release list, as GitHub's API returns it.
     #[arg(
         long,
         global = true,
         hide = true,
-        default_value = "https://github.com/VictoryTek/VexOS"
+        default_value = "https://api.github.com/repos/VictoryTek/VexOS/releases?per_page=100"
     )]
     releases_from: String,
 
@@ -1071,16 +1071,28 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
     let text = fs::read_to_string(&flake_nix)
         .with_context(|| format!("cannot read {}", flake_nix.display()))?;
     let from = update::pinned(&text)?;
-    let tags = system::capture(&step([
-        "git",
-        "ls-remote",
-        "--tags",
-        "--refs",
+    // Before anything else: without a readable release list nothing changes.
+    let to = system::capture(&step([
+        "curl",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--max-time",
+        "30",
         &cli.releases_from,
-    ]))?;
-    let to = update::newest(&tags)
-        .filter(|n| *n > from)
-        .unwrap_or_else(|| from.clone());
+    ]))
+    .and_then(|list| update::newest(&list))
+    .with_context(|| format!("cannot find the newest release at {}", cli.releases_from))?;
+    // The pinned release was withdrawn and nothing newer is out: moving back
+    // is a downgrade, and building the pin would activate it again.
+    if to < from {
+        bail!(
+            "{} is pinned but not published (newest: {}); nothing changed until a newer release is out",
+            from.tag(),
+            to.tag()
+        );
+    }
 
     let scratch = Scratch::copy_of(&cli.flake)?;
     let work = scratch.0.as_path();

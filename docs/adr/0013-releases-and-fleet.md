@@ -8,7 +8,7 @@ vexos-nix hosts followed `main`, and a daily workflow updated the lock file, so 
 
 ## Decision
 
-Hosts follow release tags, not `main`. `main` can change freely; a release is cut when CI and the upgrade test (ADR 0009) pass.
+Hosts follow releases, not `main`. `main` can change freely. A release is a published GitHub release of a tag `vN.N.N`, made only after CI, the upgrade test (ADR 0009) included, passed on the tagged commit. That publication is the one boundary: the installer (ADR 0018) and `vexctl update` (ADR 0016) pick the highest version among published releases that are neither draft nor prerelease, never a bare tag. Publishing and recovery: [docs/releasing.md](../releasing.md).
 
 A private fleet repository holds the owner's real machines' state files and hardware configurations. Its CI builds those exact systems against each release candidate. Hardware configurations never enter the VexOS repository.
 
@@ -23,4 +23,4 @@ Once a quarter, a prune pass removes options nothing uses, flake inputs past the
 
 ## Enforced by
 
-Partly enforced. `scripts/ci/check-release.sh` checks that the wrapper template pins `vexos` to the tag of the version in `vexctl/Cargo.toml`, and that a pushed tag equals that tag. `.github/workflows/release.yml` runs it on every `v*` tag, runs the full CI on the tagged commit, and publishes a GitHub release only when both pass. `scripts/release.sh` sets the version and the pin together. The upgrade test (ADR 0009, `tests/vm/upgrade.nix`) runs in CI; `scripts/release.sh` reminds the releaser to point `tests/vm/previous-release.json` at the new tag after tagging, which no check enforces. Not yet enforced: the fleet repo (created before the first machine cutover) and the prune pass (a recurring task, with no check).
+Partly enforced. `scripts/ci/check-release.sh` checks that the wrapper template pins `vexos` to the tag of the version in `vexctl/Cargo.toml`, and that a pushed tag equals that tag. `.github/workflows/release.yml` runs it on every `v*` tag, runs the full CI on the tagged commit, and publishes a GitHub release only when both pass. `scripts/release.sh` sets the version and the pin together. `scripts/ci/check-install.sh` and the `vexctl` tests check that only published releases are picked. The upgrade test (ADR 0009, `tests/vm/upgrade.nix`) runs in CI; `scripts/release.sh` reminds the releaser to point `tests/vm/previous-release.json` at the new tag after tagging, which no check enforces. Not yet enforced: the fleet repo (created before the first machine cutover) and the prune pass (a recurring task, with no check).
