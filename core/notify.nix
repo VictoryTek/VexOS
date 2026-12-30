@@ -21,7 +21,7 @@ let
         ''
           message="''${1:-}"
           title="''${2:-VexOS}"
-          post() { curl -sf -X POST -H "X-Title: $title" "$@" -d "$message" ${lib.escapeShellArg cfg.ntfyUrl} >/dev/null 2>&1 || true; }
+          post() { curl -sf -X POST -H "X-Title: $title" "$@" --data-raw "$message" ${lib.escapeShellArg cfg.ntfyUrl} >/dev/null 2>&1 || true; }
           ${
             if cfg.tokenFile == null then
               "post"

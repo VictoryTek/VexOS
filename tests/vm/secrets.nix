@@ -147,6 +147,10 @@ pkgs.testers.runNixOSTest (
           machine.succeed("systemctl start notify-failure@x.service")
           machine.wait_until_succeeds("grep -q '^Bearer ${ntfyToken}|x failed on ' /tmp/got")
 
+      with subtest("a message starting with @ is posted as text, not read as a file"):
+          machine.succeed("vexos-notify '@/etc/hostname'")
+          machine.wait_until_succeeds("grep -qxF 'Bearer ${ntfyToken}|@/etc/hostname' /tmp/got")
+
       with subtest("the CIFS share mounts with the sops credentials file"):
           machine.wait_for_unit("samba-smbd.service")
           machine.succeed("echo from-the-nas > /srv/backup/probe")
