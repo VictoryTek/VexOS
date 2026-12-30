@@ -36,6 +36,16 @@ in
     # A rebuild must not tear down the running session; GDM changes apply at next boot.
     systemd.services.display-manager.restartIfChanged = false;
 
+    # With auto-login, GDM quits Plymouth 10s after the session registers if the shell
+    # has not drawn yet. That quit switches to the empty VT1, where GDM then puts a
+    # greeter in front of the session. Quitting first, keeping the splash on screen,
+    # leaves GDM nothing to quit.
+    systemd.services.display-manager.preStart =
+      lib.mkIf (config.services.displayManager.autoLogin.enable && config.boot.plymouth.enable)
+        ''
+          ${config.boot.plymouth.package}/bin/plymouth quit --retain-splash || true
+        '';
+
     # GNOME's built-in RDP server stays off.
     services.gnome.gnome-remote-desktop.enable = false;
 
