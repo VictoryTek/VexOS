@@ -1,0 +1,63 @@
+# CI and preflight
+
+`bash scripts/preflight.sh` runs on any machine with Nix and flakes. It and `.github/workflows/ci.yml` both call `scripts/ci/checks.sh`, so a check added there runs in both:
+
+| Group | Checks | CI job |
+|---|---|---|
+| `static` | Format, shellcheck, lints and their broken trees, CI coverage, documentation links, generated files, fixtures, release pin, installer release choice, recipes | Static checks |
+| `eval` | Every fixture and flake check evaluates, including the GPU display checks; app bundle IDs, binary cache settings, installed template | Evaluate systems and template |
+| `vexctl` | Build, tests, rustfmt, clippy | vexctl tests and lints |
+
+Run one group with `scripts/ci/checks.sh <group>`.
+
+## CI only
+
+These are too slow or need more than preflight should ask of a machine. Run the ones a change touches.
+
+### Fixture builds
+
+CI builds every directory of `tests/fixtures/`, one runner each. Locally, one at a time:
+
+```sh
+timeout 60m nix build --no-link .#nixosConfigurations.<fixture>.config.system.build.toplevel
+```
+
+### VM tests
+
+One per role, secrets, installer and upgrade. CI skips them when a change touches only `docs/` and `.md` files (`scripts/ci/docs-only.sh`); release tags and manual runs always run them.
+
+```sh
+timeout 60m nix build --max-jobs 1 --print-build-logs \
+  .#checks.x86_64-linux.vm-desktop \
+  .#checks.x86_64-linux.vm-htpc \
+  .#checks.x86_64-linux.vm-server \
+  .#checks.x86_64-linux.vm-secrets \
+  .#checks.x86_64-linux.vm-installer \
+  .#checks.x86_64-linux.vm-upgrade
+```
+
+They need:
+
+- An x86_64 Linux host with KVM: `test -w /dev/kvm`. Inside a virtual machine, nested virtualization must be on.
+- The `kvm` and `nixos-test` system features in the Nix daemon (`nix config show system-features`). NixOS sets both when KVM is present. Elsewhere add `system-features = nixos-test benchmark big-parallel kvm` to `/etc/nix/nix.conf`.
+- Memory: the installer and upgrade VMs use up to 6 GiB each. `--max-jobs 1` runs one build at a time.
+
+### Blast radius
+
+Pull requests only: fails when a change to one profile alone changes a system of another role ([ADR 0012](adr/0012-blast-radius-check.md)). Locally, with the change committed:
+
+```sh
+scripts/ci/blast-radius.sh origin/main
+```
+
+### Release tag
+
+`.github/workflows/release.yml` runs all of the above on a `v*` tag, after checking the tag against the version:
+
+```sh
+scripts/ci/check-release.sh --tag v<version>
+```
+
+## Enforced by
+
+`scripts/ci/check-ci-coverage.sh` fails when the workflow misses a group, runs a check script of its own, or a `vm-` check of the flake is missing from the workflow, this file or `AGENTS.md`. Not enforced: a check written directly into the workflow as a command rather than a script.

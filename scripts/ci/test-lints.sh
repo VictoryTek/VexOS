@@ -109,6 +109,27 @@ else
   status=1
 fi
 
+# CI and preflight share scripts/ci/checks.sh, and every VM test is both run by
+# CI and documented. Each broken copy of the real files must be rejected.
+coverage_case() {
+  local what="$1" pattern="$2" workflow="$3" doc="$4"
+  expect_fail "CI coverage check on $what" "$pattern" \
+    "$repo/scripts/ci/check-ci-coverage.sh" "$workflow" "$doc"
+}
+ci="$repo/.github/workflows/ci.yml"
+ci_doc="$repo/docs/ci.md"
+sed '/checks\.x86_64-linux\.vm-htpc/d' "$ci" >"$scratch/ci-no-vm.yml"
+coverage_case "a workflow missing a VM test" "vm-htpc" "$scratch/ci-no-vm.yml" "$ci_doc"
+sed 's/checks\.x86_64-linux\.vm-server//' "$ci_doc" >"$scratch/no-vm.md"
+coverage_case "a document missing a VM test" "vm-server" "$ci" "$scratch/no-vm.md"
+{
+  cat "$ci"
+  echo '        run: scripts/ci/lint.sh'
+} >"$scratch/ci-direct.yml"
+coverage_case "a workflow running a check of its own" "scripts/ci/lint.sh" "$scratch/ci-direct.yml" "$ci_doc"
+sed '/checks\.sh eval/d' "$ci" >"$scratch/ci-no-group.yml"
+coverage_case "a workflow missing a check group" "checks.sh eval" "$scratch/ci-no-group.yml" "$ci_doc"
+
 # A system that enables Docker or a non-Podman OCI backend must not evaluate
 # (docs/adr/0001-podman-only-container-runtime.md).
 runtime_case() {
