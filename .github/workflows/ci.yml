@@ -53,11 +53,14 @@ jobs:
       # release tag or a manual run always gets the VM tests.
       - name: Documentation-only change
         id: changes
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
-          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          # A pull request checks out its merge into the base, so compare the
+          # head it brings instead.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if scripts/ci/docs-only.sh "$BASE"; then
+          if scripts/ci/docs-only.sh "$BASE" "$HEAD"; then
             echo "docs_only=true" >>"$GITHUB_OUTPUT"
           fi
 

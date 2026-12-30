@@ -127,10 +127,10 @@ mkdir "$work/docs" "$work/core"
 echo code >"$work/core/a.nix"
 docs_git add -A
 docs_git commit -qm base
-# docs_case WHAT WANT BASE: docs-only.sh on HEAD must give WANT (skip or run).
+# docs_case WHAT WANT BASE [HEAD]: docs-only.sh must give WANT (skip or run).
 docs_case() {
   local got=run
-  if "$repo/scripts/ci/docs-only.sh" "$3" "$work" >/dev/null 2>&1; then got=skip; fi
+  if "$repo/scripts/ci/docs-only.sh" "$3" "${4:-HEAD}" "$work" >/dev/null 2>&1; then got=skip; fi
   if [[ $got == "$2" ]]; then
     echo "test-lints: docs-only on $1 says $2, as expected"
   else
@@ -155,5 +155,19 @@ docs_case "docs and code" run HEAD~1
 docs_git mv core/a.nix docs/a.nix
 docs_commit move
 docs_case "code moved into docs/" run HEAD~1
+# CI checks out a pull request merged into its base. A code edit the base also
+# made is missing from that merge, so the head is what gets compared.
+docs_git switch -qc pr
+echo same >>"$work/docs/a.nix"
+mv "$work/docs/a.nix" "$work/core/a.nix"
+echo pr >>"$work/README.md"
+docs_commit pr
+docs_git switch -q -
+docs_git checkout -q pr -- core docs/a.nix 2>/dev/null || docs_git checkout -q pr -- core
+docs_git rm -q --ignore-unmatch docs/a.nix
+docs_commit "same code edit on the base"
+docs_git switch -qc merged
+docs_git merge -q --no-edit pr
+docs_case "code the base also changed" run "$(docs_git rev-parse HEAD^1)" pr
 
 exit "$status"
