@@ -809,11 +809,16 @@ fn drafts_and_prereleases_are_not_picked() {
 }
 
 #[test]
-fn an_older_newest_release_never_downgrades() {
+fn a_withdrawn_pin_is_neither_downgraded_nor_rebuilt() {
     let (_d, f) = fixture();
     let host = UpdateHost::new(&["v0.0.9"], CHEAP);
-    let v = json_out(&host.run(&f, &["update", "--check", "--json"]));
-    assert_eq!(v["releaseTo"], "v0.1.0");
+    for command in ["update", "update-all"] {
+        let o = host.run(&f, &[command, "--check", "--json"]);
+        assert_eq!(o.status.code(), Some(1), "{command}");
+        let message = json_out(&o)["errors"][0]["message"].to_string();
+        assert!(message.contains("v0.1.0"), "{command}: {message}");
+    }
+    assert!(host.nix_calls().is_empty());
     host.assert_untouched();
 }
 

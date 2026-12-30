@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The bootstrap installer runs the newest published stable release, and nothing
 # when it cannot tell which that is (docs/adr/0018-installer.md). It runs
-# scripts/install.sh against release lists on disk, with a `nix` that prints the
-# installer it was asked to run.
+# scripts/install.sh with a `curl` that serves release lists from disk and a
+# `nix` that prints the installer it was asked to run.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -18,15 +18,19 @@ else
   exec "$real_nix" "\$@"
 fi
 STUB
-chmod +x "$work/nix"
+real_curl="$(command -v curl)"
+cat >"$work/curl" <<STUB
+#!/usr/bin/env bash
+exec "$real_curl" "\${@:1:\$#-1}" "file://$work/releases.json"
+STUB
+chmod +x "$work/nix" "$work/curl"
 
 release() { # tag draft prerelease
   printf '{"tag_name":"%s","draft":%s,"prerelease":%s}' "$1" "$2" "$3"
 }
 
 bootstrap() {
-  PATH="$work:$PATH" VEXOS_RELEASES_URL="file://$work/releases.json" \
-    bash "$repo/scripts/install.sh" 2>&1
+  PATH="$work:$PATH" bash "$repo/scripts/install.sh" 2>&1
 }
 
 picks() { # expected-tag release-list

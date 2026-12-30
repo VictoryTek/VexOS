@@ -11,7 +11,7 @@ set -euo pipefail
 
 # Published releases only: a release exists once CI passed on its tag
 # (docs/releasing.md), so a bare tag is never picked.
-releases="${VEXOS_RELEASES_URL:-https://api.github.com/repos/VictoryTek/VexOS/releases?per_page=100}"
+releases="https://api.github.com/repos/VictoryTek/VexOS/releases?per_page=100"
 list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 curl --fail --silent --show-error --location --max-time 30 --output "$list" "$releases" || {

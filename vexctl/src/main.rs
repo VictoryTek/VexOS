@@ -1072,7 +1072,7 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
         .with_context(|| format!("cannot read {}", flake_nix.display()))?;
     let from = update::pinned(&text)?;
     // Before anything else: without a readable release list nothing changes.
-    let newest = system::capture(&step([
+    let to = system::capture(&step([
         "curl",
         "--fail",
         "--silent",
@@ -1084,8 +1084,15 @@ fn update(cli: &Cli, all: bool, check: bool) -> Result<Outcome> {
     ]))
     .and_then(|list| update::newest(&list))
     .with_context(|| format!("cannot find the newest release at {}", cli.releases_from))?;
-    // Never move back, for example when the pinned release was withdrawn.
-    let to = newest.max(from.clone());
+    // The pinned release was withdrawn and nothing newer is out: moving back
+    // is a downgrade, and building the pin would activate it again.
+    if to < from {
+        bail!(
+            "{} is pinned but not published (newest: {}); nothing changed until a newer release is out",
+            from.tag(),
+            to.tag()
+        );
+    }
 
     let scratch = Scratch::copy_of(&cli.flake)?;
     let work = scratch.0.as_path();
