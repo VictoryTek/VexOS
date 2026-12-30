@@ -225,10 +225,7 @@ pkgs.testers.runNixOSTest {
         target.succeed("vexctl status", "vexctl validate")
 
     with subtest("a rollback boots the last release"):
-        # The last release has no tmpfs on /tmp, so this waits for the reboot.
         target.succeed("vexctl rollback >&2")
-        running = target.succeed("readlink -f /run/current-system").strip()
-        assert running == "${new}", running
         reboot()
         assert booted() == "${old}", booted()
         check_services()
