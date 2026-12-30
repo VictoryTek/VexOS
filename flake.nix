@@ -77,6 +77,7 @@
         inherit (vexos)
           mkVexosSystem
           vexosModules
+          reservedUserNames
           schema
           optionDocs
           ;

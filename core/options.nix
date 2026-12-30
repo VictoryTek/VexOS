@@ -32,6 +32,20 @@ let
     values = locales;
   };
 
+  # A login name no VexOS account has. scripts/ci/check-reserved-users.sh
+  # generates the list from the systems of every role.
+  reservedUsers = lib.importJSON ./reserved-users.json;
+  userName =
+    let
+      pattern = "[a-z_][a-z0-9_-]{0,30}";
+    in
+    types.addCheck (types.strMatching pattern) (n: !(lib.elem n reservedUsers))
+    // {
+      name = "userName";
+      description = "login name matching the pattern ${pattern} that no system account has";
+      reserved = reservedUsers;
+    };
+
   # A role exists when profiles/<role>/ exists.
   roles = lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ../profiles)
@@ -306,7 +320,7 @@ in
 
     user = {
       name = mkOption {
-        type = types.strMatching "[a-z_][a-z0-9_-]{0,30}";
+        type = userName;
         description = "Login name of the machine's primary user. Its password is set at install, not here.";
       };
 

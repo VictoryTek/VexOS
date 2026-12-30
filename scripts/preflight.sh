@@ -20,6 +20,7 @@ run scripts/ci/lint.sh
 run scripts/ci/test-lints.sh
 run scripts/ci/check-doc-refs.sh
 run scripts/ci/check-locales.sh
+run scripts/ci/check-reserved-users.sh
 run scripts/ci/check-schema.sh
 run scripts/ci/check-option-docs.sh
 run scripts/ci/check-fixtures.sh

@@ -100,7 +100,7 @@ fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
             Some("ASUS support needs an ASUS laptop, not a QEMU guest")
         }
         ("/user/name", _) if negated => {
-            Some("root and nobody are each a NixOS account; pick another login name")
+            Some("this name is a NixOS account; pick another login name")
         }
         _ => None,
     }
