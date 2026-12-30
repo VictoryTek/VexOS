@@ -12,6 +12,8 @@ CI builds every system it evaluates. No hosted binary cache exists, so a machine
 
 Each role has a VM test. A feature lands with a VM test that exercises it. The installer has an end-to-end VM test. An upgrade test installs the last release, updates it to the candidate, and checks that it boots and its services answer.
 
+A pull request or push to `main` that changes only files under `docs/` or ending in `.md` skips the VM tests (`scripts/ci/docs-only.sh`). Release tags and manual runs always run them.
+
 ## Consequences
 
 - Runtime breakage shows up in CI instead of on a machine.
