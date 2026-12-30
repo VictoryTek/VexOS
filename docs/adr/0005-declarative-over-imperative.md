@@ -1,6 +1,6 @@
 # 0005. Declarative configuration over imperative fix-ups
 
-Status: accepted
+Status: accepted. The home-manager clause is superseded by [0023](0023-gnome-desktop-baseline.md) and [0026](0026-desktop-packages-and-browsers.md). GNOME, browsers and shell settings use system configuration.
 
 ## Context
 
