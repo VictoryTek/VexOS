@@ -79,9 +79,11 @@ echo 'See [0019](0030-first.md).' >"$adr/reference.md"
 expect_fail "doc-refs on a bare number link" "ambiguous ADR 0019" \
   "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
 
-echo 'See ADRs 0019 and 0028.' >"$adr/reference.md"
-expect_fail "doc-refs on an ambiguous plural citation" "ambiguous ADR 0019" \
-  "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
+for citation in 'ADRs 0019 and 0028' 'ADRs 0028 and 0019'; do
+  echo "See $citation." >"$adr/reference.md"
+  expect_fail "doc-refs on $citation" "ambiguous ADR 0019" \
+    "$repo/scripts/ci/check-doc-refs.sh" "$adr/reference.md"
+done
 
 touch "$adr/0019-boot-loader.md"
 echo 'See [ADR 0019-gpu-modules](0019-boot-loader.md).' >"$adr/reference.md"

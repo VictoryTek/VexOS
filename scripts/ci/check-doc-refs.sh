@@ -52,7 +52,7 @@ for f in "${files[@]}"; do
   if [[ "$f" == */adr/README.md || "$f" == adr/README.md ]]; then
     check_index "$f"
   fi
-  if grep -nE '((^|[^[:alnum:]])ADRs?[ -]|\[)0019([^[:alnum:]-]|$)' "$f" >&2; then
+  if grep -nE '((^|[^[:alnum:]])ADRs?[ -]([0-9]{4}(, | and ))*|\[)0019([^[:alnum:]-]|$)' "$f" >&2; then
     echo "doc-refs: $f has an ambiguous ADR 0019, use the full filename stem" >&2
     missing=$((missing + 1))
   fi
