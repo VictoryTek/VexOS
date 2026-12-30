@@ -163,7 +163,7 @@ mv "$work/docs/a.nix" "$work/core/a.nix"
 echo pr >>"$work/README.md"
 docs_commit pr
 docs_git switch -q -
-docs_git checkout -q pr -- core docs/a.nix 2>/dev/null || docs_git checkout -q pr -- core
+docs_git checkout -q pr -- core
 docs_git rm -q --ignore-unmatch docs/a.nix
 docs_commit "same code edit on the base"
 docs_git switch -qc merged
