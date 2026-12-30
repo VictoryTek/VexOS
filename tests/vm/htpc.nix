@@ -27,7 +27,24 @@ pkgs.testers.runNixOSTest {
   testScript = ''
     ${builtins.readFile ./common.py}
     start_all()
-    machine.wait_for_unit("multi-user.target")
+
+    # Past 10s between the session and display registration, GDM's timed Plymouth
+    # quit switches to the empty VT1 and puts a greeter there.
+    with subtest("a shell slow to come up does not leave the greeter in front"):
+        late = machine.succeed("""timeout 300 sh -c '
+            until journalctl -b | grep -q "Registering session with GDM"; do sleep 0.2; done
+            pkill -STOP -u vex -f gnome-shell
+            journalctl -b | grep "Registering display with GDM" || true
+            sleep 15
+            pkill -CONT -u vex -f gnome-shell
+        '""")
+        assert not late, f"gnome-shell was paused too late to test anything: {late}"
+        machine.wait_for_unit("multi-user.target")
+        machine.wait_until_succeeds("journalctl -b | grep -q 'Registering display with GDM'")
+        machine.sleep(10)
+        sessions = machine.succeed("loginctl list-sessions --no-legend")
+        assert "gdm-greeter" not in sessions, sessions
+
     cec.wait_for_unit("multi-user.target")
 
     with subtest("the role runs the LTS kernel and logs the user in"):

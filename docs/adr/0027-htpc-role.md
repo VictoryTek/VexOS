@@ -23,6 +23,8 @@ This adds a role, `profiles/htpc/`, and one flake input, `inputs.vextheater`, wh
 - Every HTPC build compiles VexTheater from source until a binary cache holds it.
 - Auto-login means the machine's physical console is open to anyone at the keyboard; the lock screen still applies after a lock, and SSH stays key-only ([ADR 0022](0022-network-settings.md)).
 
+- GDM's Plymouth handoff is unreliable with auto-login: a shell that takes over 10 seconds to draw ends up behind a greeter. `core/gnome.nix` therefore quits Plymouth before GDM starts whenever auto-login is on, and the boot splash stays frozen until the shell draws, or on VT1 if GDM never starts (other VTs and SSH still work).
+
 ## Enforced by
 
-Fixtures `htpc-qemu`, `htpc-cec` and `htpc-nvidia` (NVIDIA on metal, so both unfree allowances apply at once) evaluated by `scripts/ci/eval-systems.sh`; the `vm-htpc` test waits for the primary user's active Wayland session and running VexTheater user service, then checks the launcher config, the home-key shortcut, the Fire TV hwdb rule, the CEC unit and the LTS kernel; `scripts/ci/lint.sh` requires this record to name `profiles/htpc/` and `inputs.vextheater` and checks the profile's disk layout; `check-schema.sh` and `check-option-docs.sh` keep the schema and option docs equal to the declaration.
+Fixtures `htpc-qemu`, `htpc-cec` and `htpc-nvidia` (NVIDIA on metal, so both unfree allowances apply at once) evaluated by `scripts/ci/eval-systems.sh`; the `vm-htpc` test pauses a starting shell and checks that no greeter appears, waits for the primary user's active Wayland session and running VexTheater user service, then checks the launcher config, the home-key shortcut, the Fire TV hwdb rule, the CEC unit and the LTS kernel; `scripts/ci/lint.sh` requires this record to name `profiles/htpc/` and `inputs.vextheater` and checks the profile's disk layout; `check-schema.sh` and `check-option-docs.sh` keep the schema and option docs equal to the declaration.
