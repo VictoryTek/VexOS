@@ -92,8 +92,8 @@ The proposal requires a machine-readable report as well as the preview. The prop
 | Primary user (`nimda`, uid 1000) | `users.nix` | Change | Delivered | The installer asks for a name and password. No fixed personal account or UID. |
 | Locale and timezone | `locale.nix` | Change | Delivered | `vexos.locale` and `vexos.timeZone`, set by the installer. |
 | Branding (Plymouth, logos, wallpapers, distro name) | `branding.nix`, `branding-display.nix`, `files/`, `wallpapers/` | Keep | Delivered | |
-| ntfy event notifications | `notify.nix` | Keep | Delivered | The notification client ships. Literal messages starting with `@` need a fix in [#68](https://github.com/VictoryTek/VexOS/issues/68). |
-| AppImage support | `appimage.nix` | Keep | Delivered | The handlers are configured. Boot-time registration checks are pending [#68](https://github.com/VictoryTek/VexOS/issues/68). |
+| ntfy event notifications | `notify.nix` | Keep | Delivered | The notification client ships. |
+| AppImage support | `appimage.nix` | Keep | Delivered | The desktop VM test checks the boot-time registrations. |
 | AppArmor baseline | `security.nix` | Keep | Delivered | |
 | fail2ban (desktop roles) | `security-desktop.nix` | Change | Delivered | All roles use the shared SSH jail and recidive ban. |
 | auditd ruleset (server) | `security-server.nix` | Change | Delivered | Server enables auditd by default with no custom rules loaded ([ADR 0028](adr/0028-server-role.md)). |

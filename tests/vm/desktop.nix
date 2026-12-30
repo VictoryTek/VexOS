@@ -137,6 +137,8 @@ pkgs.testers.runNixOSTest {
     with subtest("vexos-notify does nothing without a topic, AppImages are handled"):
         machine.succeed("vexos-notify 'hello'")
         machine.succeed("command -v appimage-run")
+        for name in ["appimage_type_1", "appimage_type_2"]:
+            machine.succeed(f"grep -qx enabled /proc/sys/fs/binfmt_misc/{name}")
         machine.succeed("systemctl cat nix-gc.service | sed -n 's/^ExecStart=//p' | xargs grep -q -- '--delete-older-than 14d'")
         machine.succeed("systemctl cat nix-gc.service | grep -q 'journalctl --vacuum-time=14d'")
         machine.succeed("systemctl cat notify-failure@x.service | grep -q 'vexos-notify'")
