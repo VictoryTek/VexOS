@@ -2,7 +2,7 @@
 # CI and preflight cover the same checks (docs/ci.md): the workflow and
 # preflight each run every group of scripts/ci/checks.sh, the workflow runs no
 # other check script, and it builds every VM test the flake has, each of which
-# docs/ci.md and AGENTS.md also name. Commented-out lines do not count.
+# docs/ci.md and AGENTS.md also name. Comments do not count.
 #
 #   scripts/ci/check-ci-coverage.sh [WORKFLOW DOC PREFLIGHT]
 set -euo pipefail
@@ -18,13 +18,13 @@ fail() {
   status=1
 }
 
-# active FILE: its lines without the commented ones.
+# active FILE: its lines without comments, whole or trailing.
 active() {
-  grep -v '^[[:space:]]*#' "$1"
+  sed -E 's/(^|[[:space:]])#.*//' "$1"
 }
 
-mapfile -t groups < <(sed -n 's/^    \([a-z]*\)) .*;;$/\1/p' "$repo/scripts/ci/checks.sh")
-((${#groups[@]})) || fail "found no group in scripts/ci/checks.sh"
+mapfile -t groups < <("$repo/scripts/ci/checks.sh" --list)
+((${#groups[@]})) || fail "scripts/ci/checks.sh lists no group"
 preflight_groups=" $(active "$preflight" | sed -n 's|.*ci/checks\.sh"\{0,1\} ||p' | tr '\n' ' ')"
 for group in "${groups[@]}"; do
   grep -qE "run: scripts/ci/checks\.sh ([a-z]+ )*$group( |\$)" <<<"$(active "$workflow")" ||

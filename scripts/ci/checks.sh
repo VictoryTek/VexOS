@@ -3,17 +3,20 @@
 # both.
 #
 #   scripts/ci/checks.sh GROUP...   static, eval or vexctl
+#   scripts/ci/checks.sh --list     the group names, one per line
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
+
+groups=(static eval vexctl)
 
 run() {
   echo "== $*"
   "$@"
 }
 
-static() {
+group_static() {
   local nix_files sh_files
   mapfile -t nix_files < <(git ls-files --cached --others --exclude-standard '*.nix')
   mapfile -t sh_files < <(git ls-files --cached --others --exclude-standard 'scripts/*.sh')
@@ -34,31 +37,31 @@ static() {
 }
 
 # Each GPU display check fails at evaluation, so eval-systems.sh is its gate.
-eval_group() {
+group_eval() {
   run scripts/ci/eval-systems.sh
   run nix build --no-link .#checks.x86_64-linux.craft-apps .#checks.x86_64-linux.brave-origin
   run scripts/ci/check-cache.sh
   run scripts/ci/check-template.sh
 }
 
-vexctl() {
+group_vexctl() {
   # CI has no other record of a failed build than this log.
   run nix build --no-link ${CI:+--print-build-logs} \
     .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint
 }
 
 (($#)) || {
-  echo "usage: checks.sh static|eval|vexctl..." >&2
+  echo "usage: checks.sh GROUP..." >&2
   exit 2
 }
+if [[ "$1" == --list ]]; then
+  printf '%s\n' "${groups[@]}"
+  exit 0
+fi
 for group in "$@"; do
-  case "$group" in
-    static) static ;;
-    eval) eval_group ;;
-    vexctl) vexctl ;;
-    *)
-      echo "checks: unknown group '$group'" >&2
-      exit 2
-      ;;
-  esac
+  [[ " ${groups[*]} " == *" $group "* ]] || {
+    echo "checks: unknown group '$group'" >&2
+    exit 2
+  }
+  "group_$group"
 done

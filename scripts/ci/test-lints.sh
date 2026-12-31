@@ -135,6 +135,10 @@ sed 's/^\( *\)\(run: .*vm-htpc\)/\1# \2/' "$ci" >"$scratch/ci-off-vm.yml"
 coverage_case "a commented-out VM test" "vm-htpc" "$scratch/ci-off-vm.yml" "$ci_doc"
 sed 's/ eval vexctl$/ vexctl/' "$repo/scripts/preflight.sh" >"$scratch/preflight.sh"
 coverage_case "a preflight missing a check group" "group eval" "$ci" "$ci_doc" "$scratch/preflight.sh"
+sed 's/ vexctl$/ # vexctl/' "$repo/scripts/preflight.sh" >"$scratch/preflight-inline.sh"
+coverage_case "a group named only in a comment" "group vexctl" "$ci" "$ci_doc" "$scratch/preflight-inline.sh"
+sed 's/\(run: .*\)\.#checks\.x86_64-linux\.vm-htpc/\1.#other # .#checks.x86_64-linux.vm-htpc/' "$ci" >"$scratch/ci-inline.yml"
+coverage_case "a VM test named only in a comment" "vm-htpc" "$scratch/ci-inline.yml" "$ci_doc"
 
 # A system that enables Docker or a non-Podman OCI backend must not evaluate
 # (docs/adr/0001-podman-only-container-runtime.md).
