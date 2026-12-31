@@ -128,29 +128,55 @@ fn is_complete(snapshot: &Value) -> bool {
         .is_some_and(|t| t.iter().any(|t| t == COMPLETE))
 }
 
-/// The mount points listed in a mountinfo file.
-fn mount_points(mountinfo: &str) -> Vec<PathBuf> {
+struct Mount {
+    point: PathBuf,
+    /// The device or share mounted there.
+    source: String,
+}
+
+fn parse_mounts(mountinfo: &str) -> Vec<Mount> {
     mountinfo
         .lines()
-        .filter_map(|l| l.split(' ').nth(4))
-        .map(|p| PathBuf::from(p.replace("\\040", " ")))
+        .filter_map(|l| {
+            let (before, after) = l.split_once(" - ")?;
+            Some(Mount {
+                point: before.split(' ').nth(4)?.replace("\\040", " ").into(),
+                source: after.split(' ').nth(1)?.to_string(),
+            })
+        })
         .collect()
 }
 
-/// The mount point of the filesystem that holds `path`.
-fn mounted_on(mounts: &[PathBuf], path: &Path) -> PathBuf {
+/// The mount that holds `path`; of two on one point, the later one is on top.
+fn mounted_on<'a>(mounts: &'a [Mount], path: &Path) -> Option<&'a Mount> {
     mounts
         .iter()
-        .filter(|m| path.starts_with(m))
-        .max_by_key(|m| m.components().count())
-        .cloned()
-        .unwrap_or_else(|| PathBuf::from("/"))
+        .filter(|m| path.starts_with(&m.point))
+        .max_by_key(|m| m.point.components().count())
 }
 
-fn read_mounts(cx: &Host) -> Result<Vec<PathBuf>> {
+/// Whether `path` is kept on the disk `/` is on, as a btrfs subvolume of it is.
+fn on_system_disk(mounts: &[Mount], path: &Path) -> bool {
+    let root = mounted_on(mounts, Path::new("/")).map(|m| &m.source);
+    mounted_on(mounts, path).map(|m| &m.source) == root
+}
+
+fn read_mounts(cx: &Host) -> Result<Vec<Mount>> {
     let text = fs::read_to_string(&cx.mountinfo)
         .with_context(|| format!("cannot read {}", cx.mountinfo.display()))?;
-    Ok(mount_points(&text))
+    Ok(parse_mounts(&text))
+}
+
+/// Fail when a declared mount the service's data is on is not mounted.
+fn require_mounted(mounts: &[Mount], service: &Service) -> Result<()> {
+    let missing = service
+        .mounts
+        .iter()
+        .find(|wanted| !mounts.iter().any(|m| m.point == **wanted));
+    if let Some(m) = missing {
+        bail!("{} is not mounted", m.display());
+    }
+    Ok(())
 }
 
 /// Holds off a second backup or restore until dropped.
@@ -174,14 +200,11 @@ pub fn init(cfg: &Config, cx: &Host) -> Result<()> {
         .repository
         .strip_prefix("local:")
         .unwrap_or(&cfg.repository);
-    if local.starts_with('/') {
-        let mounts = read_mounts(cx)?;
-        if mounted_on(&mounts, Path::new(local)) == Path::new("/") {
-            bail!(
-                "{local} is on the system disk, where a backup is lost with the disk; \
-                 mount the backup disk or share first"
-            );
-        }
+    if local.starts_with('/') && on_system_disk(&read_mounts(cx)?, Path::new(local)) {
+        bail!(
+            "{local} is on the system disk, where a backup is lost with the disk; \
+             mount the backup disk or share first"
+        );
     }
     system::run(&cfg.restic(&["init"]), cx.json)
 }
@@ -222,10 +245,7 @@ fn save(cfg: &Config, cx: &Host, name: &str, service: &Service) -> Result<()> {
     // Units an earlier run could not start again come first, so that their
     // names are not overwritten.
     start_stopped(cx)?;
-    let mounted = read_mounts(cx)?;
-    if let Some(m) = service.mounts.iter().find(|m| !mounted.contains(m)) {
-        bail!("{} is not mounted, so nothing is backed up", m.display());
-    }
+    require_mounted(&read_mounts(cx)?, service)?;
     for file in &service.required {
         if !fs::metadata(file).is_ok_and(|m| m.len() > 0) {
             bail!(
@@ -354,14 +374,15 @@ pub fn restore(
         format!("the repository has no complete backup '{wanted}' of {name}; see `vex backups`")
     })?;
     let mounts = read_mounts(cx)?;
+    require_mounted(&mounts, service)?;
     for dir in &service.paths {
         if !dir.is_dir() {
             bail!("{} is not a directory: enable {name} first", dir.display());
         }
-        if let Some(m) = mounts.iter().find(|m| m.starts_with(dir)) {
+        if let Some(m) = mounts.iter().find(|m| m.point.starts_with(dir)) {
             bail!(
                 "{} is a mount point, so the data cannot be swapped",
-                m.display()
+                m.point.display()
             );
         }
     }
@@ -417,10 +438,21 @@ pub fn restore(
             .with_context(|| format!("the old data stays in {}", staged.display()))?;
         aside.push(old);
     }
-    units(cx, "start", &service.units)?;
-    for command in &service.apply {
-        system::run(command, cx.json)?;
-    }
+    // The data is restored by now: a failure says where the old data is.
+    units(cx, "start", &service.units)
+        .and_then(|()| {
+            service
+                .apply
+                .iter()
+                .try_for_each(|c| system::run(c, cx.json))
+        })
+        .with_context(|| {
+            let old: Vec<String> = aside.iter().map(|p| p.display().to_string()).collect();
+            format!(
+                "{name} is restored, and the data it had is in {}, but",
+                old.join(" and ")
+            )
+        })?;
     Ok((snapshot, aside))
 }
 
@@ -449,15 +481,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_path_belongs_to_its_deepest_mount() {
-        let info = "22 1 0:1 / / rw - ext4 /dev/vda rw\n\
-                    40 22 0:2 / /mnt/backup rw - ext4 /dev/vdb rw\n\
-                    41 22 0:3 / /mnt/with\\040space rw - ext4 /dev/vdc rw";
-        let mounts = mount_points(info);
-        let on = |p: &str| mounted_on(&mounts, Path::new(p));
-        assert_eq!(on("/mnt/backup/restic"), Path::new("/mnt/backup"));
-        assert_eq!(on("/mnt/backup2/restic"), Path::new("/"));
-        assert_eq!(on("/mnt/with space/r"), Path::new("/mnt/with space"));
+    fn a_path_is_on_the_disk_of_its_deepest_mount() {
+        let mounts = parse_mounts(
+            "22 1 0:1 /@ / rw - btrfs /dev/vda2 rw\n\
+             23 22 0:2 /@home /home rw - btrfs /dev/vda2 rw\n\
+             40 22 0:3 / /mnt/backup rw - ext4 /dev/vdb rw\n\
+             41 22 0:4 / /mnt/with\\040space rw shared:1 - ext4 /dev/vdc rw",
+        );
+        let on_system = |p: &str| on_system_disk(&mounts, Path::new(p));
+        assert!(!on_system("/mnt/backup/restic"));
+        assert!(!on_system("/mnt/with space/r"));
+        assert!(on_system("/mnt/backup2/restic"));
+        assert!(on_system("/home/me/restic"));
     }
 
     #[test]

@@ -1765,6 +1765,10 @@ fn a_missing_declared_mount_is_not_backed_up() {
     let info = "1 0 0:1 / / rw - ext4 a rw\n2 1 0:2 / /srv/data rw - ext4 b rw\n";
     fs::write(m.path("mountinfo"), info).unwrap();
     assert!(m.run(&["now"]).status.success());
+    fs::write(m.path("mountinfo"), "1 0 0:1 / / rw - ext4 a rw\n").unwrap();
+    fs::write(m.path("calls"), "").unwrap();
+    assert_eq!(m.run(&["restore", "app"]).status.code(), Some(1));
+    assert!(!m.calls().contains("systemctl stop"), "{}", m.calls());
 }
 
 #[test]
@@ -1806,4 +1810,8 @@ fn restore_runs_what_makes_the_server_read_the_files() {
     m.set("apply", serde_json::json!([["systemctl", "reload", "app"]]));
     assert!(m.run(&["restore", "app"]).status.success());
     assert!(m.calls().contains("systemctl reload app"), "{}", m.calls());
+    m.set("apply", serde_json::json!([["false"]]));
+    let v = json_out(&m.run(&["restore", "app"]));
+    let message = v["errors"][0]["message"].as_str().unwrap();
+    assert!(message.contains(".aside."), "{message}");
 }

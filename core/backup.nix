@@ -91,6 +91,15 @@ in
 
       programs.vex.fragments = [ ./backup.just ];
 
+      # systemd only warns about a timer it cannot read, and backups would stop
+      # without a notice.
+      system.checks = lib.optional (cfg.schedule != null) (
+        pkgs.runCommand "vexos-backup-schedule" { } ''
+          ${config.systemd.package}/bin/systemd-analyze calendar ${lib.escapeShellArg cfg.schedule}
+          touch $out
+        ''
+      );
+
       systemd.services.vexos-backup = {
         description = "Back up the services' data";
         wants = [ "network-online.target" ];
