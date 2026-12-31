@@ -282,6 +282,27 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # Every service builds next to a desktop session, which configures some of the
+  # same daemons, such as Samba for the file manager.
+  serviceDisplayChecks =
+    let
+      options = (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos;
+      system = mkVexosSystem {
+        hardware = ../tests/stub-hardware.nix;
+        state = minimalState "server" // {
+          services = lib.mapAttrs (_: _: { enable = true; }) options.services;
+        };
+      };
+    in
+    {
+      services-display =
+        builtins.seq system.config.system.build.toplevel.drvPath
+          nixpkgs.legacyPackages.x86_64-linux.runCommand
+          "services-display"
+          { }
+          "touch $out";
+    };
+
   # A share gid NixOS already uses goes to the group that owns it, and only a
   # free one gets the media group.
   shareGidChecks =
@@ -473,6 +494,7 @@ in
     reservedUserNames
     isolationChecks
     gpuDisplayChecks
+    serviceDisplayChecks
     gliffUnlockChecks
     shareGidChecks
     secretPathChecks

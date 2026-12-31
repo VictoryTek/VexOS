@@ -1,0 +1,63 @@
+# Cockpit, the web interface for administering the machine, with the Navigator,
+# File Sharing and Identities plugins (docs/adr/0017-service-catalog.md). Its
+# logins are the machine's own. tests/vm/services.nix runs it.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.services.cockpit;
+  webPort = 9090;
+in
+{
+  config = lib.mkIf config.vexos.services.cockpit.enable {
+    services.cockpit = {
+      enable = true;
+      port = webPort;
+      plugins = pkgs.callPackage ./plugins.nix { };
+    };
+
+    # The NixOS module always sets Origins to localhost, and Cockpit then
+    # refuses the session of a browser on another machine. Without the setting it
+    # accepts the address the browser used. Origins added here by local.nix,
+    # for a proxy, keep the module's list.
+    environment.etc."cockpit/cockpit.conf".source = lib.mkForce (
+      (pkgs.formats.ini { }).generate "cockpit.conf" (
+        cfg.settings
+        // {
+          WebService =
+            if lib.length cfg.allowed-origins > 1 then
+              cfg.settings.WebService
+            else
+              removeAttrs cfg.settings.WebService [ "Origins" ];
+        }
+      )
+    );
+
+    # File Sharing keeps SMB shares in Samba's registry and NFS exports in
+    # /etc/exports.d, both written at run time.
+    services.samba = {
+      enable = true;
+      smbd.enable = true;
+      nmbd.enable = false;
+      winbindd.enable = false;
+      settings.global = {
+        include = "registry";
+        "server role" = "standalone";
+        "smb ports" = 445;
+      };
+    };
+    # File Sharing shows and restarts the server by the name Debian gives it.
+    systemd.services.samba-smbd.aliases = [ "smbd.service" ];
+    services.nfs.server.enable = true;
+    systemd.tmpfiles.rules = [ "d /etc/exports.d 0755 root root -" ];
+
+    networking.firewall.allowedTCPPorts = [
+      webPort
+      445
+      2049
+    ];
+  };
+}

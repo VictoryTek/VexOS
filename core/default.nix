@@ -26,6 +26,7 @@
     ./shell.nix
     ./storage-remote.nix
     ./security.nix
+    ./services/cockpit
     ./services/dockhand.nix
     ./system.nix
     ./users.nix

@@ -180,7 +180,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Portainer | `server/portainer.nix` | Drop | Dropped | Not used. |
 | Dockhand | `server/dockhand.nix` | Keep | Delivered | [`vexos.services.dockhand.enable`](../core/services/dockhand.nix): port 8073, login off until turned on in Dockhand. `vm-services` tests it. |
 | Arcane | `server/arcane.nix` | Drop | Dropped | Not used. |
-| Cockpit + plugins (Navigator, File Sharing, Identities) | `server/cockpit.nix`, `pkgs/cockpit-navigator`, `pkgs/cockpit-file-sharing`, `pkgs/cockpit-identities` | Keep | Pending [#32](https://github.com/VictoryTek/VexOS/issues/32) | Full server admin UI; more than a container UI. |
+| Cockpit + plugins (Navigator, File Sharing, Identities) | `server/cockpit.nix`, `pkgs/cockpit-navigator`, `pkgs/cockpit-file-sharing`, `pkgs/cockpit-identities` | Keep | Done: `vexos.services.cockpit.enable` | Full server admin UI; more than a container UI. |
 
 ### Monitoring and logs
 

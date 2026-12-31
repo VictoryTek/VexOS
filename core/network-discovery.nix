@@ -8,7 +8,8 @@
     services.samba = {
       enable = true;
       nmbd.enable = false;
-      smbd.enable = false;
+      # Cockpit's File Sharing turns the server on.
+      smbd.enable = lib.mkDefault false;
       winbindd.enable = false;
       settings.global = {
         workgroup = "WORKGROUP";
