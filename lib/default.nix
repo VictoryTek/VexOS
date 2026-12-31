@@ -203,6 +203,54 @@ let
       )
     ) probes;
 
+  # Jellyfin can open the GPU, and its drivers are there, on every GPU with a
+  # display and without one.
+  jellyfinGpuChecks = lib.listToAttrs (
+    map
+      (
+        { gpu, display }:
+        let
+          c =
+            (mkVexosSystem {
+              hardware = ../tests/stub-hardware.nix;
+              state = minimalState "server" // {
+                inherit gpu display;
+                services.jellyfin.enable = true;
+              };
+            }).config;
+          name = "jellyfin-gpu-${gpu}-${if display then "display" else "headless"}";
+          ok =
+            lib.all (g: lib.elem g c.users.users.jellyfin.extraGroups) [
+              "render"
+              "video"
+            ]
+            && (gpu == "none" || c.hardware.graphics.enable);
+        in
+        lib.nameValuePair name (
+          if ok then
+            builtins.seq c.system.build.toplevel.drvPath (
+              nixpkgs.legacyPackages.x86_64-linux.runCommand name { } "touch $out"
+            )
+          else
+            throw "${name}: Jellyfin lacks the GPU's groups or drivers"
+        )
+      )
+      (
+        lib.cartesianProduct {
+          gpu = [
+            "none"
+            "amd"
+            "nvidia"
+            "intel"
+          ];
+          display = [
+            true
+            false
+          ];
+        }
+      )
+  );
+
   # gliff may unlock a locked screen only where SSH refuses passwords
   # (docs/adr/0024-gliff-remote-desktop.md). `want` is the unlock setting of a
   # system that builds, "refused" for one gliff's assertion stops, and null
@@ -340,18 +388,27 @@ let
                     inherit gid;
                   }
                 ];
+                services.jellyfin.enable = true;
               };
             }).config;
           owners = lib.attrNames (lib.filterAttrs (_: g: g.gid == gid) c.users.groups);
         in
         lib.nameValuePair "share-gid-${name}" (
-          if owners == [ group ] then
+          if
+            owners == [ group ]
+            # Jellyfin reads the share through `media` or `users` only.
+            &&
+              lib.elem group c.users.users.jellyfin.extraGroups == lib.elem group [
+                "media"
+                "users"
+              ]
+          then
             # Fails on a system that does not build.
             builtins.seq c.system.build.toplevel.drvPath (
               nixpkgs.legacyPackages.x86_64-linux.runCommand "share-gid-${name}" { } "touch $out"
             )
           else
-            throw "share gid ${toString gid}: owned by ${builtins.toJSON owners}, want ${group}"
+            throw "share gid ${toString gid}: owned by ${builtins.toJSON owners}, want ${group}, with Jellyfin in ${builtins.toJSON c.users.users.jellyfin.extraGroups}"
         );
     in
     lib.mapAttrs' check cases;
@@ -495,6 +552,7 @@ in
     isolationChecks
     gpuDisplayChecks
     serviceDisplayChecks
+    jellyfinGpuChecks
     gliffUnlockChecks
     shareGidChecks
     secretPathChecks
