@@ -4,10 +4,11 @@
 {
   config = lib.mkIf config.vexos.services.uptime-kuma.enable {
     # The NixOS module keeps the data in /var/lib/uptime-kuma and listens on
-    # the machine only; "::" is every address, IPv4 included.
+    # the machine only; an empty HOST is every address. Uptime Kuma logs an
+    # error for "::".
     services.uptime-kuma = {
       enable = true;
-      settings.HOST = "::";
+      settings.HOST = "";
     };
 
     networking.firewall.allowedTCPPorts = [ 3001 ];
