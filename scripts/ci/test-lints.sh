@@ -112,9 +112,9 @@ fi
 # CI and preflight share scripts/ci/checks.sh, and every VM test is both run by
 # CI and documented. Each broken copy of the real files must be rejected.
 coverage_case() {
-  local what="$1" pattern="$2" workflow="$3" doc="$4"
+  local what="$1" pattern="$2" workflow="$3" doc="$4" preflight="${5:-$repo/scripts/preflight.sh}"
   expect_fail "CI coverage check on $what" "$pattern" \
-    "$repo/scripts/ci/check-ci-coverage.sh" "$workflow" "$doc"
+    "$repo/scripts/ci/check-ci-coverage.sh" "$workflow" "$doc" "$preflight"
 }
 ci="$repo/.github/workflows/ci.yml"
 ci_doc="$repo/docs/ci.md"
@@ -129,6 +129,12 @@ coverage_case "a document missing a VM test" "vm-server" "$ci" "$scratch/no-vm.m
 coverage_case "a workflow running a check of its own" "scripts/ci/lint.sh" "$scratch/ci-direct.yml" "$ci_doc"
 sed '/checks\.sh eval/d' "$ci" >"$scratch/ci-no-group.yml"
 coverage_case "a workflow missing a check group" "checks.sh eval" "$scratch/ci-no-group.yml" "$ci_doc"
+sed 's/^\( *\)\(run: .*checks\.sh eval\)/\1# \2/' "$ci" >"$scratch/ci-off-group.yml"
+coverage_case "a commented-out check group" "checks.sh eval" "$scratch/ci-off-group.yml" "$ci_doc"
+sed 's/^\( *\)\(run: .*vm-htpc\)/\1# \2/' "$ci" >"$scratch/ci-off-vm.yml"
+coverage_case "a commented-out VM test" "vm-htpc" "$scratch/ci-off-vm.yml" "$ci_doc"
+sed 's/ eval vexctl$/ vexctl/' "$repo/scripts/preflight.sh" >"$scratch/preflight.sh"
+coverage_case "a preflight missing a check group" "group eval" "$ci" "$ci_doc" "$scratch/preflight.sh"
 
 # A system that enables Docker or a non-Podman OCI backend must not evaluate
 # (docs/adr/0001-podman-only-container-runtime.md).

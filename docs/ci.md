@@ -5,7 +5,7 @@
 | Group | Checks | CI job |
 |---|---|---|
 | `static` | Format, shellcheck, lints and their broken trees, CI coverage, documentation links, generated files, fixtures, release pin, installer release choice, recipes | Static checks |
-| `eval` | Every fixture and flake check evaluates, including the GPU display checks; app bundle IDs, binary cache settings, installed template | Evaluate systems and template |
+| `eval` | Every fixture and flake check evaluates (`vm-desktop` and `vm-secrets` excepted), including the GPU display checks; app bundle IDs, binary cache settings, installed template | Evaluate systems and template |
 | `vexctl` | Build, tests, rustfmt, clippy | vexctl tests and lints |
 
 Run one group with `scripts/ci/checks.sh <group>`.
@@ -52,7 +52,7 @@ scripts/ci/blast-radius.sh origin/main
 
 ### Release tag
 
-`.github/workflows/release.yml` runs all of the above on a `v*` tag, after checking the tag against the version:
+On a `v*` tag `.github/workflows/release.yml` checks the tag against the version, then runs the CI workflow with the fixture builds and VM tests:
 
 ```sh
 scripts/ci/check-release.sh --tag v<version>
@@ -60,4 +60,4 @@ scripts/ci/check-release.sh --tag v<version>
 
 ## Enforced by
 
-`scripts/ci/check-ci-coverage.sh` fails when the workflow misses a group, runs a check script of its own, or a `vm-` check of the flake is missing from the workflow, this file or `AGENTS.md`. Not enforced: a check written directly into the workflow as a command rather than a script.
+`scripts/ci/check-ci-coverage.sh` fails when the workflow or preflight misses a group, the workflow runs a check script of its own, or a `vm-` check of the flake is missing from the workflow, this file or `AGENTS.md`. Not enforced: a check written directly into the workflow as a command rather than a script.
