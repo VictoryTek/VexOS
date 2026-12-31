@@ -316,7 +316,13 @@ in
 
     # One `<name>.enable` bool per server service, added by the service's own
     # declaration. The names here are the catalog `vexctl service` reads.
-    services = { };
+    services = {
+      dockhand.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run Dockhand, a web interface for the Podman containers, on port 8073. Its login is off until turned on in its settings, and anyone who reaches it then controls the machine. Free for personal use; businesses need a licence.";
+      };
+    };
 
     user = {
       name = mkOption {

@@ -152,7 +152,7 @@ The [GNOME baseline](adr/0023-gnome-desktop-baseline.md) and [package policies](
 
 ## 8. Server services
 
-The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-catalog.md) defines `vexos.services.<name>.enable` in Nix and `services.<name>.enable` in JSON. The [schema](../schema/vexos.schema.json) currently contains an empty catalog. The server role enables no catalog services. Podman is shared infrastructure.
+The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-catalog.md) defines `vexos.services.<name>.enable` in Nix and `services.<name>.enable` in JSON. The [schema](../schema/vexos.schema.json) lists the catalog. The server role enables no catalog services. Podman is shared infrastructure.
 
 ### Reverse proxy
 
@@ -178,7 +178,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Docker | `server/docker.nix`, `development.nix` | Drop | Dropped | The runtime guard rejects Docker. Volume and bind-mount migration needs a rehearsal in [#42](https://github.com/VictoryTek/VexOS/issues/42). |
 | Podman | `server/podman.nix` | Change | Delivered | [Core](../core/containers.nix) enables Podman, the Docker-compatible command and socket on every role. Desktop and server VMs test it. The catalog services below remain pending. |
 | Portainer | `server/portainer.nix` | Drop | Dropped | Not used. |
-| Dockhand | `server/dockhand.nix` | Keep | Pending [#32](https://github.com/VictoryTek/VexOS/issues/32) | Planned UI for the Podman socket. |
+| Dockhand | `server/dockhand.nix` | Keep | Delivered | [`vexos.services.dockhand.enable`](../core/services/dockhand.nix): port 8073, login off until turned on in Dockhand. `vm-services` tests it. |
 | Arcane | `server/arcane.nix` | Drop | Dropped | Not used. |
 | Cockpit + plugins (Navigator, File Sharing, Identities) | `server/cockpit.nix`, `pkgs/cockpit-navigator`, `pkgs/cockpit-file-sharing`, `pkgs/cockpit-identities` | Keep | Pending [#32](https://github.com/VictoryTek/VexOS/issues/32) | Full server admin UI; more than a container UI. |
 

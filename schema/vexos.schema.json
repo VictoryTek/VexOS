@@ -781,7 +781,19 @@
     },
     "services": {
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "dockhand": {
+          "additionalProperties": false,
+          "properties": {
+            "enable": {
+              "description": "Run Dockhand, a web interface for the Podman containers, on port 8073. Its login is off until turned on in its settings, and anyone who reaches it then controls the machine. Free for personal use; businesses need a licence.",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
       "required": [],
       "type": "object"
     },
