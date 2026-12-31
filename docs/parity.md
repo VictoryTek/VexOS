@@ -175,7 +175,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|
-| Docker | `server/docker.nix`, `development.nix` | Drop | Dropped | The runtime guard rejects Docker. Volume and bind-mount migration needs a rehearsal in [#42](https://github.com/VictoryTek/VexOS/issues/42). |
+| Docker | `server/docker.nix`, `development.nix` | Drop | Dropped | The runtime guard rejects Docker. [Moving Docker data](docker-migration.md) covers volumes and bind mounts; it needs a rehearsal in [#42](https://github.com/VictoryTek/VexOS/issues/42). |
 | Podman | `server/podman.nix` | Change | Delivered | [Core](../core/containers.nix) enables Podman, the Docker-compatible command and socket on every role. Desktop and server VMs test it. Catalog services have their own rows. |
 | Portainer | `server/portainer.nix` | Drop | Dropped | Not used. |
 | Dockhand | `server/dockhand.nix` | Keep | Delivered | [`vexos.services.dockhand.enable`](../core/services/dockhand.nix): port 8073, login off until turned on in Dockhand. `vm-services` tests it. |

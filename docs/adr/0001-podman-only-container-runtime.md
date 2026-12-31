@@ -16,7 +16,7 @@ VexOS runs every container on Podman, on every role. Podman's Docker-compatible 
 
 - One runtime path to test per container module.
 - The primary user can run rootless containers. Images and stopped containers stay until someone removes them.
-- Every running container on the current servers moves at cutover. Docker named volumes (under `/var/lib/docker/volumes`) do not carry over by themselves: each one must be copied to Podman's storage, or the module switched to a bind mount, per machine. The cutover plan for this is not settled yet; it needs its own discussion before the first server moves.
+- Every running container on the current servers moves at cutover. Docker named volumes (under `/var/lib/docker/volumes`) do not carry over by themselves: each one must be copied to Podman's storage, or the module switched to a bind mount, per machine. [Moving Docker data](../docker-migration.md) records how to copy and recover them. The cutover plan is not settled yet; it needs its own discussion before the first server moves.
 - Images or compose files that assume Docker-only features (for example Docker's own networking) may need changes.
 
 ## Enforced by
