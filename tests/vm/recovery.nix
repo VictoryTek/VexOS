@@ -91,6 +91,13 @@ pkgs.testers.runNixOSTest (
               " echo disposable-rehearsal > /root/restic-password"
           )
 
+      def check_restored(spare):
+          assert libraries(spare, login(spare)) == ["Films"]
+          spare.succeed("timeout 300 kuma http://localhost:3001 check")
+          spare.succeed('test -z "$(find /var/lib/jellyfin ! -user jellyfin -o ! -group jellyfin)"')
+          owner = spare.succeed(f"stat -c %u:%g {kuma_data}").strip()
+          spare.succeed(f'test -z "$(find {kuma_data} -printf "%U:%G\\n" | grep -vx {owner})"')
+
       old.start()
       old.wait_for_unit("multi-user.target")
       services_up(old)
@@ -140,22 +147,28 @@ pkgs.testers.runNixOSTest (
           prepare(spare)
           mount_backup_disk(spare)
           spare.succeed("tar -C /mnt/backup -xf /tmp/shared/repository.tar")
-          # A restore that cannot read the backup changes nothing.
+          # A restore that cannot read the backup changes no data.
           spare.succeed("cp /root/restic-password /root/right && echo wrong > /root/restic-password")
           spare.fail(block(spare, "Restore"))
-          spare.succeed("mv /root/right /root/restic-password")
+          spare.succeed("mv /root/right /root/restic-password && systemctl start jellyfin uptime-kuma")
           services_up(spare)
           assert request(spare, "/System/Info/Public")["StartupWizardCompleted"] is False
+          # A data directory that is a mount point is left alone, services running.
+          spare.succeed("mount --bind /var/lib/jellyfin /var/lib/jellyfin")
+          spare.fail(block(spare, "Restore"))
+          spare.succeed("umount /var/lib/jellyfin && systemctl is-active jellyfin uptime-kuma")
+          # A later snapshot without the tag, as a failed backup leaves, is passed over.
+          spare.succeed(
+              "mkdir -p /tmp/partial && RESTIC_PASSWORD_FILE=/root/restic-password restic -r /mnt/backup/restic"
+              " backup /var/lib/jellyfin/config /var/lib/private/uptime-kuma"
+          )
           spare.succeed(block(spare, "Restore"))
           services_up(spare)
+          check_restored(spare)
           # Run again, as after a mistake, it restores the same.
           spare.succeed(block(spare, "Restore"))
           services_up(spare)
-          assert libraries(spare, login(spare)) == ["Films"]
-          spare.succeed("timeout 300 kuma http://localhost:3001 check")
-          spare.succeed('test -z "$(find /var/lib/jellyfin ! -user jellyfin -o ! -group jellyfin)"')
-          owner = spare.succeed(f"stat -c %u:%g {kuma_data}").strip()
-          spare.succeed(f'test -z "$(find {kuma_data} -printf "%U:%G\\n" | grep -vx {owner})"')
+          check_restored(spare)
 
       with subtest("the restored data survives a reboot"):
           spare.shutdown()

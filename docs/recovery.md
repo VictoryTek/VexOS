@@ -42,9 +42,13 @@ test -s /var/lib/jellyfin/data/jellyfin.db
 test -s /var/lib/private/uptime-kuma/kuma.db
 trap 'systemctl start jellyfin uptime-kuma' EXIT
 systemctl stop jellyfin uptime-kuma
-restic backup /var/lib/jellyfin /var/lib/private/uptime-kuma
+run="run-$(date +%s%N)"
+restic backup --tag "$run" /var/lib/jellyfin /var/lib/private/uptime-kuma
+restic tag --tag "$run" --add complete
 END
 ```
+
+A run that could not read every file fails, but restic still saves what it got. Only a snapshot of a run that succeeded has the tag `complete`, and only those are restored.
 
 ## Restore
 
@@ -52,7 +56,7 @@ On the new install:
 
 1. Enable the services (`vex service-enable jellyfin`, `vex service-enable uptime-kuma`). This creates their users and empty data. Until the restore is done, anyone on the LAN who opens one can create its administrator, so restore straight away.
 2. Put media back where it was, or mount its share there: Jellyfin keeps each library's path.
-3. Run the block. It restores the backup beside the new data and checks it, then swaps the two and gives the files to the user the service has on this machine, whose number may differ from the old one.
+3. Run the block. It stops the services, restores the last complete backup beside the new data and checks it, then swaps the two and gives the files to the user the service has on this machine, whose number may differ from the old one. It stops if a data directory is a mount point of its own, which cannot be swapped.
 
 ```bash
 bash <<'END'
@@ -62,10 +66,13 @@ mountpoint -q /mnt/backup
 dirs=(/var/lib/jellyfin /var/lib/private/uptime-kuma)
 for dir in "${dirs[@]}"; do
   test -d "$dir"
-  rm -rf "$dir.restore"
-  restic restore "latest:$dir" --path "$dir" --target "$dir.restore" --verify
+  if mountpoint -q "$dir"; then echo "$dir is a mount point" >&2; exit 1; fi
 done
 systemctl stop jellyfin uptime-kuma
+for dir in "${dirs[@]}"; do
+  rm -rf "$dir.restore"
+  restic restore "latest:$dir" --tag complete --path "$dir" --target "$dir.restore" --verify
+done
 for dir in "${dirs[@]}"; do
   chown -R --reference="$dir" "$dir.restore"
   chmod --reference="$dir" "$dir.restore"
@@ -79,4 +86,4 @@ END
 
 4. Log in to each service and open something you know is there. Then delete the `*.aside.*` directories in `/var/lib` and `/var/lib/private`.
 
-If the block fails while restoring, nothing has changed: fix the cause and run it again. To go back to an older backup, replace `latest` with its ID from `restic snapshots`.
+If the block fails while restoring, the data has not changed and the services stay stopped: fix the cause and run it again. To go back to an older backup, replace `latest` with its ID from `restic snapshots --tag complete`.
