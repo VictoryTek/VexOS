@@ -25,6 +25,7 @@ pkgs.testers.runNixOSTest (
       system.switch.enable = true;
       specialisation.dockhand.configuration.vexos.services.dockhand.enable = true;
       specialisation.cockpit.configuration.vexos.services.cockpit.enable = true;
+      specialisation.proxy.configuration.vexos.services.nginx-proxy-manager.enable = true;
     };
 
     # Another machine on the LAN.
@@ -182,6 +183,70 @@ pkgs.testers.runNixOSTest (
           server.succeed(cockpit_on)
           server.wait_for_unit("samba-smbd.service")
           client.wait_until_succeeds(smb("get hello -") + " | grep from-server", timeout=60)
+
+      proxy_on = "/run/booted-system/specialisation/proxy/bin/switch-to-configuration test"
+      admin = f"http://{address}:81/api"
+      proxied = f"curl -sf --max-time 10 -H 'Host: app.lan' http://{address}/ | grep from-loopback"
+
+      def post(path, body, token=None):
+          auth = f" -H 'authorization: Bearer {token}'" if token else ""
+          return json.loads(client.succeed(
+              f"curl -sf --max-time 30{auth} -H 'content-type: application/json' -d '{json.dumps(body)}' {admin}/{path}"
+          ))
+
+      def status():
+          return json.loads(client.succeed(f"curl -sf --max-time 10 {admin}/"))
+
+      with subtest("Nginx Proxy Manager is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat podman-nginx-proxy-manager.service")
+          server.fail("test -e /var/lib/nginx-proxy-manager")
+          for port in (80, 81, 443):
+              check_port_closed(port)
+
+      with subtest("enabled: only HTTP, HTTPS and the web interface answer on the LAN"):
+          before = listeners()
+          server.succeed(proxy_on)
+          server.wait_for_unit("podman-nginx-proxy-manager.service")
+          client.wait_until_succeeds(f"curl -sf --max-time 10 {admin}/", timeout=600)
+          new = public_ports(listeners() - before)
+          # 3000 is the backend behind the web interface; the firewall keeps it in.
+          assert new == {80, 81, 443, 3000}, new
+          assert reachable(new) == {80, 81, 443}, reachable(new)
+
+      with subtest("no login is preset: the first visitor creates the administrator"):
+          assert not status()["setup"], status()
+          post("users", {
+              "name": "Admin", "nickname": "Admin", "email": "admin@example.org",
+              "auth": {"type": "password", "secret": "correct-horse-battery"},
+          })
+          assert status()["setup"], status()
+
+      with subtest("a proxy host forwards to a service on the server's loopback"):
+          server.succeed("mkdir -p /tmp/app && echo from-loopback > /tmp/app/index.html")
+          server.succeed("systemd-run --collect --unit=app ${pkgs.python3}/bin/python3 -m http.server 8999 --bind 127.0.0.1 -d /tmp/app")
+          token = post("tokens", {"identity": "admin@example.org", "secret": "correct-horse-battery"})["token"]
+          post("nginx/proxy-hosts", {
+              "domain_names": ["app.lan"], "forward_scheme": "http",
+              "forward_host": "127.0.0.1", "forward_port": 8999,
+          }, token)
+          client.wait_until_succeeds(proxied, timeout=60)
+
+      with subtest("disabled: no listener, closed ports, data kept"):
+          server.succeed(off)
+          server.fail("systemctl cat podman-nginx-proxy-manager.service")
+          server.fail("ss -ltnH | grep -qE ':(80|81|443|3000) '")
+          server.fail("docker container exists nginx-proxy-manager")
+          server.succeed("test -s /var/lib/nginx-proxy-manager/data/database.sqlite")
+          for port in (80, 81, 443):
+              check_port_closed(port)
+
+      with subtest("enabled again: the administrator and the proxy host are still there"):
+          server.succeed(proxy_on)
+          client.wait_until_succeeds(proxied, timeout=300)
+          # nginx forwards before the backend of the web interface is up.
+          client.wait_until_succeeds(f"curl -sf --max-time 10 {admin}/", timeout=300)
+          assert status()["setup"], status()
     '';
   }
 )

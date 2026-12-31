@@ -57,6 +57,14 @@ in
     # (nfsdcld spins on its closed pipe), so it stays at its default. The kernel
     # checks an export's client list for both.
     systemd.tmpfiles.rules = [ "d /etc/exports.d 0755 root root -" ];
+    # The NFS server unregisters from rpcbind as it stops, so it has to stop
+    # first, or disabling Cockpit can hang for minutes while nfsdcld logs a
+    # broken pipe in a tight loop. A switch stops units one by one in no set
+    # order: the requirement makes the stop of rpcbind take the server with it.
+    systemd.services.nfs-server = {
+      requires = [ "rpcbind.service" ];
+      after = [ "rpcbind.service" ];
+    };
 
     networking.firewall.allowedTCPPorts = [
       webPort

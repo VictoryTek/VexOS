@@ -28,6 +28,7 @@
     ./security.nix
     ./services/cockpit
     ./services/dockhand.nix
+    ./services/nginx-proxy-manager.nix
     ./system.nix
     ./users.nix
     ./vex.nix
