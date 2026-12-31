@@ -10,11 +10,13 @@
   acl,
   attr,
   file,
+  inotify-tools,
   nfs-utils,
   openssh,
   psmisc,
   runtimeShell,
   samba,
+  zip,
 }:
 let
   plugin =
@@ -86,6 +88,8 @@ in
     '';
     cockpitPath = [
       file
+      inotify-tools
+      zip
     ];
   })
   (prebuilt {

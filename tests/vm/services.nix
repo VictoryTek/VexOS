@@ -144,7 +144,7 @@ pkgs.testers.runNixOSTest (
               client.succeed(f"curl -skf --max-time 30 -b jar {web}/cockpit/@localhost/{page}/index.html | grep '<title>.*{title}'")
           # The PATH a Cockpit session starts with.
           path = "/etc/cockpit/bin:/run/wrappers/bin:/run/current-system/sw/bin"
-          for program in "python3 net smbpasswd pdbedit smbcontrol exportfs setfacl getfattr file useradd chpasswd chage ssh-keygen".split():
+          for program in "python3 net smbpasswd pdbedit smbcontrol exportfs setfacl getfattr file zip inotifywait rsync useradd chpasswd chage ssh-keygen".split():
               server.succeed(f"env -i PATH={path} bash -c 'command -v {program}'")
           # The units File Sharing shows.
           server.succeed("systemctl is-active smbd.service nfs-server.service")
@@ -154,6 +154,9 @@ pkgs.testers.runNixOSTest (
           server.fail(f"grep -rq /usr/share/cockpit {navigator}/")
           server.fail(f"grep -rqF \"'/bin/bash'\" {navigator}/components")
           server.succeed(f"env PATH={path} $(grep -ohE '/nix/store/[^\"]*/fail-if-exists.py3' {navigator}/functions.js) /nonexistent")
+          # Downloading a folder packs it first.
+          server.succeed("mkdir -p /tmp/folder/sub && echo x > /tmp/folder/sub/file")
+          server.succeed(f"env PATH={path} $(grep -ohE '/nix/store/[^\"]*/zip-for-download.py3' {navigator}/components/NavContextMenu.js) /tmp /tmp/folder | grep archive-path")
 
       with subtest("a share added as File Sharing adds it is served over SMB"):
           server.succeed("install -d -o vex /srv/media && echo from-server > /srv/media/hello")

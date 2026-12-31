@@ -12,7 +12,6 @@
       smbd.enable = lib.mkDefault false;
       winbindd.enable = false;
       settings.global = {
-        workgroup = "WORKGROUP";
         "server role" = "standalone";
         "load printers" = "no";
       };
