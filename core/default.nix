@@ -29,6 +29,7 @@
     ./services/cockpit
     ./services/dockhand.nix
     ./services/nginx-proxy-manager.nix
+    ./services/uptime-kuma.nix
     ./system.nix
     ./users.nix
     ./vex.nix
