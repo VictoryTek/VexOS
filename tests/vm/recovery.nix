@@ -6,6 +6,9 @@ pkgs.testers.runNixOSTest (
   let
     fixture = builtins.fromJSON (builtins.readFile ../fixtures/server-headless/vexos.json);
 
+    # The page's password file, made by the test on each machine.
+    password = "/root/restic-password";
+
     machine = {
       imports = vexos.vexosModules {
         hardware = ../stub-hardware.nix;
@@ -19,7 +22,7 @@ pkgs.testers.runNixOSTest (
           };
           backup = {
             repository = "/mnt/backup/restic";
-            passwordFile = "/root/restic-password";
+            passwordFile = password;
           };
         };
       };
