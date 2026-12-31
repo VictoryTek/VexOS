@@ -110,6 +110,8 @@ jobs:
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-server
       - name: Services VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-services
+      - name: Recovery VM test
+        run: nix build --print-build-logs .#checks.x86_64-linux.vm-recovery
       - name: Secrets VM test
         run: nix build --print-build-logs .#checks.x86_64-linux.vm-secrets
       - name: Installer VM test

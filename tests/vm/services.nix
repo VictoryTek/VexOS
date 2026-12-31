@@ -69,14 +69,7 @@ pkgs.testers.runNixOSTest (
         networking.firewall.allowedTCPPorts = [ 2049 ];
         environment.systemPackages = [
           pkgs.samba
-          # Uptime Kuma's interface speaks Socket.IO only.
-          (pkgs.writers.writePython3Bin "kuma" {
-            libraries = ps: [
-              ps.python-socketio
-              ps.requests
-              ps.websocket-client
-            ];
-          } (builtins.readFile ./kuma.py))
+          (import ./kuma-client.nix pkgs)
         ];
       };
 
@@ -426,7 +419,9 @@ pkgs.testers.runNixOSTest (
           token = login()
           request("/Library/VirtualFolders?name=Films&collectionType=movies&paths=%2Fmnt%2Fmedia%2Ffilms&refreshLibrary=true", token=token, method="POST")
           client.wait_until_succeeds(
-              f"curl -sf --max-time 30 -H 'authorization: {client_auth}, Token=\"{token}\"' '{jellyfin}/Items?recursive=true&includeItemTypes=Movie' | grep Disposable",
+              f"curl -sf --max-time 30 -H 'authorization: {client_auth}, Token=\"{token}\"' '{jellyfin}/Items?recursive=true&includeItemTypes=Movie&fields=MediaStreams'"
+              # Listed before it is read, a film would be transcoded unscaled.
+              " | grep Disposable | grep '\"Width\":320'",
               timeout=600,
           )
           server.succeed("findmnt -n -t nfs4 /mnt/media")
