@@ -120,7 +120,7 @@ systemctl stop podman-nginx-proxy-manager 2>/dev/null   # in case it is already 
 install -d -m 0700 /var/lib/nginx-proxy-manager
 cd /var/lib/nginx-proxy-manager
 for d in data letsencrypt; do
-  [ ! -e "$d" ] || mv "$d" "$(mktemp -d "$d.aside.XXXXXX")/"
+  [ ! -e "$d" ] || { aside="$(mktemp -d "$d.aside.XXXXXX")" && mv "$d" "$aside/"; }
 done
 [ ! -e data ] && [ ! -e letsencrypt ] &&
   cp -a /var/lib/docker/volumes/npm-data/_data data &&
@@ -160,17 +160,17 @@ For each service: log in, open something you know is there, write something, reb
 **Go back to vexos-nix.** The old containers start by themselves when the old system boots, so put the data right first, on VexOS. Docker's volumes are as you left them. Bind mounts are shared by both systems, and a database or an application that a newer version has upgraded may not start on the old one.
 
 1. In a root shell, stop every container: `systemctl stop 'podman-*.service'`, then `podman stop --all`. `podman ps -q` must print nothing.
-2. Keep what was made on VexOS, which the Docker volumes do not have. In a new directory, define `archive` as in step 2 and use it on each `/var/lib/<service>`, on each bind-mounted directory or file that ran on VexOS, and on each Podman volume (`podman volume inspect --format '{{.Mountpoint}}' NAME`). Go on only when nothing says `FAILED`.
+2. Keep what was made on VexOS, which the Docker volumes do not have. In a new directory, define `archive` as in step 2 and use it on each `/var/lib/<service>`, on each bind-mounted directory or file that ran on VexOS, and on each Podman volume without options (`podman volume inspect --format '{{.Mountpoint}}' NAME`). A volume with options holds nothing of its own: its share or disk is the same on both systems. Go on only when nothing says `FAILED`.
 3. Put the old data back into each of those bind mounts, from the archives made on vexos-nix. Leave alone a library you did not archive. A directory is emptied but kept, because it may be a mount point:
 
    ```bash
    cd /root/docker-migration
-   tar -tf authelia.tar > /dev/null &&
+   sha256sum -c SHA256SUMS &&
      find /var/lib/authelia -xdev -mindepth 1 -delete &&
      tar --numeric-owner --acls --xattrs --xattrs-include='*' -C /var/lib/authelia -xpf authelia.tar
    ```
 
-   A single file is only unpacked over: `tar --numeric-owner -C /root/secrets -xpf jwt-secret.tar`.
+   A single file is only unpacked over, after the same checksum check: `tar --numeric-owner --acls --xattrs --xattrs-include='*' -C /root/secrets -xpf jwt-secret.tar`.
 4. Reboot, pick the old generation in the boot menu, and restore `/etc/nixos` as [ADR 0020](adr/0020-migration-from-vexos-nix.md) describes.
 
 **Restore from an archive**, when `/var/lib/docker` or the disk is gone. Check it with `sha256sum -c SHA256SUMS`, then unpack into an empty directory:
