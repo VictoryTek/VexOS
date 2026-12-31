@@ -17,6 +17,12 @@ let
 in
 {
   config = lib.mkIf config.vexos.services.nginx-proxy-manager.enable {
+    programs.vexosBackup.services.nginx-proxy-manager = {
+      paths = [ dataDir ];
+      units = [ "podman-nginx-proxy-manager.service" ];
+      required = [ "${dataDir}/data/database.sqlite" ];
+    };
+
     # No INITIAL_ADMIN_PASSWORD: it would sit in the world-readable Nix store.
     virtualisation.oci-containers.containers.nginx-proxy-manager = image // {
       volumes = [

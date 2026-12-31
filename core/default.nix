@@ -6,6 +6,7 @@
     ./boot-discovery.nix
     ./appimage.nix
     ./audio.nix
+    ./backup.nix
     ./branding.nix
     ./browsers.nix
     ./containers.nix

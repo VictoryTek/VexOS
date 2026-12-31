@@ -6,6 +6,9 @@ Each option is a key of `vexos.json`. A default is the one in `core/`; a role ma
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `vexos.audit.enable` | `boolean` | `false` | Run the audit daemon (auditd), which records security events to /var/log/audit. Each role sets its own default: on for server, off for the others. Turning it off on a running machine stops the daemon at the next reboot. |
+| `vexos.backup.passwordFile` | `null or absolute path of a file outside /etc/nixos and /nix/store` | `null` | Absolute path of a file on the machine holding the repository password, for example /run/secrets/backup-password from sops (docs/adr/0007-no-personal-data-and-sops-secrets.md). Required with repository. Keep a copy elsewhere: without it the backups cannot be read. |
+| `vexos.backup.repository` | `null or string matching the pattern /.+\|(sftp\|rest):.+` | `null` | Where restic keeps the backups of the services' data: a directory on a backup disk or mounted share, or an sftp: or rest: server. One repository for each machine. Null turns backups off. `vex backup-init` creates it; a password in a rest: URL would be readable by every user. |
+| `vexos.backup.schedule` | `null or non-empty string` | `"daily"` | When to back up, as a systemd calendar event such as daily or 03:00. Null leaves only `vex backup-now`. Services are stopped while their data is read. |
 | `vexos.boot.device` | `null or string matching the pattern /.+\|nodev` | `null` | Disk the boot loader is installed to on BIOS machines, for example /dev/disk/by-id/…. Required when firmware is bios. |
 | `vexos.boot.firmware` | `one of "uefi", "bios"` | `"uefi"` | Firmware the machine boots with. |
 | `vexos.boot.loader` | `one of "limine", "grub"` | `"limine"` | Boot loader. GRUB is a fallback for BIOS machines only. |

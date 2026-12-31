@@ -1503,3 +1503,224 @@ fn a_secret_path_in_the_flake_or_the_store_is_refused_by_every_edit() {
         assert_eq!(o.status.code(), Some(1));
     }
 }
+
+/// A machine with one service to back up, and stand-ins for restic and
+/// systemctl that log their calls.
+struct Backup {
+    dir: tempfile::TempDir,
+}
+
+impl Backup {
+    fn new() -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("bin")).unwrap();
+        fs::create_dir_all(root.join("data")).unwrap();
+        fs::write(root.join("data/app.db"), "live").unwrap();
+        fs::write(root.join("mountinfo"), "1 0 0:1 / / rw - ext4 a rw\n").unwrap();
+        let config = serde_json::json!({
+            "repository": "/mnt/backup/restic",
+            "passwordFile": "/root/password",
+            "services": { "app": {
+                "paths": [root.join("data")],
+                "units": ["app.service"],
+                "required": [root.join("data/app.db")],
+                "reown": true,
+            }},
+        });
+        fs::write(root.join("backup.json"), config.to_string()).unwrap();
+        // The command after the repository and password arguments decides.
+        let restic = r#"#!/bin/sh
+shift 4
+echo "restic $*" >> "$FAKE_LOG"
+case "$1" in
+  unlock) [ ! -e "$FAKE_DIR/no-repository" ] ;;
+  backup)
+    [ -e "$FAKE_DIR/backup-fails" ] && exit 3
+    echo '{"message_type":"summary","snapshot_id":"newid"}' ;;
+  snapshots)
+    echo '[{"id":"oldid","time":"2026-01-01T00:00:00Z","tags":["app","complete"]},
+      {"id":"partid","time":"2026-01-03T00:00:00Z","tags":["app"]},
+      {"id":"newid","time":"2026-01-02T00:00:00Z","tags":["app","complete"]}]' ;;
+  restore)
+    [ -e "$FAKE_DIR/restore-fails" ] && exit 1
+    mkdir -p "$4" && echo restored > "$4/app.db" ;;
+esac
+"#;
+        let systemctl = "#!/bin/sh\necho \"systemctl $*\" >> \"$FAKE_LOG\"\n";
+        for (name, body) in [("restic", restic), ("systemctl", systemctl)] {
+            let p = root.join("bin").join(name);
+            fs::write(&p, body).unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        Self { dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().canonicalize().unwrap().join(name)
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        let path = format!(
+            "{}:{}",
+            self.path("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .arg("--backup-config")
+            .arg(self.path("backup.json"))
+            .arg("--runtime-dir")
+            .arg(self.path(""))
+            .arg("--mountinfo")
+            .arg(self.path("mountinfo"))
+            .arg("backup")
+            .args(args)
+            .arg("--json")
+            .env("PATH", path)
+            .env("FAKE_LOG", self.path("calls"))
+            .env("FAKE_DIR", self.path(""))
+            .output()
+            .unwrap()
+    }
+
+    fn calls(&self) -> String {
+        fs::read_to_string(self.path("calls")).unwrap_or_default()
+    }
+
+    fn data(&self) -> String {
+        fs::read_to_string(self.path("data/app.db")).unwrap()
+    }
+}
+
+#[test]
+fn backup_marks_a_whole_run_complete_and_drops_partial_ones() {
+    let m = Backup::new();
+    let v = json_out(&m.run(&["now"]));
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(v["backedUp"], serde_json::json!(["app"]));
+    let calls = m.calls();
+    let order = [
+        "systemctl stop app.service",
+        "restic backup --json --quiet --tag app",
+        "systemctl start app.service",
+        "restic tag --add complete newid",
+        "restic forget partid",
+        "restic forget --tag app,complete --group-by  --keep-daily 7",
+        "restic prune",
+    ];
+    let mut last = 0;
+    for call in order {
+        let at = calls
+            .find(call)
+            .unwrap_or_else(|| panic!("no {call}:\n{calls}"));
+        assert!(at >= last, "{call} out of order:\n{calls}");
+        last = at;
+    }
+    assert!(!m.path("vexos-backup.stopped").exists());
+}
+
+#[test]
+fn a_failed_backup_is_not_marked_and_drops_nothing() {
+    let m = Backup::new();
+    fs::write(m.path("backup-fails"), "").unwrap();
+    let o = m.run(&["now"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(json_out(&o)["errors"][0]["path"], "app");
+    let calls = m.calls();
+    assert!(calls.contains("systemctl start app.service"), "{calls}");
+    for call in ["restic tag", "restic forget", "restic prune"] {
+        assert!(!calls.contains(call), "{calls}");
+    }
+}
+
+#[test]
+fn missing_data_or_repository_stops_nothing() {
+    for broken in ["data/app.db", "repository"] {
+        let m = Backup::new();
+        if broken == "repository" {
+            fs::write(m.path("no-repository"), "").unwrap();
+        } else {
+            fs::write(m.path(broken), "").unwrap();
+        }
+        assert_eq!(m.run(&["now"]).status.code(), Some(1));
+        let calls = m.calls();
+        assert!(!calls.contains("systemctl stop"), "{calls}");
+        assert!(!calls.contains("restic backup"), "{calls}");
+    }
+}
+
+#[test]
+fn init_refuses_the_system_disk() {
+    let m = Backup::new();
+    let o = m.run(&["init"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(m.calls(), "");
+    fs::write(
+        m.path("mountinfo"),
+        "1 0 0:1 / / rw - ext4 a rw\n2 1 0:2 / /mnt/backup rw - ext4 b rw\n",
+    )
+    .unwrap();
+    assert!(m.run(&["init"]).status.success());
+    assert!(m.calls().contains("restic init"));
+}
+
+#[test]
+fn list_holds_complete_backups_only() {
+    let v = json_out(&Backup::new().run(&["list"]));
+    let ids: Vec<&str> = v["snapshots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["oldid", "newid"]);
+}
+
+#[test]
+fn restore_swaps_in_the_newest_complete_backup_and_keeps_the_old_data() {
+    let m = Backup::new();
+    let v = json_out(&m.run(&["restore", "app"]));
+    assert_eq!(v["snapshot"], "newid", "{v}");
+    assert_eq!(m.data(), "restored\n");
+    let aside = PathBuf::from(v["aside"][0].as_str().unwrap());
+    assert_eq!(fs::read_to_string(aside.join("app.db")).unwrap(), "live");
+    let calls = m.calls();
+    assert!(calls.contains("restic restore newid:"), "{calls}");
+    assert!(calls.contains("systemctl start app.service"), "{calls}");
+    let v = json_out(&m.run(&["restore", "app", "--snapshot", "old"]));
+    assert_eq!(v["snapshot"], "oldid", "{v}");
+}
+
+#[test]
+fn a_restore_that_cannot_happen_changes_no_data() {
+    // An unknown service, a partial backup asked for, and a data directory
+    // that is a mount point.
+    let m = Backup::new();
+    for args in [
+        &["restore", "other"][..],
+        &["restore", "app", "--snapshot", "partid"],
+    ] {
+        assert_eq!(m.run(args).status.code(), Some(1));
+    }
+    let mount = format!("2 1 0:2 / {} rw - ext4 b rw\n", m.path("data").display());
+    fs::write(m.path("mountinfo"), mount).unwrap();
+    assert_eq!(m.run(&["restore", "app"]).status.code(), Some(1));
+    assert!(!m.calls().contains("systemctl stop"), "{}", m.calls());
+    assert_eq!(m.data(), "live");
+    // A backup that cannot be read leaves the service stopped.
+    let m = Backup::new();
+    fs::write(m.path("restore-fails"), "").unwrap();
+    assert_eq!(m.run(&["restore", "app"]).status.code(), Some(1));
+    assert!(!m.calls().contains("systemctl start"), "{}", m.calls());
+    assert_eq!(m.data(), "live");
+}
+
+#[test]
+fn resume_starts_what_a_killed_backup_stopped() {
+    let m = Backup::new();
+    fs::write(m.path("vexos-backup.stopped"), "app.service").unwrap();
+    assert!(m.run(&["resume"]).status.success());
+    assert!(m.calls().contains("systemctl start app.service"));
+    assert!(!m.path("vexos-backup.stopped").exists());
+}

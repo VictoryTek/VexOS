@@ -1,6 +1,7 @@
 //! vexctl: the only tool that writes the host state file.
 
 mod apply;
+mod backup;
 mod install;
 mod migrate;
 mod network;
@@ -69,6 +70,28 @@ struct Cli {
         default_value = "/etc/ssh/ssh_host_ed25519_key"
     )]
     host_key: PathBuf,
+
+    /// What to back up, as the system wrote it.
+    #[arg(
+        long,
+        global = true,
+        hide = true,
+        default_value = "/etc/vexos/backup.json"
+    )]
+    backup_config: PathBuf,
+
+    /// Directory for the backup's lock and list of stopped units.
+    #[arg(long, global = true, hide = true, default_value = "/run")]
+    runtime_dir: PathBuf,
+
+    /// The mounts of this process.
+    #[arg(
+        long,
+        global = true,
+        hide = true,
+        default_value = "/proc/self/mountinfo"
+    )]
+    mountinfo: PathBuf,
 
     #[command(subcommand)]
     command: Command,
@@ -142,6 +165,11 @@ enum Command {
         #[command(subcommand)]
         action: RemoteStorageAction,
     },
+    /// Back up the services' data with restic, or restore it.
+    Backup {
+        #[command(subcommand)]
+        action: BackupAction,
+    },
     /// Make the host's age key for secrets and print its public recipient.
     SecretsInit,
     /// Install VexOS: partition a disk from a live ISO, or switch an installed NixOS over.
@@ -152,6 +180,26 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum BackupAction {
+    /// Create the repository on the backup disk, share or server.
+    Init,
+    /// Back up every enabled service now.
+    Now,
+    /// The backups that can be restored.
+    List,
+    /// Replace a service's data with a backup of it.
+    Restore {
+        name: String,
+        /// A snapshot id from `backup list`.
+        #[arg(long, default_value = "latest")]
+        snapshot: String,
+    },
+    /// Start the services an interrupted backup left stopped.
+    #[command(hide = true)]
+    Resume,
 }
 
 #[derive(Subcommand)]
@@ -383,6 +431,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
         Command::Service { action } => service(cli, action),
         Command::StaticIp { action } => static_ip(cli, action),
         Command::RemoteStorage { action } => remote_storage(cli, action),
+        Command::Backup { action } => backup_command(cli, action),
         Command::SecretsInit => secrets_init(cli),
         Command::Install(args) => install(cli, args),
         Command::Status => status(cli),
@@ -467,6 +516,70 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
         o.insert("enabled".into(), json!(on));
     }
     Ok(outcome)
+}
+
+fn backup_command(cli: &Cli, action: &BackupAction) -> Result<Outcome> {
+    let host = backup::Host {
+        runtime_dir: cli.runtime_dir.clone(),
+        mountinfo: cli.mountinfo.clone(),
+        json: cli.json,
+    };
+    if let BackupAction::Resume = action {
+        backup::resume(&host)?;
+        return Ok(Outcome::ok("", json!({})));
+    }
+    let cfg = backup::load(&cli.backup_config)?;
+    match action {
+        BackupAction::Init => {
+            backup::init(&cfg, &host)?;
+            Ok(Outcome::ok("repository created", json!({})))
+        }
+        BackupAction::Now => {
+            let (saved, failed) = backup::now(&cfg, &host)?;
+            let fields = json!({ "backedUp": saved });
+            if failed.is_empty() {
+                return Ok(Outcome::ok(
+                    format!("backed up: {}", saved.join(", ")),
+                    fields,
+                ));
+            }
+            Ok(Outcome {
+                ok: false,
+                text: String::new(),
+                fields,
+                errors: failed
+                    .into_iter()
+                    .map(|(name, message)| problem(name, message))
+                    .collect(),
+            })
+        }
+        BackupAction::List => {
+            let found = backup::list(&cfg)?;
+            let text = found
+                .iter()
+                .map(|s| format!("{}  {}  {}", s.service, &s.id[..s.id.len().min(8)], s.time))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let list: Vec<Value> = found
+                .iter()
+                .map(|s| json!({ "service": s.service, "id": s.id, "time": s.time }))
+                .collect();
+            Ok(Outcome::ok(text, json!({ "snapshots": list })))
+        }
+        BackupAction::Restore { name, snapshot } => {
+            let (used, aside) = backup::restore(&cfg, &host, name, snapshot)?;
+            let aside: Vec<String> = aside.iter().map(|p| p.display().to_string()).collect();
+            Ok(Outcome::ok(
+                format!(
+                    "{name} restored from {}. The data it had is in {}: delete it once {name} is checked.",
+                    used.time,
+                    aside.join(" and ")
+                ),
+                json!({ "service": name, "snapshot": used.id, "aside": aside }),
+            ))
+        }
+        BackupAction::Resume => unreachable!("handled above"),
+    }
 }
 
 fn static_ip(cli: &Cli, action: &StaticIpAction) -> Result<Outcome> {
