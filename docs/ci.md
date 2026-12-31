@@ -38,6 +38,8 @@ timeout 120m nix build --max-jobs 1 --print-build-logs \
   .#checks.x86_64-linux.vm-upgrade
 ```
 
+A change to `docs/recovery.md` alone is one CI skips, so run `vm-recovery` by hand: it runs that page's commands.
+
 They need:
 
 - An x86_64 Linux host with KVM: `test -w /dev/kvm`. Inside a virtual machine, nested virtualization must be on.

@@ -10,7 +10,7 @@ This is how to back up the data of the two services with [restic](https://restic
 Before you start:
 
 - Open a root shell (`sudo -i`), and get restic with `nix shell nixpkgs#restic`.
-- Mount the backup disk or share on `/mnt/backup`.
+- Mount the backup disk or share on `/mnt/backup`. Use one repository for each machine: `latest` would otherwise pick another machine's backup.
 - Put a long password in `/root/restic-password`, readable by root only. Keep a copy somewhere else: without it the backup cannot be read.
 - With only one of the two services enabled, remove the other from the blocks.
 
