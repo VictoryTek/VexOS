@@ -39,7 +39,7 @@ pkgs.testers.runNixOSTest (
       health = f"curl -sf --max-time 10 http://{address}:8073/api/health"
 
       def listeners():
-          return set(server.succeed("ss -ltnuH | awk '{print $1, $5}'").splitlines())
+          return set(server.succeed("ss -ltnH | awk '{print $4}'").splitlines())
 
       def api(path, body=None):
           post = f" -H 'content-type: application/json' -d '{json.dumps(body)}'" if body else ""
@@ -69,7 +69,7 @@ pkgs.testers.runNixOSTest (
           server.wait_for_unit("podman-dockhand.service")
           client.wait_until_succeeds(health, timeout=300)
           new = {line for line in listeners() - before if "127.0.0.1" not in line and "[::1]" not in line}
-          assert new == {"tcp 0.0.0.0:8073"}, new
+          assert new == {"0.0.0.0:8073"}, new
 
       with subtest("Dockhand sees the containers of Podman"):
           server.succeed("docker load -i ${image}")

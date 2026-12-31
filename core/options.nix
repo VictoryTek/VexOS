@@ -320,7 +320,7 @@ in
       dockhand.enable = mkOption {
         type = types.bool;
         default = false;
-        description = "Run Dockhand, a web interface for the Podman containers, on port 8073. Its login is off until turned on in its settings, and anyone who reaches it then controls the machine. Free for personal use; businesses need a licence.";
+        description = "Run Dockhand, a web interface for the Podman containers, on port 8073. Its login is off at first: until you turn it on under Settings, Authentication, anyone on the network who opens the page controls the machine. Free for personal use; businesses need a licence.";
       };
     };
 
