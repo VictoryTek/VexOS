@@ -13,6 +13,7 @@
   nfs-utils,
   openssh,
   psmisc,
+  runtimeShell,
   samba,
 }:
 let
@@ -74,10 +75,13 @@ in
       tag = "v${version}-1";
       hash = "sha256-5OY9mcBCk+t1EpuE/aGx8bVjrjuhQiSlo92SfO5z3ug=";
     };
-    # The page runs its own scripts by the path other distributions install to.
+    # The page runs bash, and its own scripts, by the paths other distributions
+    # install to.
     installPhase = ''
       mkdir -p $out/share/cockpit
       cp -r navigator $out/share/cockpit/
+      substituteInPlace $out/share/cockpit/navigator/components/NavContextMenu.js \
+        --replace-fail "'/bin/bash'" "'${runtimeShell}'"
       grep -rlF /usr/share/cockpit/navigator $out | xargs sed -i "s|/usr/share/cockpit/navigator|$out/share/cockpit/navigator|g"
     '';
     cockpitPath = [

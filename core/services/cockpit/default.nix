@@ -52,6 +52,10 @@ in
     # File Sharing shows and restarts the server by the name Debian gives it.
     systemd.services.samba-smbd.aliases = [ "smbd.service" ];
     services.nfs.server.enable = true;
+    # Only NFSv4 mounts from another machine: NFSv3 also needs mountd's ports,
+    # which stay closed. Turning v3 off in nfsd would hang the stop of the server
+    # (nfsdcld spins on its closed pipe), so it stays at its default. The kernel
+    # checks an export's client list for both.
     systemd.tmpfiles.rules = [ "d /etc/exports.d 0755 root root -" ];
 
     networking.firewall.allowedTCPPorts = [

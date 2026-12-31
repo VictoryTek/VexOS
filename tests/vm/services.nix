@@ -152,6 +152,7 @@ pkgs.testers.runNixOSTest (
           # Navigator runs its scripts by path, which has to exist here.
           navigator = "/etc/cockpit/share/cockpit/navigator"
           server.fail(f"grep -rq /usr/share/cockpit {navigator}/")
+          server.fail(f"grep -rqF \"'/bin/bash'\" {navigator}/components")
           server.succeed(f"env PATH={path} $(grep -ohE '/nix/store/[^\"]*/fail-if-exists.py3' {navigator}/functions.js) /nonexistent")
 
       with subtest("a share added as File Sharing adds it is served over SMB"):

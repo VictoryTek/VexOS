@@ -320,7 +320,7 @@ in
       cockpit.enable = mkOption {
         type = types.bool;
         default = false;
-        description = "Run Cockpit, a web interface for administering the machine, on port 9090, with the Navigator, File Sharing and Identities plugins. Anyone on the network who knows the name and password of an account with sudo controls the machine. Also starts Samba (port 445) and NFS (port 2049), which share nothing until you add a share. An NFS export has no password: every machine it names can read it.";
+        description = "Run Cockpit, a web interface for administering the machine, on port 9090, with the Navigator, File Sharing and Identities plugins. Anyone on the network who knows the name and password of an account with sudo controls the machine. Also starts Samba (port 445) and NFS (port 2049, NFSv4 mounts), which share nothing until you add a share. An NFS export has no password: every machine it names can read it.";
       };
 
       dockhand.enable = mkOption {
