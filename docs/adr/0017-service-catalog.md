@@ -19,9 +19,12 @@ Schema version 2 introduces `services`. Its migration removes the services `docs
 ## Consequences
 
 - Adding a service is one option declaration; the catalog, the schema and the CLI follow.
-- The catalog is empty until the first server module declares a service; the CLI tests use a schema with two test services.
+- The CLI tests use a schema with two test services, so they do not change as services are added.
+- A service module lives in `core/services/`, inert until its setting is on, so the setting works on every role. The server role is what services are meant for, and no role turns one on.
+- A service that runs as a container pins its image by digest and is fetched when the system is built. It uses the host's network, so the NixOS firewall covers its port, which a published container port passes by. An enabled service opens that port to the LAN.
+- A service keeps its data in `/var/lib/<name>/`, and disabling it leaves the data.
 - The removed-service list is fixed in the migration. A service dropped later needs its own migration step.
 
 ## Enforced by
 
-`scripts/ci/check-schema.sh` keeps the schema, and so the catalog, equal to the declarations. The `vexctl` CLI tests cover list, enable, disable and refusing an unknown name, `secrets-init` with stand-ins for `ssh-keygen` and `ssh-to-age`, and the migration case `vexctl/tests/migrations/v1/`; its unit tests cover the prune step.
+`scripts/ci/check-schema.sh` keeps the schema, and so the catalog, equal to the declarations. The `vexctl` CLI tests cover list, enable, disable and refusing an unknown name, `secrets-init` with stand-ins for `ssh-keygen` and `ssh-to-age`, and the migration case `vexctl/tests/migrations/v1/`; its unit tests cover the prune step. The `vm-services` test turns each service on and off on a running server: default off, reachable from another machine, then no listener, a closed port and the data kept.

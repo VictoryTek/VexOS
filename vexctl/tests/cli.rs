@@ -975,7 +975,9 @@ fn an_unknown_service_is_refused_and_writes_nothing() {
     // The embedded catalog declares no `alpha`.
     let o = vexctl(&f, &["service", "enable", "alpha"]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(vexctl(&f, &["service", "list"]).stdout.is_empty());
+    let list = String::from_utf8(vexctl(&f, &["service", "list"]).stdout).unwrap();
+    assert!(list.contains("dockhand: off"), "{list}");
+    assert!(!list.contains("alpha"), "{list}");
 }
 
 #[test]
