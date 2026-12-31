@@ -86,4 +86,6 @@ END
 
 4. Log in to each service and open something you know is there. Then delete the `*.aside.*` directories in `/var/lib` and `/var/lib/private`.
 
-If the block fails while restoring, the data has not changed and the services stay stopped: fix the cause and run it again. To go back to an older backup, replace `latest` with its ID from `restic snapshots --tag complete`.
+If the block fails while restoring, the data has not changed and the services stay stopped: fix the cause and run it again. If a run was cut off while swapping, one data directory is missing and the block refuses to start: move that directory's `.aside.*` back to its name, then run the block again.
+
+To go back to an older backup, replace `latest` with its ID from `restic snapshots --tag complete`.

@@ -150,13 +150,15 @@ pkgs.testers.runNixOSTest (
           # A restore that cannot read the backup changes no data.
           spare.succeed("cp /root/restic-password /root/right && echo wrong > /root/restic-password")
           spare.fail(block(spare, "Restore"))
+          spare.fail("systemctl is-active jellyfin")
+          spare.fail("systemctl is-active uptime-kuma")
           spare.succeed("mv /root/right /root/restic-password && systemctl start jellyfin uptime-kuma")
           services_up(spare)
           assert request(spare, "/System/Info/Public")["StartupWizardCompleted"] is False
           # A data directory that is a mount point is left alone, services running.
           spare.succeed("mount --bind /var/lib/jellyfin /var/lib/jellyfin")
           spare.fail(block(spare, "Restore"))
-          spare.succeed("umount /var/lib/jellyfin && systemctl is-active jellyfin uptime-kuma")
+          spare.succeed("umount /var/lib/jellyfin && systemctl is-active jellyfin && systemctl is-active uptime-kuma")
           # A later snapshot without the tag, as a failed backup leaves, is passed over.
           spare.succeed(
               "mkdir -p /tmp/partial && RESTIC_PASSWORD_FILE=/root/restic-password restic -r /mnt/backup/restic"
