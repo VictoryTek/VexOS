@@ -189,7 +189,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Prometheus + Alertmanager | `server/prometheus.nix`, `server/alertmanager.nix` | Drop | Dropped | Monitoring is planned around Beszel, Uptime Kuma and Scrutiny. |
 | Netdata | `server/netdata.nix` | Drop | Dropped | Same. |
 | Beszel | `server/beszel.nix`, `just beszel` | Keep | Pending [#34](https://github.com/VictoryTek/VexOS/issues/34) | |
-| Uptime Kuma | `server/uptime-kuma.nix` | Keep | Pending [#99](https://github.com/VictoryTek/VexOS/issues/99) | |
+| Uptime Kuma | `server/uptime-kuma.nix` | Keep | Delivered | [`vexos.services.uptime-kuma.enable`](../core/services/uptime-kuma.nix): port 3001, run by the NixOS module; the first visitor creates the administrator. `vm-services` tests it. |
 | Scrutiny (disk health) | `server/scrutiny.nix` | Keep | Pending [#34](https://github.com/VictoryTek/VexOS/issues/34) | |
 | Fluent Bit | `server/fluent-bit.nix` | Drop | Dropped | Depends on a missing Loki module. |
 

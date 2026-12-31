@@ -107,7 +107,8 @@ Move the machine to VexOS. Before you enable a service or start a container, run
 |---|---|
 | Volumes `npm-data` and `npm-letsencrypt` | `/var/lib/nginx-proxy-manager/data` and `letsencrypt`, below |
 | `/var/lib/dockhand` | The same path, nothing to copy. If you had set another directory, copy it there. |
-| Volumes `uptime-kuma-data` and `mealie-data` | No service yet ([#99](https://github.com/VictoryTek/VexOS/issues/99), [#38](https://github.com/VictoryTek/VexOS/issues/38)). Keep the volume and its archive until the service arrives. |
+| Volume `uptime-kuma-data` | `/var/lib/uptime-kuma`, [below](#uptime-kuma) |
+| Volume `mealie-data` | No service yet ([#38](https://github.com/VictoryTek/VexOS/issues/38)). Keep the volume and its archive until the service arrives. |
 | Volume `maintainerr-data` | Undecided ([#8](https://github.com/VictoryTek/VexOS/issues/8)). Keep the volume and its archive. |
 | Volumes `portainer-data`, `arcane-data` and `homepage-config` | Services VexOS drops. Keep the archive if you want the settings. |
 | Bind-mounted directories of other services | They stay in place, untouched, until VexOS has the service ([parity list](parity.md#8-server-services)). |
@@ -136,6 +137,32 @@ Both `diff` commands print nothing. Then run `vex service-enable nginx-proxy-man
 - It listens on ports 80 and 443, where vexos-nix used 8881 and 8444. Change the port forwards on your router.
 - It uses the host's network. A proxy host that forwards to `172.17.0.1` or to a container's name must point to `127.0.0.1` and the port the target listens on.
 
+### Uptime Kuma
+
+First see which database it used:
+
+```bash
+sudo cat /var/lib/docker/volumes/uptime-kuma-data/_data/db-config.json
+```
+
+`sqlite`, or no such file, moves as below. VexOS runs SQLite only: with `embedded-mariadb` or `mariadb` it would start empty, so keep the volume and set up monitoring again.
+
+```bash
+sudo -i
+systemctl stop uptime-kuma 2>/dev/null   # in case it is already on
+cd /var/lib
+[ ! -L uptime-kuma ] || rm uptime-kuma   # only the link to private/uptime-kuma
+for d in uptime-kuma private/uptime-kuma; do
+  [ ! -e "$d" ] || { aside="$(mktemp -d "$d.aside.XXXXXX")" && mv "$d" "$aside/"; }
+done
+[ ! -e uptime-kuma ] && [ ! -e private/uptime-kuma ] &&
+  cp -a /var/lib/docker/volumes/uptime-kuma-data/_data uptime-kuma
+diff -r --no-dereference /var/lib/docker/volumes/uptime-kuma-data/_data uptime-kuma
+exit
+```
+
+`diff` prints nothing. Then run `vex service-enable uptime-kuma`, or `sudo systemctl start uptime-kuma` if it was already on. The service moves the directory to `/var/lib/private/uptime-kuma`, leaves a link at `/var/lib/uptime-kuma` and takes over the files. It uses the host's network, so a monitor of `172.17.0.1` or of a container's name must point to `127.0.0.1` and the port.
+
 ### Containers you run yourself
 
 A bind mount needs nothing: keep the same path. A named volume goes into a Podman volume of the same name:
@@ -155,11 +182,11 @@ For each service: log in, open something you know is there, write something, reb
 
 ## 5. Recover
 
-**A service starts empty or broken.** Stop it and copy again from `/var/lib/docker`: the Nginx Proxy Manager commands move the old attempt aside; for a volume, remove the container and then the Podman copy (`podman volume rm NAME`) first.
+**A service starts empty or broken.** Stop it and copy again from `/var/lib/docker`: the Nginx Proxy Manager and Uptime Kuma commands move the old attempt aside; for a volume, remove the container and then the Podman copy (`podman volume rm NAME`) first.
 
 **Go back to vexos-nix.** The old containers start by themselves when the old system boots, so put the data right first, on VexOS. Docker's volumes are as you left them. Bind mounts are shared by both systems, and a database or an application that a newer version has upgraded may not start on the old one.
 
-1. In a root shell, stop every container: `systemctl stop 'podman-*.service'`, then `podman stop --all`. `podman ps -q` must print nothing.
+1. In a root shell, stop every container and service: `systemctl stop 'podman-*.service' uptime-kuma.service`, then `podman stop --all`. `podman ps -q` must print nothing.
 2. Keep what was made on VexOS, which the Docker volumes do not have. In a new directory, define `archive` as in [section 2](#2-stop-and-back-up) and use it on each `/var/lib/<service>`, on each bind-mounted directory or file that ran on VexOS, and on each Podman volume (`podman volume inspect --format '{{.Mountpoint}} {{.Options}}' NAME`). Where the options name a share or another disk, archive the data there instead: the mountpoint may be empty while nothing uses it. Go on only when nothing says `FAILED`.
 3. Put the old data back into each of those bind mounts, from the archives made on vexos-nix. Leave alone a library you did not archive. A directory is emptied but kept, because it may be a mount point:
 
@@ -186,7 +213,7 @@ podman volume create NAME
 podman volume import NAME NAME.tar
 ```
 
-For Nginx Proxy Manager, unpack `npm-data.tar` and `npm-letsencrypt.tar` into its two directories. If a database does not start from its files, load the dump from step 2 into an empty database with the database's own tool.
+For Nginx Proxy Manager, unpack `npm-data.tar` and `npm-letsencrypt.tar` into its two directories, and `uptime-kuma-data.tar` into `/var/lib/uptime-kuma`. If a database does not start from its files, load the dump from step 2 into an empty database with the database's own tool.
 
 ## 6. Clean up
 

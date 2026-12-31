@@ -26,6 +26,7 @@ pkgs.testers.runNixOSTest (
       specialisation.dockhand.configuration.vexos.services.dockhand.enable = true;
       specialisation.cockpit.configuration.vexos.services.cockpit.enable = true;
       specialisation.proxy.configuration.vexos.services.nginx-proxy-manager.enable = true;
+      specialisation.kuma.configuration.vexos.services.uptime-kuma.enable = true;
     };
 
     # Another machine on the LAN.
@@ -33,7 +34,17 @@ pkgs.testers.runNixOSTest (
       { pkgs, ... }:
       {
         boot.supportedFilesystems = [ "nfs" ];
-        environment.systemPackages = [ pkgs.samba ];
+        environment.systemPackages = [
+          pkgs.samba
+          # Uptime Kuma's interface speaks Socket.IO only.
+          (pkgs.writers.writePython3Bin "kuma" {
+            libraries = ps: [
+              ps.python-socketio
+              ps.requests
+              ps.websocket-client
+            ];
+          } (builtins.readFile ./kuma.py))
+        ];
       };
 
     testScript = ''
@@ -178,11 +189,17 @@ pkgs.testers.runNixOSTest (
               check_port_closed(port)
           server.succeed("test -s /etc/exports.d/cockpit-file-sharing.exports")
           server.succeed("test -s /var/lib/samba/registry.tdb")
+          server.fail("pgrep -x nfsdcld")
 
       with subtest("enabled again: the shares are still there"):
           server.succeed(cockpit_on)
           server.wait_for_unit("samba-smbd.service")
           client.wait_until_succeeds(smb("get hello -") + " | grep from-server", timeout=60)
+          server.wait_until_succeeds("pgrep -x nfsdcld", timeout=60)
+
+      with subtest("a restart of the NFS server brings nfsdcld back"):
+          server.succeed("timeout 60 systemctl restart nfs-server.service")
+          server.wait_until_succeeds("pgrep -x nfsdcld", timeout=60)
 
       proxy_on = "/run/booted-system/specialisation/proxy/bin/switch-to-configuration test"
       admin = f"http://{address}:81/api"
@@ -247,6 +264,55 @@ pkgs.testers.runNixOSTest (
           # nginx forwards before the backend of the web interface is up.
           client.wait_until_succeeds(f"curl -sf --max-time 10 {admin}/", timeout=300)
           assert status()["setup"], status()
+
+      kuma_on = "/run/booted-system/specialisation/kuma/bin/switch-to-configuration test"
+
+      def kuma(command):
+          return client.succeed(f"timeout 120 kuma http://{address}:3001 {command}")
+
+      with subtest("Uptime Kuma is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat uptime-kuma.service")
+          server.fail("test -e /var/lib/uptime-kuma")
+          check_port_closed(3001)
+
+      with subtest("enabled: the web interface answers on the LAN and opens nothing else"):
+          before = listeners()
+          server.succeed(kuma_on)
+          server.wait_for_unit("uptime-kuma.service")
+          client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
+          new = public_ports(listeners() - before)
+          assert new == {3001}, new
+
+      with subtest("no login is preset, and HTTP and ping monitors report up"):
+          kuma("setup")
+
+      with subtest("disabled: no listener, closed port, data kept"):
+          server.succeed(off)
+          server.fail("systemctl cat uptime-kuma.service")
+          server.fail("ss -ltnH | grep -q ':3001 '")
+          server.succeed("test -s /var/lib/uptime-kuma/kuma.db")
+          check_port_closed(3001)
+
+      with subtest("enabled again: the login and the monitors are still there"):
+          server.succeed(kuma_on)
+          client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
+          kuma("check")
+
+      with subtest("a Docker volume copied as docs/docker-migration.md says is taken over"):
+          server.succeed(off)
+          # As the container left it: files of root.
+          volume = "/var/lib/docker/volumes/uptime-kuma-data/_data"
+          server.succeed(f"mkdir -p {volume} && cp -r /var/lib/uptime-kuma/. {volume} && chown -R root:root {volume}")
+          # Only the volume has the data now.
+          server.succeed("rm -r /var/lib/private/uptime-kuma && rm /var/lib/uptime-kuma")
+          doc = "${../../docs/docker-migration.md}"
+          # The commands of the section's root shell, not the look at the database.
+          server.succeed(f"sed -n '/^### Uptime Kuma$/,/^### Containers/p' {doc} | sed -n '/^sudo -i$/,/^exit$/p' | sed '1d;$d' > /tmp/move.sh")
+          server.succeed("grep -q '^  cp -a ' /tmp/move.sh && bash /tmp/move.sh")
+          server.succeed(kuma_on)
+          client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
+          kuma("check")
     '';
   }
 )

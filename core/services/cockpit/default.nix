@@ -64,7 +64,18 @@ in
     systemd.services.nfs-server = {
       requires = [ "rpcbind.service" ];
       after = [ "rpcbind.service" ];
+      # nfsdcld spins the same way when the stop of the server closes its pipe
+      # under it, so it ends first; starting the server starts it again. It stops
+      # after the server in systemd's order, so the server's own stop ends it.
+      serviceConfig.ExecStop = [
+        ""
+        "-${config.systemd.package}/bin/systemctl kill nfsdcld.service"
+        "${pkgs.nfs-utils}/bin/rpc.nfsd 0"
+      ];
     };
+    # The start of an already running nfsdcld is dropped from a restart of the
+    # server, so the restart has to take nfsdcld with it.
+    systemd.services.nfsdcld.partOf = [ "nfs-server.service" ];
 
     networking.firewall.allowedTCPPorts = [
       webPort
