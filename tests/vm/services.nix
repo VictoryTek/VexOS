@@ -197,6 +197,10 @@ pkgs.testers.runNixOSTest (
           client.wait_until_succeeds(smb("get hello -") + " | grep from-server", timeout=60)
           server.wait_until_succeeds("pgrep -x nfsdcld", timeout=60)
 
+      with subtest("a restart of the NFS server brings nfsdcld back"):
+          server.succeed("timeout 60 systemctl restart nfs-server.service")
+          server.wait_until_succeeds("pgrep -x nfsdcld", timeout=60)
+
       proxy_on = "/run/booted-system/specialisation/proxy/bin/switch-to-configuration test"
       admin = f"http://{address}:81/api"
       proxied = f"curl -sf --max-time 10 -H 'Host: app.lan' http://{address}/ | grep from-loopback"
@@ -300,9 +304,12 @@ pkgs.testers.runNixOSTest (
           # As the container left it: files of root.
           volume = "/var/lib/docker/volumes/uptime-kuma-data/_data"
           server.succeed(f"mkdir -p {volume} && cp -r /var/lib/uptime-kuma/. {volume} && chown -R root:root {volume}")
+          # Only the volume has the data now.
+          server.succeed("rm -r /var/lib/private/uptime-kuma && rm /var/lib/uptime-kuma")
           doc = "${../../docs/docker-migration.md}"
-          server.succeed(f"sed -n '/^### Uptime Kuma$/,/^```$/p' {doc} | sed '1,/^```bash$/d; /^sudo -i$/d; /^exit$/d; /^```$/d' > /tmp/move.sh")
-          server.succeed("test -s /tmp/move.sh && bash /tmp/move.sh")
+          # The commands of the section's root shell, not the look at the database.
+          server.succeed(f"sed -n '/^### Uptime Kuma$/,/^### Containers/p' {doc} | sed -n '/^sudo -i$/,/^exit$/p' | sed '1d;$d' > /tmp/move.sh")
+          server.succeed("grep -q '^  cp -a ' /tmp/move.sh && bash /tmp/move.sh")
           server.succeed(kuma_on)
           client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
           kuma("check")

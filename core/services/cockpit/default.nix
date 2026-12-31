@@ -73,6 +73,9 @@ in
         "${pkgs.nfs-utils}/bin/rpc.nfsd 0"
       ];
     };
+    # The start of an already running nfsdcld is dropped from a restart of the
+    # server, so the restart has to take nfsdcld with it.
+    systemd.services.nfsdcld.partOf = [ "nfs-server.service" ];
 
     networking.firewall.allowedTCPPorts = [
       webPort
