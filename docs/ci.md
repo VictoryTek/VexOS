@@ -24,7 +24,7 @@ timeout 60m nix build --no-link .#nixosConfigurations.<fixture>.config.system.bu
 
 ### VM tests
 
-One per role, services, secrets, installer and upgrade. CI skips them when a change touches only `docs/` and `.md` files (`scripts/ci/docs-only.sh`); release tags and manual runs always run them.
+One per role, services, recovery, secrets, installer and upgrade. CI skips them when a change touches only `docs/` and `.md` files (`scripts/ci/docs-only.sh`); release tags and manual runs always run them.
 
 ```sh
 timeout 120m nix build --max-jobs 1 --print-build-logs \
@@ -32,6 +32,7 @@ timeout 120m nix build --max-jobs 1 --print-build-logs \
   .#checks.x86_64-linux.vm-htpc \
   .#checks.x86_64-linux.vm-server \
   .#checks.x86_64-linux.vm-services \
+  .#checks.x86_64-linux.vm-recovery \
   .#checks.x86_64-linux.vm-secrets \
   .#checks.x86_64-linux.vm-installer \
   .#checks.x86_64-linux.vm-upgrade

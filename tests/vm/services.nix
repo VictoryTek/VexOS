@@ -69,14 +69,7 @@ pkgs.testers.runNixOSTest (
         networking.firewall.allowedTCPPorts = [ 2049 ];
         environment.systemPackages = [
           pkgs.samba
-          # Uptime Kuma's interface speaks Socket.IO only.
-          (pkgs.writers.writePython3Bin "kuma" {
-            libraries = ps: [
-              ps.python-socketio
-              ps.requests
-              ps.websocket-client
-            ];
-          } (builtins.readFile ./kuma.py))
+          (import ./kuma-client.nix pkgs)
         ];
       };
 
