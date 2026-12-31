@@ -107,6 +107,7 @@
       checks.${system} =
         vexos.isolationChecks
         // vexos.gpuDisplayChecks
+        // vexos.serviceDisplayChecks
         // vexos.gliffUnlockChecks
         // vexos.shareGidChecks
         // vexos.secretPathChecks
