@@ -1,5 +1,6 @@
-# Drives Uptime Kuma for tests/vm/services.nix and recovery.nix: `setup` creates the first
-# administrator and two monitors, `check` logs in and reads them back.
+# Drives Uptime Kuma for tests/vm/services.nix and recovery.nix: `setup`
+# creates the first administrator and two monitors, `check` logs in and reads
+# them back.
 import sys
 import threading
 import time
