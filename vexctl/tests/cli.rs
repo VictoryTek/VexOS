@@ -1548,12 +1548,19 @@ case "$1" in
     mkdir -p "$4" && echo restored > "$4/app.db" ;;
 esac
 "#;
-        // Every unit is starting, and a start can be made to fail.
+        // A unit is starting until stopped, or is started again meanwhile, and
+        // a start can be made to fail.
         let systemctl = r#"#!/bin/sh
 echo "systemctl $*" >> "$FAKE_LOG"
 case "$1" in
-  show) echo activating ;;
-  start) [ ! -e "$FAKE_DIR/start-fails" ] ;;
+  show)
+    if [ -e "$FAKE_DIR/down" ] && [ ! -e "$FAKE_DIR/started-meanwhile" ]; then
+      echo inactive
+    else
+      echo activating
+    fi ;;
+  stop) : > "$FAKE_DIR/down" ;;
+  start) rm -f "$FAKE_DIR/down"; [ ! -e "$FAKE_DIR/start-fails" ] ;;
 esac
 "#;
         for (name, body) in [("restic", restic), ("systemctl", systemctl)] {
@@ -1647,6 +1654,14 @@ fn a_failed_backup_is_not_marked_and_drops_nothing() {
     for call in ["restic tag", "restic forget", "restic prune"] {
         assert!(!calls.contains(call), "{calls}");
     }
+}
+
+#[test]
+fn a_unit_started_during_the_backup_keeps_it_from_being_complete() {
+    let m = Backup::new();
+    fs::write(m.path("started-meanwhile"), "").unwrap();
+    assert_eq!(m.run(&["now"]).status.code(), Some(1));
+    assert!(!m.calls().contains("restic tag"), "{}", m.calls());
 }
 
 #[test]

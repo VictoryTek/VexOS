@@ -234,9 +234,30 @@ fn save(cfg: &Config, cx: &Host, name: &str, service: &Service) -> Result<()> {
             );
         }
     }
-    // Also a unit that is still starting.
-    let mut running = vec![];
-    for unit in &service.units {
+    let running = running(&service.units)?;
+    let stopped = stopped_file(cx);
+    fs::write(&stopped, running.join("\n"))
+        .with_context(|| format!("cannot write {}", stopped.display()))?;
+    let summary = units(cx, "stop", &running).and_then(|()| {
+        let mut command = cfg.restic(&["backup", "--json", "--quiet", "--tag", name]);
+        command.extend(service.paths.iter().map(|p| p.display().to_string()));
+        let output = system::capture(&command)?;
+        // A system switch can start a unit while its data is being read.
+        if let Some(unit) = self::running(&service.units)?.first() {
+            bail!("{unit} was started while its data was read, so the backup is not complete");
+        }
+        Ok(output)
+    });
+    // Whatever happened, the services come back.
+    start_stopped(cx)?;
+    let id = snapshot_id(&summary?)?;
+    system::run(&cfg.restic(&["tag", "--add", COMPLETE, &id]), cx.json)
+}
+
+/// The units that run or are starting.
+fn running(units: &[String]) -> Result<Vec<String>> {
+    let mut found = vec![];
+    for unit in units {
         let state = system::capture(&step([
             "systemctl",
             "show",
@@ -245,21 +266,10 @@ fn save(cfg: &Config, cx: &Host, name: &str, service: &Service) -> Result<()> {
             unit,
         ]))?;
         if !matches!(state.as_str(), "inactive" | "failed") {
-            running.push(unit.clone());
+            found.push(unit.clone());
         }
     }
-    let stopped = stopped_file(cx);
-    fs::write(&stopped, running.join("\n"))
-        .with_context(|| format!("cannot write {}", stopped.display()))?;
-    let summary = units(cx, "stop", &running).and_then(|()| {
-        let mut command = cfg.restic(&["backup", "--json", "--quiet", "--tag", name]);
-        command.extend(service.paths.iter().map(|p| p.display().to_string()));
-        system::capture(&command)
-    });
-    // Whatever happened, the services come back.
-    start_stopped(cx)?;
-    let id = snapshot_id(&summary?)?;
-    system::run(&cfg.restic(&["tag", "--add", COMPLETE, &id]), cx.json)
+    Ok(found)
 }
 
 fn snapshot_id(output: &str) -> Result<String> {
@@ -369,7 +379,8 @@ pub fn restore(
     for dir in &service.paths {
         for suffix in ["restore", "aside"] {
             let taken = beside(dir, &format!("{suffix}.{stamp}"));
-            if taken.exists() {
+            // A dangling link takes the name too.
+            if taken.symlink_metadata().is_ok() {
                 bail!("{} exists already; run the restore again", taken.display());
             }
         }
