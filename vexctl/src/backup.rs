@@ -46,6 +46,12 @@ struct Service {
     /// The service's user number differs between machines: restored files go
     /// to the owner the directory has here.
     reown: bool,
+    /// Declared mounts the data lives on, all mounted before it is read.
+    #[serde(default)]
+    mounts: Vec<PathBuf>,
+    /// Commands that make a running server read restored files.
+    #[serde(default)]
+    apply: Vec<Vec<String>>,
 }
 
 pub struct Snapshot {
@@ -213,6 +219,13 @@ pub fn now(cfg: &Config, cx: &Host) -> Result<Outcomes> {
 }
 
 fn save(cfg: &Config, cx: &Host, name: &str, service: &Service) -> Result<()> {
+    // Units an earlier run could not start again come first, so that their
+    // names are not overwritten.
+    start_stopped(cx)?;
+    let mounted = read_mounts(cx)?;
+    if let Some(m) = service.mounts.iter().find(|m| !mounted.contains(m)) {
+        bail!("{} is not mounted, so nothing is backed up", m.display());
+    }
     for file in &service.required {
         if !fs::metadata(file).is_ok_and(|m| m.len() > 0) {
             bail!(
@@ -221,12 +234,20 @@ fn save(cfg: &Config, cx: &Host, name: &str, service: &Service) -> Result<()> {
             );
         }
     }
-    let running: Vec<String> = service
-        .units
-        .iter()
-        .filter(|u| system::run(&step(["systemctl", "is-active", "--quiet", u]), true).is_ok())
-        .cloned()
-        .collect();
+    // Also a unit that is still starting.
+    let mut running = vec![];
+    for unit in &service.units {
+        let state = system::capture(&step([
+            "systemctl",
+            "show",
+            "--property=ActiveState",
+            "--value",
+            unit,
+        ]))?;
+        if !matches!(state.as_str(), "inactive" | "failed") {
+            running.push(unit.clone());
+        }
+    }
     let stopped = stopped_file(cx);
     fs::write(&stopped, running.join("\n"))
         .with_context(|| format!("cannot write {}", stopped.display()))?;
@@ -236,7 +257,7 @@ fn save(cfg: &Config, cx: &Host, name: &str, service: &Service) -> Result<()> {
         system::capture(&command)
     });
     // Whatever happened, the services come back.
-    resume(cx)?;
+    start_stopped(cx)?;
     let id = snapshot_id(&summary?)?;
     system::run(&cfg.restic(&["tag", "--add", COMPLETE, &id]), cx.json)
 }
@@ -281,9 +302,7 @@ fn units(cx: &Host, verb: &str, names: &[String]) -> Result<()> {
     system::run(&command, cx.json)
 }
 
-/// Start what a backup stopped. Also the unit's clean-up, for a run that was
-/// killed while the services were down.
-pub fn resume(cx: &Host) -> Result<()> {
+fn start_stopped(cx: &Host) -> Result<()> {
     let file = stopped_file(cx);
     let Ok(text) = fs::read_to_string(&file) else {
         return Ok(());
@@ -291,6 +310,15 @@ pub fn resume(cx: &Host) -> Result<()> {
     let names: Vec<String> = text.lines().map(str::to_string).collect();
     units(cx, "start", &names)?;
     fs::remove_file(&file).with_context(|| format!("cannot remove {}", file.display()))
+}
+
+/// The unit's clean-up, for a run that was killed with the services down. A
+/// backup or restore that holds the lock looks after them itself.
+pub fn resume(cx: &Host) -> Result<()> {
+    match lock(cx) {
+        Ok(_lock) => start_stopped(cx),
+        Err(_) => Ok(()),
+    }
 }
 
 /// Put a complete snapshot of `name` in place of its data. Returns the snapshot
@@ -325,38 +353,52 @@ pub fn restore(
             );
         }
     }
-    units(cx, "stop", &service.units)?;
-    for dir in &service.paths {
-        let staged = beside(dir, "restore");
-        remove(&staged)?;
-        let from = format!("{}:{}", snapshot.id, dir.display());
-        let target = staged.display().to_string();
-        system::run(
-            &cfg.restic(&["restore", &from, "--target", &target, "--verify"]),
-            cx.json,
-        )?;
-    }
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
-    let mut aside = vec![];
-    for dir in &service.paths {
-        let staged = beside(dir, "restore");
-        let now = fs::metadata(dir)?;
-        fs::set_permissions(&staged, now.permissions())?;
-        if service.reown {
-            own(&staged, now.uid(), now.gid())?;
-        } else {
-            lchown(&staged, Some(now.uid()), Some(now.gid()))?;
+    // New names on every run: nothing that is already there is written over.
+    let staged: Vec<PathBuf> = service
+        .paths
+        .iter()
+        .map(|d| beside(d, &format!("restore.{stamp}")))
+        .collect();
+    units(cx, "stop", &service.units)?;
+    for (dir, staged) in service.paths.iter().zip(&staged) {
+        let from = format!("{}:{}", snapshot.id, dir.display());
+        let target = staged.display().to_string();
+        let restored = system::run(
+            &cfg.restic(&["restore", &from, "--target", &target, "--verify"]),
+            cx.json,
+        );
+        if restored.is_err() {
+            for dir in &service.paths {
+                let _ = fs::remove_dir_all(beside(dir, &format!("restore.{stamp}")));
+            }
         }
+        restored?;
+    }
+    let mut aside = vec![];
+    for (dir, staged) in service.paths.iter().zip(&staged) {
+        let now = fs::metadata(dir)?;
+        fs::set_permissions(staged, now.permissions())?;
+        if service.reown {
+            own(staged, now.uid(), now.gid())?;
+        } else {
+            lchown(staged, Some(now.uid()), Some(now.gid()))?;
+        }
+        // In one step, so that the data directory is never missing.
+        let (from, to) = (staged.display().to_string(), dir.display().to_string());
+        system::run(&step(["mv", "--exchange", "-T", &from, &to]), cx.json)?;
         let old = beside(dir, &format!("aside.{stamp}"));
-        fs::rename(dir, &old).with_context(|| format!("cannot move {} aside", dir.display()))?;
-        fs::rename(&staged, dir)
-            .with_context(|| format!("cannot move the restored data to {}", dir.display()))?;
+        fs::rename(staged, &old)
+            .with_context(|| format!("the old data stays in {}", staged.display()))?;
         aside.push(old);
     }
     units(cx, "start", &service.units)?;
+    for command in &service.apply {
+        system::run(command, cx.json)?;
+    }
     Ok((snapshot, aside))
 }
 
@@ -366,15 +408,6 @@ fn beside(dir: &Path, suffix: &str) -> PathBuf {
     name.push(".");
     name.push(suffix);
     PathBuf::from(name)
-}
-
-fn remove(dir: &Path) -> Result<()> {
-    match fs::remove_dir_all(dir) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(e).with_context(|| format!("cannot remove {}", dir.display()))
-        }
-        _ => Ok(()),
-    }
 }
 
 /// Give `path` and everything in it to `uid`:`gid`, following no link.

@@ -48,7 +48,7 @@ On the new install:
 
 1. Enable the services (`vex service-enable jellyfin` and so on). This creates their users and empty data. Until the restore is done, anyone on the LAN who opens one can create its administrator, so restore straight away.
 2. Put media back where it was, or mount its share there: Jellyfin keeps each library's path.
-3. Mount the backup disk, put the password back in its file and set `backup.passwordFile` and `backup.repository` as above. Do not create the repository again.
+3. Mount the backup disk and put the password back in its file. Turn the timer off first, so that no backup of the new, empty data displaces the old ones: `sudo vexctl set backup.schedule null`. Then set `backup.passwordFile` and `backup.repository` as above. Do not create the repository again, and do not run a backup yet.
 4. Restore each service you enabled. The block names two; the others are `cockpit`, `dockhand` and `nginx-proxy-manager`.
 
 ```bash
@@ -56,8 +56,8 @@ vex restore-service jellyfin
 vex restore-service uptime-kuma
 ```
 
-5. Log in to each service and open something you know is there. Then delete the `*.aside.*` directories named by the restore.
+5. Log in to each service and open something you know is there. Then delete the `*.aside.*` directories named by the restore, and turn the timer on again: `sudo vexctl unset backup.schedule --rebuild`.
 
 `vex restore-service jellyfin <id>` goes back to an older backup, with an ID from `vex backups`.
 
-If a restore fails while reading the backup, the data has not changed and the service stays stopped: fix the cause and run it again. If it was cut off while swapping, a data directory is missing and the restore refuses to start: move that directory's `.aside.*` back to its name, then run it again.
+If a restore fails while reading the backup, the data has not changed and the service stays stopped: fix the cause and run it again. A restore that was cut off can leave a `.restore.*` directory beside the data, holding a partial copy or the old data; look before deleting it.

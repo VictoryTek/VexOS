@@ -61,7 +61,7 @@ pkgs.testers.runNixOSTest (
       auth = 'MediaBrowser Client="test", Device="test", DeviceId="test", Version="1"'
       jellyfin = "http://localhost:8096"
       kuma_data = "/var/lib/private/uptime-kuma"
-      markers = ["/var/lib/dockhand/marker", "/var/lib/nginx-proxy-manager/data/marker", "/etc/exports.d/marker"]
+      markers = ["/var/lib/dockhand/marker", "/var/lib/nginx-proxy-manager/data/marker"]
       units = "jellyfin uptime-kuma podman-dockhand podman-nginx-proxy-manager samba-smbd"
 
       def backed_up(machine):
@@ -123,6 +123,8 @@ pkgs.testers.runNixOSTest (
               spare.succeed(f"grep -x kept {marker}")
           spare.succeed("net conf showshare films | grep /srv/films")
           spare.succeed("pdbedit -L | grep '^root:'")
+          # The running NFS server has read the restored export.
+          spare.succeed("exportfs -v | grep 192.0.2.7")
 
       old.start()
       old.wait_for_unit("multi-user.target")
@@ -142,6 +144,7 @@ pkgs.testers.runNixOSTest (
       with subtest("data of the other services: files, a share and its password"):
           for marker in markers:
               old.succeed(f"echo kept > {marker}")
+          old.succeed("echo '/srv/films 192.0.2.7(ro)' > /etc/exports.d/films.exports && exportfs -ra")
           old.succeed("net conf addshare films /srv/films")
           old.succeed("printf 'secret-pw\\nsecret-pw\\n' | smbpasswd -s -a root")
 
@@ -179,6 +182,7 @@ pkgs.testers.runNixOSTest (
       with subtest("restored on a clean machine: owners, logins, library and monitors"):
           assert spare.succeed("id -u jellyfin").strip() == "870" != uid
           assert request(spare, "/System/Info/Public")["StartupWizardCompleted"] is False
+          spare.succeed("install -d /srv/films")
           prepare(spare)
           mount_backup_disk(spare)
           spare.succeed("tar -C /mnt/backup -xf /tmp/shared/repository.tar")

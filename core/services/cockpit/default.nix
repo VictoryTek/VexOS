@@ -22,6 +22,12 @@ in
       ];
       units = [ "samba-smbd.service" ];
       required = [ "/var/lib/samba/registry.tdb" ];
+      apply = [
+        [
+          "${pkgs.nfs-utils}/bin/exportfs"
+          "-ra"
+        ]
+      ];
     };
 
     services.cockpit = {

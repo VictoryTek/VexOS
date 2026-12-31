@@ -1548,13 +1548,28 @@ case "$1" in
     mkdir -p "$4" && echo restored > "$4/app.db" ;;
 esac
 "#;
-        let systemctl = "#!/bin/sh\necho \"systemctl $*\" >> \"$FAKE_LOG\"\n";
+        // Every unit is starting, and a start can be made to fail.
+        let systemctl = r#"#!/bin/sh
+echo "systemctl $*" >> "$FAKE_LOG"
+case "$1" in
+  show) echo activating ;;
+  start) [ ! -e "$FAKE_DIR/start-fails" ] ;;
+esac
+"#;
         for (name, body) in [("restic", restic), ("systemctl", systemctl)] {
             let p = root.join("bin").join(name);
             fs::write(&p, body).unwrap();
             fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
         }
         Self { dir }
+    }
+
+    /// Change one field of the service in the backup settings.
+    fn set(&self, field: &str, value: Value) {
+        let file = self.path("backup.json");
+        let mut config: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        config["services"]["app"][field] = value;
+        fs::write(file, config.to_string()).unwrap();
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -1723,4 +1738,45 @@ fn resume_starts_what_a_killed_backup_stopped() {
     assert!(m.run(&["resume"]).status.success());
     assert!(m.calls().contains("systemctl start app.service"));
     assert!(!m.path("vexos-backup.stopped").exists());
+}
+
+#[test]
+fn a_missing_declared_mount_is_not_backed_up() {
+    // The directory holds a database, as one a service made without its disk.
+    let m = Backup::new();
+    m.set("mounts", serde_json::json!(["/srv/data"]));
+    assert_eq!(m.run(&["now"]).status.code(), Some(1));
+    assert!(!m.calls().contains("restic backup"), "{}", m.calls());
+    let info = "1 0 0:1 / / rw - ext4 a rw\n2 1 0:2 / /srv/data rw - ext4 b rw\n";
+    fs::write(m.path("mountinfo"), info).unwrap();
+    assert!(m.run(&["now"]).status.success());
+}
+
+#[test]
+fn a_unit_that_would_not_start_is_started_before_anything_else_stops() {
+    let m = Backup::new();
+    fs::write(m.path("start-fails"), "").unwrap();
+    assert_eq!(m.run(&["now"]).status.code(), Some(1));
+    assert!(m.path("vexos-backup.stopped").exists());
+    fs::write(m.path("calls"), "").unwrap();
+    assert_eq!(m.run(&["now"]).status.code(), Some(1));
+    assert!(!m.calls().contains("systemctl stop"), "{}", m.calls());
+}
+
+#[test]
+fn resume_leaves_the_units_of_a_run_that_is_going() {
+    let m = Backup::new();
+    fs::write(m.path("vexos-backup.stopped"), "app.service").unwrap();
+    let lock = fs::File::create(m.path("vexos-backup.lock")).unwrap();
+    lock.lock().unwrap();
+    assert!(m.run(&["resume"]).status.success());
+    assert!(!m.calls().contains("systemctl start"), "{}", m.calls());
+}
+
+#[test]
+fn restore_runs_what_makes_the_server_read_the_files() {
+    let m = Backup::new();
+    m.set("apply", serde_json::json!([["systemctl", "reload", "app"]]));
+    assert!(m.run(&["restore", "app"]).status.success());
+    assert!(m.calls().contains("systemctl reload app"), "{}", m.calls());
 }

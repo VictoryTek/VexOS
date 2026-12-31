@@ -17,6 +17,16 @@ let
   unregistered = lib.subtractLists (lib.attrNames data) enabled;
 
   strings = lib.types.listOf lib.types.str;
+
+  # The declared mounts a service's data is on or holds: a disk that did not
+  # mount leaves a directory the service may fill with new, empty data.
+  mountsOf =
+    paths:
+    lib.filter (
+      mount:
+      mount != "/"
+      && lib.any (p: lib.hasPrefix "${mount}/" "${p}/" || lib.hasPrefix "${p}/" "${mount}/") paths
+    ) (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
 in
 {
   options.programs.vexosBackup.services = lib.mkOption {
@@ -34,6 +44,11 @@ in
           required = lib.mkOption {
             type = strings;
             description = "Files that exist once the service has run; a backup without them is refused.";
+          };
+          apply = lib.mkOption {
+            type = lib.types.listOf strings;
+            default = [ ];
+            description = "Commands run after a restore, for a server that keeps running and has to read the files again.";
           };
           reown = lib.mkOption {
             type = lib.types.bool;
@@ -68,7 +83,7 @@ in
 
       environment.etc."vexos/backup.json".text = builtins.toJSON {
         inherit (cfg) repository passwordFile;
-        services = data;
+        services = lib.mapAttrs (_: s: s // { mounts = mountsOf s.paths; }) data;
       };
 
       # `vexctl backup` run by hand needs restic on PATH.
