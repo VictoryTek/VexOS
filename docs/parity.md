@@ -158,10 +158,10 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|
-| Caddy + `<service>.<host>.local` proxy layer | `server/caddy.nix`, `server/proxy.nix` | Drop | Dropped | No generated proxy names. Nginx Proxy Manager is pending. |
+| Caddy + `<service>.<host>.local` proxy layer | `server/caddy.nix`, `server/proxy.nix` | Drop | Dropped | No generated proxy names; proxy hosts are set up in Nginx Proxy Manager. |
 | nginx | `server/nginx.nix` | Drop | Dropped | Not used. |
 | Traefik | `server/traefik.nix` | Drop | Dropped | Not used. |
-| Nginx Proxy Manager | `server/nginx-proxy-manager.nix` | Keep | Pending [#32](https://github.com/VictoryTek/VexOS/issues/32) | Selected proxy. The module is pending. |
+| Nginx Proxy Manager | `server/nginx-proxy-manager.nix` | Keep | Delivered | Selected proxy. [`vexos.services.nginx-proxy-manager.enable`](../core/services/nginx-proxy-manager.nix): ports 80 and 443 (vexos-nix used 8881 and 8444), web interface on 81, no preset login. Its data is in `/var/lib/nginx-proxy-manager/`, not in named volumes. `vm-services` tests it. |
 
 ### DNS and ad blocking
 
