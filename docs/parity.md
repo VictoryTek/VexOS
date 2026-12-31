@@ -277,7 +277,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Up (update GUI) | `up` input | Change | Pending [#40](https://github.com/VictoryTek/VexOS/issues/40) | Needs a compatible release using the vexctl JSON contract. |
 | VexPortal (GUI for recipes) | `vexportal` input | Change | Pending [#40](https://github.com/VictoryTek/VexOS/issues/40) | Needs a compatible release using the vexctl JSON contract. |
 | Legacy stack backup/restore scripts | `scripts/legacy-migration/` | Drop | Dropped | One-time migration from an older layout. |
-| Preflight checks | `scripts/preflight.sh` | Change | Delivered | [Preflight](../scripts/preflight.sh) runs local guards. CI coverage differences are tracked in [#90](https://github.com/VictoryTek/VexOS/issues/90). |
+| Preflight checks | `scripts/preflight.sh` | Change | Delivered | [Preflight](../scripts/preflight.sh) and CI share one check script; [docs/ci.md](ci.md) lists the CI-only gates. |
 | CI: evaluate all outputs | `.github/workflows/ci.yml` | Change | Delivered | Fixture evaluation, builds, guards and VM jobs run in CI. Cache publication is pending [#9](https://github.com/VictoryTek/VexOS/issues/9). |
 | GNOME boot test | `flake.nix` `checks.gnome-boot` | Keep | Delivered | Desktop, HTPC and server have VM tests. See §2. |
 | Automated bumps (flake lock daily/weekly, container images) | `update-flake-lock-daily.yml`, `update-flake-lock-weekly-monday.yml`, `update-container-images-weekly-wednesday.yml` | Keep | Pending [#41](https://github.com/VictoryTek/VexOS/issues/41) | |

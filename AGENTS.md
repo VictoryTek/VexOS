@@ -5,13 +5,13 @@
 
 - Evaluate: `scripts/ci/eval-systems.sh` (every fixture in `tests/fixtures/`, isolation check and GPU display check), or one system: `nix eval .#nixosConfigurations.<fixture>.config.system.build.toplevel.drvPath`
 - Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
-- Test: `timeout 60m nix build .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-htpc .#checks.x86_64-linux.vm-server .#checks.x86_64-linux.vm-secrets .#checks.x86_64-linux.vm-installer .#checks.x86_64-linux.vm-upgrade` (VM tests, need KVM)
+- Test: `timeout 120m nix build --max-jobs 1 .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-htpc .#checks.x86_64-linux.vm-server .#checks.x86_64-linux.vm-secrets .#checks.x86_64-linux.vm-installer .#checks.x86_64-linux.vm-upgrade` (VM tests; KVM needs in `docs/ci.md`)
 - Schema and option docs: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and `scripts/ci/check-option-docs.sh --write`, and commit `schema/vexos.schema.json` and `docs/options.md`
 - Accepted locales: after a nixpkgs update, run `scripts/ci/check-locales.sh --write`, then the schema command, and commit `core/locales.json`
 - Reserved login names: after a nixpkgs update or a change that adds a system user, run `scripts/ci/check-reserved-users.sh --write`, then the schema command, and commit `core/reserved-users.json`
 - vexctl: `timeout 30m nix build .#checks.x86_64-linux.vexctl .#checks.x86_64-linux.vexctl-lint` (tests, rustfmt, clippy); `nix develop` for cargo; every schema version needs a migration step and `vexctl/tests/migrations/v<N>/{in,out}.json`, enforced by the vexctl tests
 - Format: `nix fmt`
-- Preflight (final gate, everything CI runs except the VM test): `bash scripts/preflight.sh`
+- Preflight (final gate, the checks CI shares with a local machine; `docs/ci.md` lists the CI-only ones): `bash scripts/preflight.sh`
 - Fast verify (also run by the Stop hook): `nix flake show`. Pure evaluation: never add `--impure`.
 - Evaluation reads the git tree, so untracked and gitignored files stay out of the world-readable Nix store. Stage a new file (`git add -N <file>`) before evaluating it.
 
