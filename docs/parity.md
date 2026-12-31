@@ -204,7 +204,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|
-| Jellyfin | `server/jellyfin.nix` | Keep | Pending [#100](https://github.com/VictoryTek/VexOS/issues/100) | |
+| Jellyfin | `server/jellyfin.nix` | Keep | Delivered | [`vexos.services.jellyfin.enable`](../core/services/jellyfin.nix): port 8096 and discovery on UDP 7359, run by the NixOS module; it may use the GPU and reads a NAS share's group. No HTTPS or DLNA ports. `vm-services` tests it with CPU transcoding; [GPU transcoding needs real hardware](https://github.com/VictoryTek/VexOS/issues/42). |
 | Plex + Plex Pass transcoding + backup/restore recipes | `server/plex.nix`, `just plex-pass`, `just backup-plex`, `just restore-plex` | Keep | Pending [#35](https://github.com/VictoryTek/VexOS/issues/35) | |
 | Tautulli | `server/tautulli.nix` | Keep | Pending [#35](https://github.com/VictoryTek/VexOS/issues/35) | |
 | Audiobookshelf | `server/audiobookshelf.nix` | Keep | Pending [#35](https://github.com/VictoryTek/VexOS/issues/35) | |

@@ -39,6 +39,12 @@ Read the results:
 
 Stop the dump timers first, so that no dump runs behind your back and no timer starts a database again. Then dump the databases, while they run. vexos-nix has a dump service for each of these that you have enabled: `grimmory-mariadb-dump`, `home-registry-dump`, `humidor-dump`, `joplin-postgres-dump` and `mediamanager-dump`.
 
+A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have it, stop it and, once `archive` is defined below, archive `/var/lib/jellyfin` too.
+
+```bash
+systemctl stop jellyfin
+```
+
 ```bash
 systemctl stop '*-dump.timer'
 ```
@@ -186,7 +192,7 @@ For each service: log in, open something you know is there, write something, reb
 
 **Go back to vexos-nix.** The old containers start by themselves when the old system boots, so put the data right first, on VexOS. Docker's volumes are as you left them. Bind mounts are shared by both systems, and a database or an application that a newer version has upgraded may not start on the old one.
 
-1. In a root shell, stop every container and service: `systemctl stop 'podman-*.service' uptime-kuma.service`, then `podman stop --all`. `podman ps -q` must print nothing.
+1. In a root shell, stop every container and service: `systemctl stop 'podman-*.service' uptime-kuma.service jellyfin.service`, then `podman stop --all`. `podman ps -q` must print nothing.
 2. Keep what was made on VexOS, which the Docker volumes do not have. In a new directory, define `archive` as in [section 2](#2-stop-and-back-up) and use it on each `/var/lib/<service>`, on each bind-mounted directory or file that ran on VexOS, and on each Podman volume (`podman volume inspect --format '{{.Mountpoint}} {{.Options}}' NAME`). Where the options name a share or another disk, archive the data there instead: the mountpoint may be empty while nothing uses it. Go on only when nothing says `FAILED`.
 3. Put the old data back into each of those bind mounts, from the archives made on vexos-nix. Leave alone a library you did not archive. A directory is emptied but kept, because it may be a mount point:
 

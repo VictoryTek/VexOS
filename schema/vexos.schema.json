@@ -804,6 +804,17 @@
           "required": [],
           "type": "object"
         },
+        "jellyfin": {
+          "additionalProperties": false,
+          "properties": {
+            "enable": {
+              "description": "Run Jellyfin, a media server, on port 8096, and answer the apps that look for it on the network (UDP port 7359). It has no login at first: until you finish the setup wizard, anyone on the network who opens the page can create the administrator. The administrator can read every file the jellyfin user can read and install plugins, which run as that user. Media must be readable by that user, which home directories are not. To transcode on a GPU, choose its acceleration under Dashboard, Playback.",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
         "nginx-proxy-manager": {
           "additionalProperties": false,
           "properties": {
@@ -982,6 +993,7 @@
               "gdm-greeter-4",
               "gdm-greeter-5",
               "geoclue",
+              "jellyfin",
               "messagebus",
               "nixbld1",
               "nixbld10",

@@ -329,6 +329,12 @@ in
         description = "Run Dockhand, a web interface for the Podman containers, on port 8073. Its login is off at first: until you turn it on under Settings, Authentication, anyone on the network who opens the page controls the machine. Free for personal use; businesses need a licence.";
       };
 
+      jellyfin.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run Jellyfin, a media server, on port 8096, and answer the apps that look for it on the network (UDP port 7359). It has no login at first: until you finish the setup wizard, anyone on the network who opens the page can create the administrator. The administrator can read every file the jellyfin user can read and install plugins, which run as that user. Media must be readable by that user, which home directories are not. To transcode on a GPU, choose its acceleration under Dashboard, Playback.";
+      };
+
       nginx-proxy-manager.enable = mkOption {
         type = types.bool;
         default = false;

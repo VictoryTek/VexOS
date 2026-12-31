@@ -7,6 +7,26 @@ let
 in
 pkgs.testers.runNixOSTest (
   { nodes, ... }:
+  let
+    fixture = builtins.fromJSON (builtins.readFile ../fixtures/server-headless/vexos.json);
+    # A NAS share with media that only its group may read, for Jellyfin.
+    nas = {
+      storage.remote = [
+        {
+          type = "nfs";
+          server = nodes.client.networking.primaryIPAddress;
+          export = "/srv/nas";
+          mountPoint = "/mnt/media";
+          gid = 3000;
+        }
+      ];
+    };
+    share =
+      (vexos.mkVexosSystem {
+        hardware = ../stub-hardware.nix;
+        state = fixture // nas;
+      }).config.fileSystems."/mnt/media";
+  in
   {
     name = "vexos-services";
 
@@ -15,7 +35,7 @@ pkgs.testers.runNixOSTest (
     nodes.server = {
       imports = vexos.vexosModules {
         hardware = ../stub-hardware.nix;
-        state = builtins.fromJSON (builtins.readFile ../fixtures/server-headless/vexos.json);
+        state = fixture;
       };
       virtualisation = {
         memorySize = 4096;
@@ -27,6 +47,16 @@ pkgs.testers.runNixOSTest (
       specialisation.cockpit.configuration.vexos.services.cockpit.enable = true;
       specialisation.proxy.configuration.vexos.services.nginx-proxy-manager.enable = true;
       specialisation.kuma.configuration.vexos.services.uptime-kuma.enable = true;
+      specialisation.jellyfin.configuration = {
+        vexos = nas // {
+          services.jellyfin.enable = true;
+        };
+        # The test VM replaces `fileSystems`, so it takes the share's entry from
+        # the state file's system.
+        virtualisation.fileSystems."/mnt/media" = {
+          inherit (share) device fsType options;
+        };
+      };
     };
 
     # Another machine on the LAN.
@@ -34,6 +64,9 @@ pkgs.testers.runNixOSTest (
       { pkgs, ... }:
       {
         boot.supportedFilesystems = [ "nfs" ];
+        # The NAS of Jellyfin's share.
+        services.nfs.server.enable = true;
+        networking.firewall.allowedTCPPorts = [ 2049 ];
         environment.systemPackages = [
           pkgs.samba
           # Uptime Kuma's interface speaks Socket.IO only.
@@ -280,6 +313,9 @@ pkgs.testers.runNixOSTest (
           before = listeners()
           server.succeed(kuma_on)
           server.wait_for_unit("uptime-kuma.service")
+          # A first start answers on the port while it migrates its database, too,
+          # and closes it before the server itself opens it.
+          server.wait_until_succeeds("journalctl -u uptime-kuma | grep 'SERVER.*Listening on'", timeout=300)
           client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
           new = public_ports(listeners() - before)
           assert new == {3001}, new
@@ -313,6 +349,114 @@ pkgs.testers.runNixOSTest (
           server.succeed(kuma_on)
           client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
           kuma("check")
+
+      jellyfin_on = "/run/booted-system/specialisation/jellyfin/bin/switch-to-configuration test"
+      jellyfin = f"http://{address}:8096"
+      health = f"curl -sf --max-time 10 {jellyfin}/health | grep Healthy"
+      client_auth = 'MediaBrowser Client="test", Device="client", DeviceId="client", Version="1"'
+
+      def request(path, body=None, token=None, method=None):
+          auth = client_auth + (f', Token="{token}"' if token else "")
+          command = f"curl -sf --max-time 60 -H 'authorization: {auth}'"
+          if method or body is not None:
+              command += f" -X {method or 'POST'} -H 'content-type: application/json' -d '{json.dumps(body or {})}'"
+          answer = client.succeed(f"{command} '{jellyfin}{path}'")
+          return json.loads(answer) if answer.strip() else None
+
+      def login():
+          return request("/Users/AuthenticateByName", {"Username": "admin", "Pw": "correct-horse-battery"})["AccessToken"]
+
+      def films(token):
+          return {item["Name"]: item["Id"] for item in request("/Items?recursive=true&includeItemTypes=Movie", token=token)["Items"]}
+
+      def groups():
+          pid = server.succeed("systemctl show -p MainPID --value jellyfin.service").strip()
+          return set(server.succeed(f"grep '^Groups:' /proc/{pid}/status").split()[1:])
+
+      def gid(name):
+          return server.succeed(f"getent group {name}").split(":")[2]
+
+      with subtest("Jellyfin is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat jellyfin.service")
+          server.fail("test -e /var/lib/jellyfin")
+          check_port_closed(8096)
+
+      with subtest("enabled with the NAS away: Jellyfin starts anyway"):
+          client.succeed("systemctl stop nfs-server.service")
+          before = listeners()
+          server.succeed(jellyfin_on)
+          server.wait_for_unit("jellyfin.service")
+          client.wait_until_succeeds(health, timeout=600)
+          # 111 is rpcbind, which the NFS client of the share brings; the firewall
+          # keeps it in.
+          new = public_ports(listeners() - before) - {111}
+          assert new == {8096}, new
+          assert reachable({111, 8096, 8920}) == {8096}
+          server.succeed("ss -luln | grep -q ':7359 '")
+
+      with subtest("another machine on the LAN finds the server"):
+          client.succeed(
+              "${pkgs.python3}/bin/python3 -c 'import socket;"
+              " s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(20);"
+              f' s.sendto(b"who is JellyfinServer?", ("{address}", 7359));'
+              " print(s.recv(1024))' | grep Address"
+          )
+
+      with subtest("Jellyfin has the groups of the GPU and of the share"):
+          wanted = {gid("render"), gid("video"), "3000"}
+          assert wanted <= groups(), (wanted, groups())
+
+      with subtest("no login is preset: the first visitor creates the administrator"):
+          assert not request("/System/Info/Public")["StartupWizardCompleted"]
+          client.wait_until_succeeds(f"curl -sf --max-time 30 {jellyfin}/Startup/User", timeout=120)
+          request("/Startup/User", {"Name": "admin", "Password": "correct-horse-battery"})
+          request("/Startup/Complete", method="POST")
+          assert request("/System/Info/Public")["StartupWizardCompleted"]
+
+      with subtest("films on the NAS, readable by the share's group only, are listed once it is back"):
+          client.succeed(
+              "install -d -m 0750 -g 3000 /srv/nas /srv/nas/films &&"
+              " ${pkgs.ffmpeg-headless}/bin/ffmpeg -nostdin -loglevel error"
+              " -f lavfi -i testsrc=duration=4:size=320x240:rate=10 -c:v mpeg2video /srv/nas/films/Disposable.mkv &&"
+              " chgrp 3000 /srv/nas/films/Disposable.mkv && chmod 0640 /srv/nas/films/Disposable.mkv &&"
+              # The start of the server exports /etc/exports only.
+              " systemctl start nfs-server.service && exportfs -o ro,fsid=1,no_subtree_check '*:/srv/nas'"
+          )
+          token = login()
+          request("/Library/VirtualFolders?name=Films&collectionType=movies&paths=%2Fmnt%2Fmedia%2Ffilms&refreshLibrary=true", token=token, method="POST")
+          client.wait_until_succeeds(
+              f"curl -sf --max-time 30 -H 'authorization: {client_auth}, Token=\"{token}\"' '{jellyfin}/Items?recursive=true&includeItemTypes=Movie' | grep Disposable",
+              timeout=600,
+          )
+          server.succeed("findmnt -n -t nfs4 /mnt/media")
+
+      with subtest("the CPU transcodes a film"):
+          film = films(token)["Disposable"]
+          client.succeed(
+              f"curl -sf --max-time 300 -o out.ts '{jellyfin}/Videos/{film}/stream.ts?api_key={token}"
+              f"&mediaSourceId={film}&videoCodec=h264&maxWidth=160&allowVideoStreamCopy=false'"
+          )
+          probed = client.succeed(
+              "${pkgs.ffmpeg-headless}/bin/ffprobe -v error -select_streams v -show_entries stream=codec_name,width -of csv=p=0 out.ts"
+          )
+          assert "h264,160" in probed, probed
+
+      with subtest("disabled: no listener, closed port, data and media kept"):
+          server.succeed(off)
+          server.fail("systemctl cat jellyfin.service")
+          server.fail("ss -ltnH | grep -q ':8096 '")
+          server.fail("ss -lunH | grep -q ':7359 '")
+          server.succeed("test -s /var/lib/jellyfin/data/jellyfin.db")
+          client.succeed("test -s /srv/nas/films/Disposable.mkv")
+          check_port_closed(8096)
+
+      with subtest("the data restored into an empty directory: the login and the library are back"):
+          server.succeed("tar -C /var/lib/jellyfin --numeric-owner -cpf /tmp/jellyfin.tar . && rm -r /var/lib/jellyfin")
+          server.succeed("install -d /var/lib/jellyfin && tar -C /var/lib/jellyfin --numeric-owner -xpf /tmp/jellyfin.tar")
+          server.succeed(jellyfin_on)
+          client.wait_until_succeeds(health, timeout=600)
+          assert "Disposable" in films(login())
     '';
   }
 )
