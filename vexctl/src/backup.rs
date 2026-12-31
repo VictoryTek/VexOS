@@ -332,6 +332,8 @@ pub fn restore(
 ) -> Result<(Snapshot, Vec<PathBuf>)> {
     let service = cfg.service(name)?;
     let _lock = lock(cx)?;
+    // A killed backup's clean-up stands back while this holds the lock.
+    start_stopped(cx)?;
     let mut found = cfg.complete(name)?;
     let snapshot = if wanted == "latest" {
         found.pop()
@@ -363,6 +365,15 @@ pub fn restore(
         .iter()
         .map(|d| beside(d, &format!("restore.{stamp}")))
         .collect();
+    // A clock set back could repeat a name; what is there may be someone's data.
+    for dir in &service.paths {
+        for suffix in ["restore", "aside"] {
+            let taken = beside(dir, &format!("{suffix}.{stamp}"));
+            if taken.exists() {
+                bail!("{} exists already; run the restore again", taken.display());
+            }
+        }
+    }
     units(cx, "stop", &service.units)?;
     for (dir, staged) in service.paths.iter().zip(&staged) {
         let from = format!("{}:{}", snapshot.id, dir.display());

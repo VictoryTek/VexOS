@@ -1774,6 +1774,18 @@ fn resume_leaves_the_units_of_a_run_that_is_going() {
 }
 
 #[test]
+fn restore_starts_what_a_killed_backup_left_stopped() {
+    let m = Backup::new();
+    fs::write(m.path("vexos-backup.stopped"), "other.service").unwrap();
+    assert!(m.run(&["restore", "app"]).status.success());
+    assert!(
+        m.calls().contains("systemctl start other.service"),
+        "{}",
+        m.calls()
+    );
+}
+
+#[test]
 fn restore_runs_what_makes_the_server_read_the_files() {
     let m = Backup::new();
     m.set("apply", serde_json::json!([["systemctl", "reload", "app"]]));
