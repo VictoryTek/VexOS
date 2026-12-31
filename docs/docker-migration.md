@@ -31,38 +31,46 @@ Read the results:
 
 - `mounts` lists what every container uses, as `volume` or `bind`. A volume with a long hex name is one the image asked for; it holds data all the same.
 - `volumes` also lists volumes no container uses now. Decide which of those still matter.
-- A volume with another driver than `local`, or with options (an NFS or SMB share), keeps its data elsewhere. Note its options and create it again on Podman; there is nothing to copy.
+- A volume with another driver than `local`, or with options (an NFS or SMB share), keeps its data elsewhere. Note its options and create it again on Podman; there is nothing to copy here. Back it up where it lives.
 - For each bind mount, note which disk or share it is on: `findmnt -T <path> -o TARGET,SOURCE,UUID,FSTYPE`. After the move the same command must show the same disk, or the service starts on an empty directory.
 - Files a container wrote outside its mounts are lost with it. `docker diff <name>` shows them; `docker cp` saves them.
 
 ## 2. Stop and back up
 
-Dump the databases first, while they run. vexos-nix has a dump service for each of these that you have enabled: `grimmory-dump`, `home-registry-dump`, `humidor-dump`, `joplin-dump` and `mediamanager-dump`.
+Dump the databases first, while they run. vexos-nix has a dump service for each of these that you have enabled: `grimmory-mariadb-dump`, `home-registry-dump`, `humidor-dump`, `joplin-postgres-dump` and `mediamanager-dump`.
 
 ```bash
-systemctl start joplin-dump     # writes /var/lib/joplin-server/dump/joplin.sql
+systemctl start joplin-postgres-dump     # writes /var/lib/joplin-server/dump/joplin.sql
 ```
 
-For a database you run yourself, use its own dump tool. Then stop every container, and check that none is left:
+For a database you run yourself, use its own dump tool. Each must finish without an error. Then stop the dump timers, which would start a database again, stop every container, and check that none is left:
 
 ```bash
+systemctl stop '*-dump.timer'
 systemctl stop 'docker-*.service'
 docker ps -q | xargs -r docker stop
 docker ps -q                    # prints nothing
 ```
 
-Archive every volume with its owners and attributes, and compare each archive with its source:
+Archive every volume with its owners and attributes, and compare each archive with its source. A volume with another driver or with options is skipped: its directory here may be empty while nothing uses it.
 
 ```bash
 while read -r v; do
+  if [ "$(docker volume inspect --format '{{.Driver}} {{len .Options}}' "$v")" != "local 0" ]; then
+    echo "SKIPPED: $v"
+    continue
+  fi
   dir="$(docker volume inspect --format '{{.Mountpoint}}' "$v")"
-  tar --numeric-owner --acls --xattrs -C "$dir" -cpf "$v.tar" . &&
-    tar --numeric-owner --acls --xattrs -C "$dir" -df "$v.tar" ||
+  tar --numeric-owner --acls --xattrs -C "$dir" -cpf "$v.partial" . &&
+    tar --numeric-owner --acls --xattrs -C "$dir" -df "$v.partial" &&
+    mv "$v.partial" "$v.tar" ||
     echo "FAILED: $v"
 done < volumes
 ```
 
-Do the same for the directories in `mounts` that hold application data, the database dumps included, one archive each:
+Go on only when nothing says `FAILED`.
+
+Then archive, one each: every application's whole data directory, such as `/var/lib/joplin-server`, which also holds its database dumps and generated passwords; every other directory or single file in `mounts` that holds data or secrets; and `/etc/nixos`.
 
 ```bash
 tar --numeric-owner --acls --xattrs -C /var/lib/authelia -cpf authelia.tar .
@@ -78,7 +86,7 @@ Copy `/root/docker-migration` to another disk or machine, and run `sha256sum -c 
 
 ## 3. Copy the data, on VexOS
 
-Move the machine to VexOS. Copy a service's data before you enable it: a service started on an empty directory creates fresh data, and Nginx Proxy Manager then lets the first visitor claim its administrator account.
+Move the machine to VexOS. Before you enable a service or start a container, run `findmnt -T` on each of its bind mounts: it must show the same disk or share as in step 1. Copy a service's data before you enable it: a service started on an empty directory creates fresh data, and Nginx Proxy Manager then lets the first visitor claim its administrator account.
 
 ### Where vexos-nix data goes
 
@@ -99,7 +107,7 @@ systemctl stop podman-nginx-proxy-manager 2>/dev/null   # in case it is already 
 install -d -m 0700 /var/lib/nginx-proxy-manager
 cd /var/lib/nginx-proxy-manager
 for d in data letsencrypt; do
-  if [ -e "$d" ]; then mv "$d" "$d.before-migration"; fi
+  if [ -e "$d" ]; then mv "$d" "$d.aside-$(date +%s)"; fi
 done
 cp -a /var/lib/docker/volumes/npm-data/_data data
 cp -a /var/lib/docker/volumes/npm-letsencrypt/_data letsencrypt
@@ -125,17 +133,22 @@ tar --numeric-owner --acls --xattrs -C /var/lib/docker/volumes/NAME/_data -cf - 
   podman volume import NAME -
 ```
 
-Then create the container again, with `sudo` and the image tag from `containers`, and upgrade it only once it works. For a Compose stack, keep the project name, which starts the name of each volume. Compose warns that it did not create the volume; mark it `external: true` in the file to say so.
+Then create the container again, with `sudo` and the image tag from `containers`, and upgrade it only once it works. For a Compose stack, keep the project name, which starts the name of each volume. Compose warns that it did not create the volume; to say so, give the volume `external: true` and `name:` with its full name in the file.
 
 ## 4. Check
 
-For each service: log in, open something you know is there, write something, reboot and look again. Run `findmnt -T` on the bind mounts and compare with step 1.
+For each service: log in, open something you know is there, write something, reboot and look again.
 
 ## 5. Recover
 
 **A service starts empty or broken.** Stop it and copy again from `/var/lib/docker`: the Nginx Proxy Manager commands move the old attempt aside; for a volume, remove the container and then the Podman copy (`podman volume rm NAME`) first.
 
-**Go back to vexos-nix.** Pick the old generation in the boot menu and restore `/etc/nixos` as [ADR 0020](adr/0020-migration-from-vexos-nix.md) describes. Docker finds its volumes as you left them. Changes made on VexOS are not in them: copy `/var/lib/<service>` elsewhere first if you want them. Bind mounts are shared by both systems, so a database or an application that a newer version has upgraded may not start on the old one. Restore its directory from the archive, into an empty directory.
+**Go back to vexos-nix.** The old containers start by themselves when the old system boots, so put the data right first, on VexOS:
+
+1. Stop every container: `sudo systemctl stop 'podman-*.service'`, then `sudo podman stop --all`.
+2. Changes made on VexOS are not in the Docker volumes. Copy `/var/lib/<service>` elsewhere if you want them.
+3. Bind mounts are shared by both systems, and a database or an application that a newer version has upgraded may not start on the old one. For each one that ran on VexOS, move the directory aside and restore it from its archive, as below.
+4. Reboot, pick the old generation in the boot menu, and restore `/etc/nixos` as [ADR 0020](adr/0020-migration-from-vexos-nix.md) describes. Docker finds its volumes as you left them.
 
 **Restore from an archive**, when `/var/lib/docker` or the disk is gone. Check it with `sha256sum -c SHA256SUMS`, then unpack into an empty directory:
 
