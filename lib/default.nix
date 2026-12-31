@@ -388,18 +388,27 @@ let
                     inherit gid;
                   }
                 ];
+                services.jellyfin.enable = true;
               };
             }).config;
           owners = lib.attrNames (lib.filterAttrs (_: g: g.gid == gid) c.users.groups);
         in
         lib.nameValuePair "share-gid-${name}" (
-          if owners == [ group ] then
+          if
+            owners == [ group ]
+            # Jellyfin reads the share through `media` or `users` only.
+            &&
+              lib.elem group c.users.users.jellyfin.extraGroups == lib.elem group [
+                "media"
+                "users"
+              ]
+          then
             # Fails on a system that does not build.
             builtins.seq c.system.build.toplevel.drvPath (
               nixpkgs.legacyPackages.x86_64-linux.runCommand "share-gid-${name}" { } "touch $out"
             )
           else
-            throw "share gid ${toString gid}: owned by ${builtins.toJSON owners}, want ${group}"
+            throw "share gid ${toString gid}: owned by ${builtins.toJSON owners}, want ${group}, with Jellyfin in ${builtins.toJSON c.users.users.jellyfin.extraGroups}"
         );
     in
     lib.mapAttrs' check cases;

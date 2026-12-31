@@ -6,13 +6,15 @@
     services.jellyfin.enable = true;
 
     # `render` and `video` open the GPU for transcoding; NVIDIA's devices are
-    # open to everyone. `media` is the group a NAS share gives write access to
-    # (core/storage-remote.nix).
+    # open to everyone. A NAS share's gid names `media`, or the group that
+    # already owns it (core/storage-remote.nix). Jellyfin joins `media` and
+    # `users`, not another service's group.
     users.users.jellyfin.extraGroups = [
       "render"
       "video"
     ]
-    ++ lib.optional (config.users.groups ? media) "media";
+    ++ lib.optional (config.users.groups ? media) "media"
+    ++ lib.optional (lib.any (r: r.gid == config.ids.gids.users) config.vexos.storage.remote) "users";
 
     # The web interface and the discovery the apps find the server with. The
     # NixOS module would also open HTTPS and DLNA, which Jellyfin serves neither.
