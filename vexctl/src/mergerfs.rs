@@ -306,6 +306,9 @@ fn sync_without(
         "snapraid-scrub.service".into(),
     ]);
     system::run(&stop, quiet)?;
+    eprintln!(
+        "The SnapRAID timers are stopped. If this is interrupted, `vex rebuild` starts them again."
+    );
     let result = (|| {
         if !force {
             let log = dir.join("diff.log");
@@ -367,19 +370,53 @@ fn applied(doc: &Value, conf: &Path) -> Result<()> {
     Ok(())
 }
 
+/// While the marker exists, no sync runs: it would take the files a recovery has
+/// not restored yet for deleted ones.
+fn not_recovering(marker: &Path) -> Result<()> {
+    if marker.exists() {
+        let name = fs::read_to_string(marker).unwrap_or_default();
+        let name = name.trim();
+        bail!("the recovery of {name} is not finished: run `vex snapraid-recover {name}` again, or give up the files still missing with `vex snapraid-recover-done`");
+    }
+    Ok(())
+}
+
+/// Let syncs run again.
+pub fn recovered(marker: &Path) -> Result<()> {
+    match fs::remove_file(marker) {
+        Err(e) if e.kind() != ErrorKind::NotFound => {
+            Err(e).with_context(|| format!("cannot remove {}", marker.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Restore the files of a replaced pool disk from the parity.
-pub fn recover(doc: &Value, name: &str, conf: &Path, quiet: bool) -> Result<()> {
+pub fn recover(doc: &Value, name: &str, conf: &Path, marker: &Path, quiet: bool) -> Result<()> {
     listed(doc, name)?;
     let Some(number) = name.strip_prefix("disk") else {
         bail!("only a pool disk has files to restore: `vex snapraid-rebuild-parity` writes a parity disk");
     };
     applied(doc, conf)?;
+    if let Ok(other) = fs::read_to_string(marker) {
+        if other.trim() != name {
+            not_recovering(marker)?;
+        }
+    }
+    // Kept until the fix succeeds, also over a reboot.
+    if let Some(dir) = marker.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(marker, format!("{name}\n"))
+        .with_context(|| format!("cannot write {}", marker.display()))?;
     let disk = format!("d{number}");
-    system::run(&system::step(["snapraid", "fix", "-d", &disk]), quiet)
+    system::run(&system::step(["snapraid", "fix", "-d", &disk]), quiet)?;
+    recovered(marker)
 }
 
 /// Write all parity again.
-pub fn rebuild_parity(doc: &Value, conf: &Path, quiet: bool) -> Result<()> {
+pub fn rebuild_parity(doc: &Value, conf: &Path, marker: &Path, quiet: bool) -> Result<()> {
+    not_recovering(marker)?;
     if list(doc, Kind::Parity)?.is_empty() {
         bail!("there is no parity disk");
     }
@@ -388,7 +425,14 @@ pub fn rebuild_parity(doc: &Value, conf: &Path, quiet: bool) -> Result<()> {
 }
 
 /// Take a disk off its list. It keeps its files.
-pub fn remove(doc: &mut Value, name: &str, conf: &Path, force: bool, quiet: bool) -> Result<()> {
+pub fn remove(
+    doc: &mut Value,
+    name: &str,
+    conf: &Path,
+    marker: &Path,
+    force: bool,
+    quiet: bool,
+) -> Result<()> {
     listed(doc, name)?;
     let kind = Kind::of(name);
     let mut entries = list(doc, kind)?;
@@ -419,6 +463,7 @@ pub fn remove(doc: &mut Value, name: &str, conf: &Path, force: bool, quiet: bool
     store(&mut new, kind, entries)?;
     state::check(&new)?;
     if kind == Kind::Data && parity {
+        not_recovering(marker)?;
         forget(&new, name, conf, force, quiet)?;
     }
     *doc = new;

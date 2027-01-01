@@ -2116,6 +2116,7 @@ impl Mergerfs {
                 "snapraid",
                 // A diff writes `diff` to its log.
                 "echo \"snapraid $*\" >> \"$FAKE_DIR/calls\"\n\
+                 if [ \"$1\" = fix ] && [ -e \"$FAKE_DIR/fix-fails\" ]; then exit 1; fi\n\
                  if [ \"$1\" = -c ]; then cat \"$2\" > \"$FAKE_DIR/conf\"; fi\n\
                  if [ \"$3\" = -l ]; then cat \"$FAKE_DIR/diff\" 2>/dev/null > \"$4\"; echo summary:exit:diff >> \"$4\"; fi",
             ),
@@ -2144,6 +2145,8 @@ impl Mergerfs {
             .arg("--file")
             .arg(self.path("vexos.json"))
             .arg("mergerfs")
+            .arg("--recovering")
+            .arg(self.path("recovering"))
             .args(args)
             .arg("--json")
             .env("PATH", path)
@@ -2358,7 +2361,17 @@ fn mergerfs_parity_work_needs_every_disk_mounted() {
     .unwrap();
 
     assert_eq!(m.run(&rebuild)["ok"], true);
+    fs::write(m.path("fix-fails"), "").unwrap();
+    assert_eq!(m.run(&recover)["ok"], false);
+    assert!(m.path("recovering").exists(), "no sync until it finishes");
+    assert_eq!(m.run(&rebuild)["ok"], false, "a sync of a sort");
+    assert_eq!(m.run(&["recover-done"])["ok"], true);
+    assert!(!m.path("recovering").exists());
+
+    fs::write(m.path("recovering"), "disk1\n").unwrap();
+    fs::remove_file(m.path("fix-fails")).unwrap();
     assert_eq!(m.run(&recover)["ok"], true);
+    assert!(!m.path("recovering").exists());
     assert!(m.calls().contains("snapraid --force-full sync"));
     assert!(m.calls().contains("snapraid fix -d d1"));
 }

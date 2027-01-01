@@ -26,9 +26,12 @@ let
     in
     "${mountPoint disk}/snapraid.${lib.optionalString (level > 1) "${toString level}-"}parity";
 
-  # A sync with a disk missing would write to the system disk in its place.
+  # A sync with a disk missing would write to the system disk in its place, and
+  # one during an unfinished recovery would drop the files not yet restored from
+  # the parity. `vexctl mergerfs recover` makes the marker.
   snapraidUnit = {
     unitConfig.RequiresMountsFor = map mountPoint all;
+    unitConfig.AssertPathExists = "!/var/lib/vexos/snapraid-recovering";
     onFailure = [ "notify-failure@%n.service" ];
   };
 in

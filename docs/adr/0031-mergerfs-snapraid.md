@@ -16,6 +16,7 @@ The pool is set up by settings in `core/mergerfs.nix`, off while no disk is list
 - SnapRAID refuses a parity that names a disk its configuration does not, so `vexctl mergerfs remove` first syncs with an empty directory in the disk's place, as the SnapRAID manual has it. It first stops the SnapRAID timers, which the rebuild starts again, and refuses while files on the other disks were deleted or changed since the last sync (`vex mergerfs-remove-force` goes on).
 - `vexctl mergerfs recover`, `rebuild-parity` and `remove`, and adding the first parity disk, need the listed disks mounted: SnapRAID takes the directory of an absent disk for an empty disk. `recover` and `rebuild-parity` also need the running SnapRAID to name exactly those disks.
 - Adding the first parity disk deletes the file lists an earlier parity left on the pool disks. A further parity disk, or a new one in place of a failed one, is written by `vex snapraid-rebuild-parity`.
+- While `recover` runs, and after one that failed or was interrupted, a marker keeps sync and scrub from running: a sync would drop the files not yet restored from the parity.
 - With parity disks, SnapRAID syncs daily and scrubs weekly, and only with every disk mounted. A failure is posted to the ntfy topic, if one is set.
 - Management in a browser is the Cockpit service ([ADR 0017](0017-service-catalog.md)). There is no setting for a whole NAS and none that picks a backend: ZFS and mergerfs are each on when set up.
 

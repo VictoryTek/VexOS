@@ -179,6 +179,13 @@ enum Command {
     },
     /// Pool disks into /storage with mergerfs, and protect them with SnapRAID.
     Mergerfs {
+        /// Exists while a recovery is unfinished; the SnapRAID units check it.
+        #[arg(
+            long,
+            hide = true,
+            default_value = "/var/lib/vexos/snapraid-recovering"
+        )]
+        recovering: PathBuf,
         #[command(subcommand)]
         action: MergerfsAction,
     },
@@ -269,6 +276,8 @@ enum MergerfsAction {
         #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
         snapraid_conf: PathBuf,
     },
+    /// Let syncs run again, giving up what a recovery did not restore.
+    RecoverDone,
     /// Write all parity again.
     RebuildParity {
         /// The SnapRAID configuration of the running system.
@@ -573,7 +582,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
         Command::StaticIp { action } => static_ip(cli, action),
         Command::RemoteStorage { action } => remote_storage(cli, action),
         Command::Zfs { action } => zfs_command(cli, action),
-        Command::Mergerfs { action } => mergerfs_command(cli, action),
+        Command::Mergerfs { recovering, action } => mergerfs_command(cli, recovering, action),
         Command::Backup { action } => backup_command(cli, action),
         Command::SecretsInit => secrets_init(cli),
         Command::Install(args) => install(cli, args),
@@ -661,20 +670,26 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
     Ok(outcome)
 }
 
-/// Pool commands (docs/adr/0030-zfs-pools.md).
-fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
+/// Pool disk commands (docs/adr/0031-mergerfs-snapraid.md).
+fn mergerfs_command(cli: &Cli, marker: &Path, action: &MergerfsAction) -> Result<Outcome> {
     // Neither changes the state file.
     match action {
         MergerfsAction::Recover {
             name,
             snapraid_conf,
         } => {
-            mergerfs::recover(&state::load(&cli.file)?, name, snapraid_conf, cli.json)?;
+            let doc = state::load(&cli.file)?;
+            mergerfs::recover(&doc, name, snapraid_conf, marker, cli.json)?;
             return Ok(Outcome::ok(format!("{name} restored"), json!({})));
         }
         MergerfsAction::RebuildParity { snapraid_conf } => {
-            mergerfs::rebuild_parity(&state::load(&cli.file)?, snapraid_conf, cli.json)?;
+            let doc = state::load(&cli.file)?;
+            mergerfs::rebuild_parity(&doc, snapraid_conf, marker, cli.json)?;
             return Ok(Outcome::ok("parity rebuilt".to_string(), json!({})));
+        }
+        MergerfsAction::RecoverDone => {
+            mergerfs::recovered(marker)?;
+            return Ok(Outcome::ok("syncs run again".to_string(), json!({})));
         }
         _ => {}
     }
@@ -683,7 +698,9 @@ fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
         | MergerfsAction::Adopt { rebuild, .. }
         | MergerfsAction::Replace { rebuild, .. }
         | MergerfsAction::Remove { rebuild, .. } => *rebuild,
-        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity { .. } => false,
+        MergerfsAction::Recover { .. }
+        | MergerfsAction::RecoverDone
+        | MergerfsAction::RebuildParity { .. } => false,
     };
     if rebuild_now {
         system::require_root()?;
@@ -716,10 +733,12 @@ fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
             force,
             ..
         } => {
-            mergerfs::remove(&mut doc, name, snapraid_conf, *force, cli.json)?;
+            mergerfs::remove(&mut doc, name, snapraid_conf, marker, *force, cli.json)?;
             format!("{name} removed")
         }
-        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity { .. } => {
+        MergerfsAction::Recover { .. }
+        | MergerfsAction::RecoverDone
+        | MergerfsAction::RebuildParity { .. } => {
             unreachable!("handled above")
         }
     };
@@ -728,6 +747,7 @@ fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
     after_change(cli, text, changed, rebuild_now)
 }
 
+/// Pool commands (docs/adr/0030-zfs-pools.md).
 fn zfs_command(cli: &Cli, action: &ZfsAction) -> Result<Outcome> {
     // Disk changes within a pool leave the state file as it is.
     match action {
