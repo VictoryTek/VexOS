@@ -50,6 +50,7 @@ pkgs.testers.runNixOSTest {
         storage.zfs = {
           enable = true;
           hostId = "9f3c1a7e";
+          pools = [ "tank" ];
         };
       };
     };
@@ -85,18 +86,25 @@ pkgs.testers.runNixOSTest {
         server.succeed("systemctl is-active nas-sync-media.timer")
         server.fail("systemctl cat nas-sync-gone.timer")
 
+    with subtest("a listed ZFS pool that is not imported is refused"):
+        server.succeed("mkdir -p /mnt/src/media && echo m >/mnt/src/media/m")
+        refused("media", "the ZFS pool tank is not imported")
+        server.fail("test -e /mnt/dst/media")
+        server.succeed("zpool create tank /dev/vdb && zfs create tank/media")
+
     with subtest("a run mirrors the source and keeps what it deletes"):
+        server.succeed("rm /mnt/src/media/m")
         server.succeed("mkdir -p /mnt/src/media/tv && echo one >/mnt/src/media/tv/a")
         server.succeed("mkdir -p /mnt/dst/media && echo old >/mnt/dst/media/extra")
         server.succeed(
-            "mkdir -p /mnt/dst/deleted/2000-01-01_000000 /mnt/dst/deleted/mine"
+            "mkdir -p /mnt/dst/deleted/2000-01-01_000000_abcdef /mnt/dst/deleted/mine"
         )
         server.succeed("vex nas-sync-now media")
         server.succeed("grep -x one /mnt/dst/media/tv/a")
         server.fail("test -e /mnt/dst/media/extra")
-        server.succeed("grep -x old /mnt/dst/deleted/*_*/extra")
+        server.succeed("grep -x old /mnt/dst/deleted/*_*_*/extra")
         # Only dated folders older than the window are removed.
-        server.fail("test -e /mnt/dst/deleted/2000-01-01_000000")
+        server.fail("test -e /mnt/dst/deleted/2000-01-01_000000_abcdef")
         server.succeed("test -d /mnt/dst/deleted/mine")
 
     with subtest("status lists every job"):
@@ -107,19 +115,28 @@ pkgs.testers.runNixOSTest {
     with subtest("a destination on the system disk is refused"):
         refused("system-disk", "is on the system disk")
         server.fail("test -e /srv/copy")
+        # Another mount of the same filesystem, as a Btrfs subvolume is.
+        server.succeed("mkdir -p /var/other /srv/copy && mount --bind /var/other /srv/copy")
+        refused("system-disk", "is on the system disk")
+        server.fail("test -e /var/other/tv")
 
     with subtest("a disk that is not mounted is refused"):
         refused("gone", "/mnt/gone is not mounted")
         server.fail("test -e /mnt/gone/media")
 
     with subtest("a ZFS dataset below the source that is not mounted is refused"):
-        server.succeed("zpool create tank /dev/vdb && zfs create tank/media")
         server.succeed("zfs create tank/media/films && echo f >/tank/media/films/f")
         server.succeed("echo m >/tank/media/m")
         server.succeed("systemctl start nas-sync-dataset.service")
         server.succeed("zfs unmount tank/media/films")
         refused("dataset", "/tank/media/films is not mounted")
         server.succeed("grep -x f /mnt/dst/tank/films/f")
+
+    with subtest("a symlink that leads into the source is refused"):
+        server.succeed("mv /mnt/dst/media /mnt/dst/real")
+        server.succeed("ln -s /mnt/src/media /mnt/dst/media")
+        refused("media", "lead inside one another")
+        server.succeed("rm /mnt/dst/media && mv /mnt/dst/real /mnt/dst/media")
 
     with subtest("an empty source leaves the copy alone"):
         server.succeed("rm -r /mnt/src/media/tv && mkdir /mnt/src/media/lost+found")

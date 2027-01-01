@@ -24,17 +24,13 @@ let
   # Whether one directory is, or is inside, the other.
   overlap = a: b: lib.hasPrefix (asDir a) (asDir b) || lib.hasPrefix (asDir b) (asDir a);
 
-  # The declared mounts a job's directories are on or hold.
-  mountsOf =
-    j:
-    lib.filter (m: m != "/" && lib.any (overlap m) (pathsOf j)) (
-      map (f: f.mountPoint) (lib.attrValues config.fileSystems)
-    );
+  declared = lib.filter (m: m != "/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
+  mountsOf = j: lib.filter (m: lib.any (overlap m) (pathsOf j)) declared;
 
   # A disk that did not mount leaves an empty directory: a mirror of it deletes
   # the copy, and a copy into it fills the system disk. Each run therefore
-  # checks what it is about to read and write, and a refusal is a failed unit,
-  # which is notified about.
+  # checks what it is about to read and write, following symlinks, and a refusal
+  # is a failed unit, which is notified about.
   script =
     j:
     ''
@@ -46,36 +42,66 @@ let
         exit 1
       }
 
-      for mount in ${lib.escapeShellArgs (mountsOf j)}; do
-        # Reading it mounts an automounted share.
-        ls -- "$mount/" >/dev/null || fail "$mount is not mounted"
-        findmnt -rn -o FSTYPE --mountpoint "$mount" | grep -qvx autofs || fail "$mount is not mounted"
-      done
+      # Whether one directory is, or is inside, the other.
+      overlap() {
+        [[ "''${1%/}/" == "''${2%/}/"* || "''${2%/}/" == "''${1%/}/"* ]]
+      }
+
+      source=$(realpath -m -- ${lib.escapeShellArg j.source})
+      destination=$(realpath -m -- ${lib.escapeShellArg j.destination})
+      written=("$destination")
+    ''
+    + lib.optionalString (j.keepDeletedDir != null) ''
+      kept=$(realpath -m -- ${lib.escapeShellArg j.keepDeletedDir})
+      written+=("$kept")
+      if overlap "$kept" "$source" || overlap "$kept" "$destination"; then
+        fail "keepDeletedDir leads into the source or destination"
+      fi
+    ''
+    + ''
+      if overlap "$source" "$destination"; then
+        fail "the source and destination lead inside one another"
+      fi
     ''
     + lib.optionalString zfs ''
+
+      # A pool that did not import is in no list of datasets.
+      for pool in ${lib.escapeShellArgs config.vexos.storage.zfs.pools}; do
+        zpool list -H "$pool" >/dev/null || fail "the ZFS pool $pool is not imported"
+      done
       datasets=$(zfs list -H -t filesystem -o mounted,canmount,mountpoint)
       while IFS=$'\t' read -r mounted canmount mountpoint; do
-        [[ $mounted == no && $canmount == on && $mountpoint == /* ]] || continue
-        for path in ${lib.escapeShellArgs (pathsOf j)}; do
-          if [[ "''${path%/}/" == "$mountpoint/"* || "$mountpoint/" == "''${path%/}/"* ]]; then
+        [[ $mounted == no && $canmount != off && $mountpoint == /* ]] || continue
+        for path in "$source" "''${written[@]}"; do
+          if overlap "$path" "$mountpoint"; then
             fail "the ZFS dataset at $mountpoint is not mounted"
           fi
         done
       done <<<"$datasets"
     ''
     + ''
-      source=${lib.escapeShellArg j.source}
+
+      for mount in ${lib.escapeShellArgs declared}; do
+        for path in "$source" "''${written[@]}"; do
+          overlap "$path" "$mount" || continue
+          # Looking inside mounts an automounted share.
+          stat -- "$mount/." >/dev/null || fail "$mount is not mounted"
+          findmnt -rn -o FSTYPE --mountpoint "$mount" | grep -qvx autofs || fail "$mount is not mounted"
+        done
+      done
+
       [[ -d $source ]] || fail "$source is not a directory"
       entries=$(find "$source/" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit)
       [[ -n $entries ]] || fail "$source is empty"
 
-      for path in ${lib.escapeShellArgs (lib.drop 1 (pathsOf j))}; do
+      # By device number, which every subvolume of the system disk shares.
+      system=$(findmnt -n -o MAJ:MIN --target /)
+      for path in "''${written[@]}"; do
         while [[ ! -e $path ]]; do path=$(dirname -- "$path"); done
-        [[ $(findmnt -n -o TARGET -T "$path") != / ]] || fail "$path is on the system disk"
+        device=$(findmnt -n -o MAJ:MIN --target "$path")
+        [[ $device != "$system" ]] || fail "$path is on the system disk"
       done
 
-    ''
-    + ''
       options=(${
         lib.escapeShellArgs (
           [
@@ -89,24 +115,32 @@ let
       })
     ''
     + lib.optionalString (j.keepDeletedDir != null) ''
-      kept=${lib.escapeShellArg j.keepDeletedDir}
       mkdir -p -- "$kept"
-      # A folder for each run, so a second run on a day keeps the first's copies.
-      options+=(--backup "--backup-dir=$kept/$(date +%F_%H%M%S)")
+      # A folder of its own for each run.
+      folder=$(mktemp -d "$kept/$(date +%F_%H%M%S)_XXXXXX")
+      chmod 755 "$folder"
+      options+=(--backup "--backup-dir=$folder")
     ''
     + ''
       status=0
-      rsync "''${options[@]}" -- "$source" ${lib.escapeShellArg j.destination} || status=$?
+      rsync "''${options[@]}" -- ${lib.escapeShellArg j.source} ${lib.escapeShellArg j.destination} || status=$?
+    ''
+    + lib.optionalString (j.keepDeletedDir != null) ''
+      rmdir --ignore-fail-on-non-empty -- "$folder"
+    ''
+    + ''
       # 24: files vanished from the source during the run.
       ((status == 0 || status == 24)) || exit "$status"
     ''
     + lib.optionalString (j.keepDeletedDir != null) ''
 
-      # By name: rsync gives the folders the times of the originals.
+      # Only after a complete run. By name: rsync gives the folders the times of
+      # the originals.
+      ((status == 0)) || exit 0
       cutoff=$(date -d "${toString j.keepDeletedDays} days ago" +%F_%H%M%S)
-      for folder in "$kept"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]; do
-        if [[ -d $folder && ''${folder##*/} < $cutoff ]]; then
-          rm -rf -- "$folder"
+      for old in "$kept"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_??????; do
+        if [[ -d $old && ''${old##*/} < $cutoff ]]; then
+          rm -rf --one-file-system -- "$old"
         fi
       done
     '';

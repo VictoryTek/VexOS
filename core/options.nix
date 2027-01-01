@@ -287,7 +287,7 @@ in
                 "--no-owner"
                 "--no-group"
               ];
-              description = "More rsync options, such as those for a CIFS destination that cannot take owners. Each starts with a dash.";
+              description = "More rsync options, such as those for a CIFS destination that cannot take owners. Each starts with a dash. They are passed as written and can undo the other settings.";
             };
 
             schedule = mkOption {

@@ -10,8 +10,9 @@ vexos-nix ran rsync jobs between mounted NAS paths (`vexos.server.nasSync`), wit
 
 - `vexos.storage.nasSync` is a list of jobs, inert while empty, in every role. Each job is a `nas-sync-<name>` service, and a timer unless `schedule` is null. `delete` defaults to true, as in vexos-nix.
 - Both ends are directories on the machine. A remote end is a share mounted through `storage.remote` ([ADR 0022](0022-network-settings.md)); rsync over SSH is not supported.
-- The mounts come from the paths, not from a list the user keeps. A run is refused when a declared mount under or over its paths is not mounted, when a ZFS dataset there is not mounted, when the source is empty or missing, or when the destination or `keepDeletedDir` is on the system disk. A refused run is a failed unit, notified about.
-- `keepDeletedDays` moves what a run deletes or overwrites into a dated folder of `keepDeletedDir`.
+- The mounts come from the paths, not from a list the user keeps. Paths are followed through symlinks when the job runs. A run is refused when a declared mount under or over them is not mounted, when a listed ZFS pool is not imported or a dataset there is not mounted, when the source is empty or missing, or when the destination or `keepDeletedDir` is on the system disk's filesystem, its subvolumes such as `/home` included. A refused run is a failed unit, notified about.
+- `keepDeletedDays` moves what a run deletes or overwrites into a dated folder of `keepDeletedDir`; only a complete run removes old ones.
+- `extraOptions` are rsync flags passed as written.
 - `vex nas-sync-status` and `vex nas-sync-now <name>` exist on machines with a job.
 
 ## Consequences
