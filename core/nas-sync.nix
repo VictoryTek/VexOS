@@ -82,7 +82,8 @@ let
     + ''
 
       for mount in ${lib.escapeShellArgs declared}; do
-        for path in "$source" "''${written[@]}"; do
+        # As written too: what a missed mount uncovers may link elsewhere.
+        for path in ${lib.escapeShellArgs (pathsOf j)} "$source" "''${written[@]}"; do
           overlap "$path" "$mount" || continue
           # Looking inside mounts an automounted share.
           stat -- "$mount/." >/dev/null || fail "$mount is not mounted"
@@ -139,7 +140,7 @@ let
       ((status == 0)) || exit 0
       cutoff=$(date -d "${toString j.keepDeletedDays} days ago" +%F_%H%M%S)
       for old in "$kept"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_??????; do
-        if [[ -d $old && ''${old##*/} < $cutoff ]]; then
+        if [[ -d $old && ''${old##*/} < $cutoff ]] && ! mountpoint -q -- "$old"; then
           rm -rf --one-file-system -- "$old"
         fi
       done
