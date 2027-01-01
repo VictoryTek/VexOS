@@ -279,7 +279,7 @@ in
       enable = mkOption {
         type = types.bool;
         default = false;
-        description = "Use ZFS pools on this machine: the kernel module and tools, the import of the pools listed in storage.zfs.pools at boot and a monthly scrub of them. Needs storage.zfs.hostId. `vex zfs-enable` sets both.";
+        description = "Use ZFS pools on this machine: the kernel module and tools, the import of the pools listed in storage.zfs.pools at boot and a monthly scrub of them. Needs storage.zfs.hostId. `vex zfs-enable` sets both; reboot before creating or importing a pool.";
       };
 
       hostId = mkOption {

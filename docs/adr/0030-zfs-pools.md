@@ -17,12 +17,13 @@ This adds a storage category, local pools, set up by settings in `core/zfs.nix`,
 - The kernel stays the machine's own setting; a build fails when ZFS does not support it.
 - A service that reads media from a pool (`jellyfin.mediaMounts`) starts only if every ZFS dataset due to mount at boot did and the pool's directory is a mount. A dataset set `canmount=noauto` is not waited for.
 
-The one-time import of vexos-nix's settings ([ADR 0020](0020-migration-from-vexos-nix.md)) is not decided here. Until it exists, a machine that moves over turns ZFS on with the `networking.hostId` from its `host.nix` (`vex zfs-enable <id>`), then imports its pools (`vex zfs-import <name>`).
+The one-time import of vexos-nix's settings ([ADR 0020](0020-migration-from-vexos-nix.md)) is not decided here. Until it exists, a machine that moves over turns ZFS on with the `networking.hostId` from its `host.nix` (`vex zfs-enable <id>`), reboots, then imports its pools (`vex zfs-import <name>`).
 
 ## Consequences
 
 - A server without pools carries no ZFS module, and a desktop can have a pool.
 - A pool keeps working across a reinstall when the host id is entered again; without it the import needs `vex zfs-import-force`.
+- Turning ZFS on takes effect at the next boot: `modprobe` looks for modules in the booted system, so `vexctl` does not switch to it live.
 - A pool is mounted at `/<name>`. A dataset moved elsewhere with its `mountpoint` property is not seen by `jellyfin.mediaMounts`.
 - A missing pool delays boot by about a minute while its import retries.
 - Pool data is not in the backups of [ADR 0029](0029-restic-backups.md).

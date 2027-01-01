@@ -48,12 +48,22 @@ fn tmpfs_on_tmp(toplevel: &Path) -> bool {
     toplevel.join("etc/systemd/system/tmp.mount").exists()
 }
 
-/// Two changes cannot be applied live: a different display manager (or none
-/// against one), which would end the running session, and /tmp leaving a
-/// tmpfs behind, whose unmount stops the units that need /tmp, D-Bus among them.
+/// Whether the built system at `toplevel` runs ZFS.
+fn has_zfs(toplevel: &Path) -> bool {
+    toplevel
+        .join("etc/systemd/system/zfs-mount.service")
+        .exists()
+}
+
+/// Three changes cannot be applied live: ZFS appearing, whose kernel module
+/// modprobe looks for in the booted system only; a different display manager
+/// (or none against one), which would end the running session; and /tmp leaving
+/// a tmpfs behind, whose unmount stops the units that need /tmp, D-Bus among
+/// them.
 pub fn decide(current: &Path, new: &Path) -> Activation {
     if display_manager(current) != display_manager(new)
         || (tmpfs_on_tmp(current) && !tmpfs_on_tmp(new))
+        || (!has_zfs(current) && has_zfs(new))
     {
         Activation::Boot
     } else {
@@ -264,6 +274,17 @@ mod tests {
         assert_eq!(decide(&gdm, &other), Activation::Boot);
         assert_eq!(decide(&headless, &gdm), Activation::Boot);
         assert_eq!(decide(&gdm, &headless), Activation::Boot);
+    }
+
+    #[test]
+    fn adding_zfs_waits_for_boot_and_dropping_it_does_not() {
+        let d = tempfile::tempdir().unwrap();
+        let plain = toplevel(d.path(), "a", None);
+        let zfs = toplevel(d.path(), "b", None);
+        fs::write(zfs.join("etc/systemd/system/zfs-mount.service"), "").unwrap();
+        assert_eq!(decide(&plain, &zfs), Activation::Boot);
+        assert_eq!(decide(&zfs, &zfs), Activation::Switch);
+        assert_eq!(decide(&zfs, &plain), Activation::Switch);
     }
 
     #[test]

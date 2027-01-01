@@ -56,6 +56,9 @@ pkgs.testers.runNixOSTest {
     server.start()
     server.wait_for_unit("multi-user.target", timeout=600)
 
+    with subtest("the marker vexctl reads to defer enabling ZFS to the next boot"):
+        server.succeed("test -e /run/current-system/etc/systemd/system/zfs-mount.service")
+
     with subtest("the configured host id"):
         assert server.succeed("hostid").strip() == "9f3c1a7e"
 

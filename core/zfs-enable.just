@@ -1,6 +1,6 @@
 # The ZFS recipe every machine has (docs/adr/0030-zfs-pools.md).
 
-# Turn on ZFS and apply it. A machine from vexos-nix gives the hostId in its host.nix.
+# Turn on ZFS; reboot before using it. A machine from vexos-nix gives the hostId in its host.nix.
 [group('ZFS')]
 [arg('host_id', pattern='([0-9a-f]{8})?')]
 zfs-enable host_id='':

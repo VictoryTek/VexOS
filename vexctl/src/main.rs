@@ -1210,8 +1210,8 @@ impl Runner {
     }
 }
 
-const BOOT_NOTE: &str = "This change cannot be applied to the running system (the display manager \
-changes, or /tmp stops being a tmpfs), so this generation is the next boot default and the running \
+const BOOT_NOTE: &str = "This change cannot be applied to the running system (ZFS is added, \
+the display manager changes, or /tmp stops being a tmpfs), so this generation is the next boot default and the running \
 system is untouched. Reboot to start it.";
 
 fn toplevel_attr(cli: &Cli) -> String {
