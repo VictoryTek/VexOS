@@ -275,6 +275,54 @@ in
       description = "NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one.";
     };
 
+    storage.mergerfs =
+      let
+        # A disk of the pool or of its parity: its mount is /mnt/<name> and its
+        # filesystem is found by UUID.
+        disks =
+          pattern:
+          mkOption {
+            type = types.listOf (
+              types.submodule {
+                options = {
+                  name = mkOption {
+                    type = types.strMatching pattern;
+                    description = "Short name of the disk, mounted at /mnt/<name>.";
+                  };
+                  uuid = mkOption {
+                    type = types.strMatching "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+                    description = "UUID of the filesystem on the disk.";
+                  };
+                  fsType = mkOption {
+                    type = types.enum [
+                      "ext4"
+                      "xfs"
+                    ];
+                    default = "ext4";
+                    description = "Filesystem on the disk.";
+                  };
+                };
+              }
+            );
+            default = [ ];
+          };
+      in
+      {
+        disks = disks "disk[1-9][0-9]?" // {
+          description = "Disks pooled by mergerfs into /storage, each keeping its own files. Empty means no pool. /storage is mounted only while every listed disk is. The pool has no redundancy of its own: see storage.mergerfs.parity. `vex mergerfs-add` formats an empty disk and adds it, `vex mergerfs-adopt` adds one with its files.";
+        };
+
+        parity = disks "parity[1-6]" // {
+          description = "Disks that hold SnapRAID parity of the pool, named parity1 to parity6 without gaps, each at least as large as the largest pool disk. With one or more, SnapRAID refreshes the parity daily and checks part of the data weekly; files changed since the last refresh are not protected. `vex mergerfs-add-parity` adds one.";
+        };
+
+        minFreeSpace = mkOption {
+          type = types.strMatching "[1-9][0-9]*[KMG]";
+          default = "20G";
+          description = "New files go to the pool disk with the most free space; a disk with less than this is left out, and when all have less, nothing new can be written.";
+        };
+      };
+
     storage.zfs = {
       enable = mkOption {
         type = types.bool;

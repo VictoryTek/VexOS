@@ -85,6 +85,7 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
         })
         .chain(share_conflicts(state))
         .chain(zfs_identity(state))
+        .chain(mergerfs_disks(state))
         .collect())
 }
 
@@ -151,6 +152,45 @@ fn zfs_identity(state: &Value) -> Vec<Problem> {
         path: "/storage/zfs/hostId".into(),
         message: message.into(),
     }]
+}
+
+/// The rules of core/mergerfs.nix that compare disks.
+fn mergerfs_disks(state: &Value) -> Vec<Problem> {
+    let mergerfs = &state["storage"]["mergerfs"];
+    let mut problems = vec![];
+    let mut add = |path: String, message: String| problems.push(Problem { path, message });
+    let mut names = HashSet::new();
+    let mut uuids = HashSet::new();
+    let parity = mergerfs["parity"].as_array().map_or(0, Vec::len);
+    for list in ["disks", "parity"] {
+        for (i, entry) in mergerfs[list].as_array().into_iter().flatten().enumerate() {
+            let path = |field| format!("/storage/mergerfs/{list}/{i}/{field}");
+            if let Some(name) = entry["name"].as_str() {
+                if !names.insert(name) {
+                    add(path("name"), format!("two disks are named {name}"));
+                }
+                let level = name.strip_prefix("parity").and_then(|n| n.parse().ok());
+                if list == "parity" && level.is_some_and(|l: usize| l > parity) {
+                    add(
+                        path("name"),
+                        "parity disks are numbered without gaps".into(),
+                    );
+                }
+            }
+            if let Some(uuid) = entry["uuid"].as_str() {
+                if !uuids.insert(uuid) {
+                    add(path("uuid"), format!("two disks have the uuid {uuid}"));
+                }
+            }
+        }
+    }
+    if parity > 0 && mergerfs["disks"].as_array().is_none_or(Vec::is_empty) {
+        add(
+            "/storage/mergerfs/parity".into(),
+            "there is no pool disk to protect".into(),
+        );
+    }
+    problems
 }
 
 pub fn load(path: &Path) -> Result<Value> {

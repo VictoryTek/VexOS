@@ -1,0 +1,1 @@
+{"version": 2, "stateVersion": "26.11", "hostName": "a", "role": "server", "user": {"name": "vex"}, "storage": {"mergerfs": {"parity": [{"name": "parity1", "uuid": "33333333-3333-4333-8333-333333333333"}]}}}
