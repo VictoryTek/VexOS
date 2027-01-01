@@ -330,6 +330,100 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # Gaming composes with every GPU's 32-bit drivers and other roles' unfree
+  # packages, allows no more than its own, and changes nothing while off
+  # (docs/adr/0033-gaming.md).
+  gamingChecks =
+    let
+      system =
+        state:
+        mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState (state.role or "desktop") // state;
+        };
+      off = (system { gpu = "amd"; }).config;
+      failed =
+        name:
+        { state, want }:
+        let
+          s = system (lib.recursiveUpdate { gaming.enable = true; } state);
+          c = s.config;
+          drivers = c.hardware.graphics;
+          # A package gaming has no business allowing.
+          stray = builtins.tryEval s.pkgs.unrar.outPath;
+          wrong =
+            lib.optional (!(drivers.enable32Bit && c.programs.steam.enable)) "no 32-bit Steam"
+            ++ lib.optional (
+              !(c.systemd.tmpfiles.settings.graphics-driver."/run/opengl-driver-32" ? "L+")
+            ) "no 32-bit driver link"
+            ++ lib.optional stray.success "another unfree package is allowed"
+            ++ lib.optional (!want c) "the GPU's or role's own setup";
+        in
+        # Fails on a system that does not build, such as on a refused package.
+        builtins.seq c.system.build.toplevel.drvPath wrong;
+      flathub = [
+        "net.lutris.Lutris"
+        "com.vysp3r.ProtonPlus"
+        "org.prismlauncher.PrismLauncher"
+        "dev.vencord.Vesktop"
+        "com.discordapp.Discord"
+      ];
+      declared = c: map (p: p.appId) c.services.flatpak.packages;
+      cases = {
+        amd = {
+          state.gpu = "amd";
+          want = c: c.services.lact.enable && lib.all (a: lib.elem a (declared c)) flathub;
+        };
+        nvidia = {
+          state.gpu = "nvidia";
+          want = c: c.hardware.nvidia.open;
+        };
+        nvidia-legacy = {
+          state = {
+            gpu = "nvidia";
+            nvidia.branch = "legacy_580";
+          };
+          want = c: !c.hardware.nvidia.open;
+        };
+        intel = {
+          state.gpu = "intel";
+          want = c: lib.elem "intel-media-driver" (map lib.getName c.hardware.graphics.extraPackages32);
+        };
+        # The HTPC role allows unfree packages of its own.
+        htpc-nvidia = {
+          state = {
+            role = "htpc";
+            gpu = "nvidia";
+          };
+          want = c: lib.elem "nvidia-x11" c.nixpkgs.config.allowUnfreePackages;
+        };
+        no-flatpak = {
+          state.flatpak.enable = false;
+          want = c: !c.services.flatpak.enable;
+        };
+      };
+      untouched = {
+        "Steam is on" = off.programs.steam.enable;
+        "a scheduler is loaded" = off.services.scx-loader.enable;
+        "GameMode is on" = off.programs.gamemode.enable;
+        "the 32-bit drivers are on" = off.hardware.graphics.enable32Bit;
+        "the kernel is tuned" = lib.elem "preempt=full" off.boot.kernelParams;
+        "unfree gaming packages are allowed" = lib.elem "steam" (
+          off.nixpkgs.config.allowUnfreePackages or [ ]
+        );
+      };
+      check =
+        name: wrong:
+        lib.nameValuePair "gaming-${name}" (
+          if wrong == [ ] then
+            nixpkgs.legacyPackages.x86_64-linux.runCommand "gaming-${name}" { } "touch $out"
+          else
+            throw "gaming, ${name}: ${lib.concatStringsSep ", " wrong}"
+        );
+    in
+    lib.mapAttrs' (name: case: check name (failed name case)) cases
+    // lib.listToAttrs [ (check "off" (lib.attrNames (lib.filterAttrs (_: v: v) untouched))) ];
+
   # Every service builds next to a desktop session, which configures some of the
   # same daemons, such as Samba for the file manager.
   serviceDisplayChecks =
@@ -653,6 +747,7 @@ in
     serviceDisplayChecks
     jellyfinGpuChecks
     gliffUnlockChecks
+    gamingChecks
     shareGidChecks
     secretPathChecks
     serviceMountChecks

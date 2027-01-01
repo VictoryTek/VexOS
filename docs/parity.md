@@ -83,7 +83,7 @@ The proposal requires a machine-readable report as well as the preview. The prop
 | Kernel: custom OGC build, nightly bump, builder service, cache guard | `system-custom-kernel.nix`, `pkgs/kernels/`, `server/kernel-builder.nix`, `update-kernels-nightly.yml`, `just kernel` | Drop | Dropped | Only the latest and LTS tracks are available. |
 | Tuning: zram, sysctls, kyber scheduler, tmpfs `/tmp`, 8 GiB swapfile, btrfs scrub | `system.nix` | Keep | Delivered | The swap file defaults on for metal only. Scrub applies to a Btrfs root. |
 | No sleep/suspend on every role | `system-nosleep.nix` | Keep | Delivered | |
-| Gaming kernel tuning (SCX LAVD, THP, map count) | `system-gaming.nix` | Keep | Pending [#29](https://github.com/VictoryTek/VexOS/issues/29) | |
+| Gaming kernel tuning (SCX LAVD, THP, map count) | `system-gaming.nix` | Change | Delivered | Part of [`vexos.gaming.enable`](../core/gaming-tuning.nix): SCX LAVD through `scx-loader`, no boot-splash parameters ([ADR 0033](adr/0033-gaming.md)). |
 | Nix settings, GC per role, post-GC cleanup | `nix.nix`, `nix-desktop.nix`, `nix-server.nix`, `nix-gc-cleanup.nix` | Change | Delivered | Two weeks of generations and journal on all roles. HTPC schedules maintenance for quiet hours. |
 | Proxmox binary cache | `nix-proxmox-cache.nix` | Decide | Pending [#66](https://github.com/VictoryTek/VexOS/issues/66) | A feature-specific exception to [ADR 0015](adr/0015-no-hosted-binary-cache.md) requires a decision. |
 | Noctalia binary cache | `nix-noctalia-cache.nix` | Drop | Dropped | Noctalia and Hyprland are excluded by ADR 0023. |
@@ -141,7 +141,7 @@ The [GNOME baseline](adr/0023-gnome-desktop-baseline.md) and [package policies](
 
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|
-| Gaming (Steam, Proton-GE, GameMode, Gamescope, MangoHud, Wine, Lutris, ProtonPlus, PrismLauncher, RetroArch, Ryubing, CurseForge, WowUp, Discord/Vesktop) | `gaming.nix`, `gpu-gaming.nix`, `pkgs/curseforge` | Keep | Pending [#29](https://github.com/VictoryTek/VexOS/issues/29) | |
+| Gaming (Steam, Proton-GE, GameMode, Gamescope, MangoHud, Wine, Lutris, ProtonPlus, PrismLauncher, RetroArch, Ryubing, CurseForge, WowUp, Discord/Vesktop) | `gaming.nix`, `gpu-gaming.nix`, `pkgs/curseforge` | Change | Delivered | [`vexos.gaming.enable`](../core/gaming.nix) and `vex gaming-enable` ([ADR 0033](adr/0033-gaming.md)). No world-open input device rules, setuid override of bubblewrap, wineserver AppArmor profile, GameMode GPU settings, vkBasalt, Distrobox or duperemove. `vm-gaming` tests it; games, GPUs and controllers [need hardware](https://github.com/VictoryTek/VexOS/issues/42). |
 | Development (VSCodium, Python/uv/ruff, Rust, Go, Node/bun/pnpm, TypeScript, gh, nil, AI CLIs, T3 Code, ChatGPT desktop, Craft CLIs) | `development.nix`, `pkgs/t3code`, `pkgs/chatgpt-desktop`, `pkgs/photocraft-cli`, `pkgs/solidcraft-cli`, `update-t3code-weekly-saturday.yml`, `update-chatgpt-desktop-weekly-sunday.yml` | Keep | Pending [#92](https://github.com/VictoryTek/VexOS/issues/92) | |
 | AI assistant (Claude Code taught VexOS, deny policy, diagnose) | `ai.nix`, `vexos-ai` input, `just agent`, `just diagnose`, `just ai-pick`, `just ai-crash-mute` | Keep | Pending [#93](https://github.com/VictoryTek/VexOS/issues/93) | |
 | Agent skills install | `agent-skills.nix`, `skills` input | Keep | Pending [#94](https://github.com/VictoryTek/VexOS/issues/94) | Installation from the separate skills project needs a source decision. |

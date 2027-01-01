@@ -41,6 +41,7 @@ A proposal can describe code that ships today. See the [parity inventory](../par
 - [0030. ZFS pools, listed in the state file](0030-zfs-pools.md) (accepted)
 - [0031. A mergerfs pool with SnapRAID parity](0031-mergerfs-snapraid.md) (accepted)
 - [0032. NAS sync jobs](0032-nas-sync-jobs.md) (accepted)
+- [0033. Gaming as one setting](0033-gaming.md) (accepted)
 
 ## Template
 

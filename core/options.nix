@@ -191,6 +191,12 @@ in
       description = "Run the Tailscale daemon. Joining a tailnet is a one-time login with `vex setup-tailscale`. Routes other nodes advertise are never accepted.";
     };
 
+    gaming.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Gaming: Steam with Proton-GE, GameMode, gamescope, MangoHud, Wine, RetroArch, Ryubing, CurseForge, WowUp, and from Flathub Lutris, ProtonPlus, PrismLauncher, Vesktop and Discord (none of the Flathub apps while `flatpak.enable` is off), with kernel tuning and the SCX LAVD scheduler. Needs a display. Opens the Steam Remote Play ports to the network. Turning it off, with `flatpak.enable` still on, uninstalls those Flathub apps, also a system-wide copy you installed yourself before. Most of it is unfree or downloads unfree games.";
+    };
+
     gliff.enable = mkOption {
       type = types.bool;
       default = true;

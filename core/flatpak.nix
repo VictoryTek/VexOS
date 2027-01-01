@@ -1,6 +1,7 @@
 # Flatpak, declared through nix-flatpak (docs/adr/0025-declarative-flatpak.md):
 # Flathub, the default apps and the Craft bundles. Only a machine with a display
-# gets any of it. Apps a user installs by hand stay; nothing is pruned.
+# gets any of it. An app no list ever named stays; one that leaves the list is
+# uninstalled.
 {
   config,
   lib,

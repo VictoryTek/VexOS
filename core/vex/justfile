@@ -65,6 +65,16 @@ service-enable name:
 service-disable name:
     sudo vexctl service disable {{ quote(name) }} --rebuild
 
+# Turn gaming on (Steam, Wine, emulators, gaming tuning) and apply it.
+[group('Gaming')]
+gaming-enable:
+    sudo vexctl set gaming.enable true --rebuild
+
+# Turn gaming off and apply it.
+[group('Gaming')]
+gaming-disable:
+    sudo vexctl set gaming.enable false --rebuild
+
 # Make this machine's secrets key and print the public part to encrypt secrets for.
 [group('Services')]
 secrets-init:

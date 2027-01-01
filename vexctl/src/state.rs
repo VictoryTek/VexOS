@@ -94,7 +94,7 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
 fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
     match (path, value) {
         ("/display", Value::Bool(false)) => {
-            Some("the desktop and htpc roles always run a desktop session")
+            Some("the desktop and htpc roles, and gaming, need a display")
         }
         ("/locale", _) => {
             Some("not a locale glibc supports in UTF-8; give its full name, such as de_DE.UTF-8")
