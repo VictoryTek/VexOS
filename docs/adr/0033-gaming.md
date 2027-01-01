@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-vexos-nix had a gaming feature toggle that installed the applications, the 32-bit graphics libraries and the kernel tuning together (`docs/parity.md` §7 and §4). VexOS has one state file, GPU modules switched by `gpu` and `display` ([ADR 0019](0019-gpu-modules.md)) and narrow unfree allowances. This adds no role, flake input or service category.
+vexos-nix had a gaming feature toggle that installed the applications, the 32-bit graphics libraries and the kernel tuning together (`docs/parity.md` §7 and §4). VexOS has one state file, GPU modules switched by `gpu` and `display` ([ADR 0019-gpu-modules](0019-gpu-modules.md)) and narrow unfree allowances. This adds no role, flake input or service category.
 
 ## Decision
 
