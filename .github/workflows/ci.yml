@@ -122,7 +122,9 @@ jobs:
         run: test -w /dev/kvm && ls -l /dev/kvm
       - name: Run the test
         # The installer and upgrade tests hold VMs of up to 6 GiB; one at a time.
-        run: nix build --max-jobs 1 --print-build-logs .#${{ matrix.check }}
+        env:
+          JOBS: ${{ (endsWith(matrix.check, 'installer') || endsWith(matrix.check, 'upgrade')) && '1' || 'auto' }}
+        run: nix build --max-jobs "$JOBS" --print-build-logs ".#${{ matrix.check }}"
 
   blast-radius:
     name: Blast radius
