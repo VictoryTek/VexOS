@@ -466,13 +466,28 @@ let
               }
             ) data
           );
+      # A media mount is refused unless it is on a declared mount other than `/`.
+      refuses =
+        path:
+        lib.any (a: !a.assertion && lib.hasInfix "mediaMounts" a.message)
+          (system [
+            {
+              vexos.services.jellyfin.mediaMounts = [ path ];
+              fileSystems."/mnt/media" = {
+                device = "none";
+                fsType = "tmpfs";
+              };
+            }
+          ]).assertions;
     in
     {
       service-mounts =
-        if unordered == [ ] then
-          nixpkgs.legacyPackages.x86_64-linux.runCommand "service-mounts" { } "touch $out"
+        if unordered != [ ] then
+          throw "units that start without their data's mount: ${builtins.toJSON unordered}"
+        else if !(refuses "/mnt/mediA") || refuses "/mnt/media/films" then
+          throw "jellyfin.mediaMounts: a path on no declared mount is accepted, or one on a mount refused"
         else
-          throw "units that start without their data's mount: ${builtins.toJSON unordered}";
+          nixpkgs.legacyPackages.x86_64-linux.runCommand "service-mounts" { } "touch $out";
     };
 
   # A secret file stays on the machine: the options refuse a path in the flake
