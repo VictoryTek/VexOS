@@ -6,7 +6,7 @@
 use crate::{disk, path, state, system};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
-use std::{fs, io::ErrorKind, path::Path};
+use std::{collections::BTreeSet, fs, io::ErrorKind, path::Path};
 
 /// Which of the two lists of `storage.mergerfs` a disk is in.
 #[derive(Clone, Copy, PartialEq)]
@@ -153,7 +153,7 @@ pub fn add(doc: &mut Value, kind: Kind, disk: &str, quiet: bool) -> Result<Strin
     let name = free_name(&list(doc, kind)?, kind);
     // The old file lists below are only reachable on mounted disks.
     if first_parity {
-        mounted(doc, &[Kind::Data], quiet)?;
+        mounted(doc, &[Kind::Data])?;
     }
     format(doc, kind, &name, disk, quiet)?;
     if first_parity {
@@ -211,16 +211,18 @@ pub fn replace(doc: &mut Value, name: &str, disk: &str, quiet: bool) -> Result<(
     format(doc, Kind::of(name), name, disk, quiet)
 }
 
-/// The mounts of every listed disk, each of which must be mounted: SnapRAID
-/// takes the directory of an absent disk for an empty disk.
-fn mounted(doc: &Value, kinds: &[Kind], quiet: bool) -> Result<Vec<String>> {
+/// The mounts of every listed disk, each of which must hold the filesystem
+/// listed for it: SnapRAID takes the directory of an absent disk for an empty
+/// disk, and a change that is not activated leaves the old disk mounted.
+fn mounted(doc: &Value, kinds: &[Kind]) -> Result<Vec<String>> {
     let mut mounts = vec![];
     for &kind in kinds {
         for entry in list(doc, kind)? {
             let mount = format!("/mnt/{}", entry["name"].as_str().unwrap_or_default());
-            system::run(&system::step(["mountpoint", "-q", &mount]), quiet).map_err(|_| {
-                anyhow!("{mount} is not mounted: run `vex rebuild`, or replace the disk")
-            })?;
+            let step = system::step(["findmnt", "-n", "-o", "UUID", &mount]);
+            if system::capture(&step).ok().as_deref() != entry["uuid"].as_str() {
+                bail!("{mount} does not hold the disk listed for it: run `vex rebuild`, or replace the disk");
+            }
             mounts.push(mount);
         }
     }
@@ -235,6 +237,8 @@ fn lost(log: &str, gone: &str) -> usize {
         .filter_map(|l| {
             l.strip_prefix("scan:remove:")
                 .or_else(|| l.strip_prefix("scan:update:"))
+                // A file overwritten by another's content.
+                .or_else(|| l.strip_prefix("scan:relocate:"))
         })
         .filter(|rest| rest.split(':').next() != Some(gone))
         .count()
@@ -257,7 +261,7 @@ fn forget(kept: &Value, name: &str, conf: &Path, force: bool, quiet: bool) -> Re
             conf.display()
         );
     }
-    let mounts = mounted(kept, &[Kind::Data, Kind::Parity], quiet)?;
+    let mounts = mounted(kept, &[Kind::Data, Kind::Parity])?;
     let dir = std::env::temp_dir().join(format!("vexctl-snapraid-{}", std::process::id()));
     let empty = dir.join("empty");
     fs::create_dir(&dir)?;
@@ -337,23 +341,49 @@ fn sync_without(
     result
 }
 
+/// Every listed disk is mounted, and the running system's SnapRAID names
+/// exactly those, so that it writes to no disk that left and no bare directory.
+fn applied(doc: &Value, conf: &Path) -> Result<()> {
+    let listed: BTreeSet<String> = mounted(doc, &[Kind::Data, Kind::Parity])?
+        .into_iter()
+        .collect();
+    let text = fs::read_to_string(conf)
+        .with_context(|| format!("cannot read {}: run `vex rebuild` first", conf.display()))?;
+    // `data d1 /mnt/disk1/` and `2-parity /mnt/parity2/snapraid.2-parity`.
+    let named: BTreeSet<String> = text
+        .lines()
+        .filter(|l| {
+            l.starts_with("data ") || l.split(' ').next().is_some_and(|k| k.ends_with("parity"))
+        })
+        .filter_map(|l| l.rsplit(' ').next()?.split('/').nth(2))
+        .map(|name| format!("/mnt/{name}"))
+        .collect();
+    if listed != named {
+        bail!(
+            "{} is not of the disks listed: run `vex rebuild` first",
+            conf.display()
+        );
+    }
+    Ok(())
+}
+
 /// Restore the files of a replaced pool disk from the parity.
-pub fn recover(doc: &Value, name: &str, quiet: bool) -> Result<()> {
+pub fn recover(doc: &Value, name: &str, conf: &Path, quiet: bool) -> Result<()> {
     listed(doc, name)?;
     let Some(number) = name.strip_prefix("disk") else {
         bail!("only a pool disk has files to restore: `vex snapraid-rebuild-parity` writes a parity disk");
     };
-    mounted(doc, &[Kind::Data, Kind::Parity], quiet)?;
+    applied(doc, conf)?;
     let disk = format!("d{number}");
     system::run(&system::step(["snapraid", "fix", "-d", &disk]), quiet)
 }
 
 /// Write all parity again.
-pub fn rebuild_parity(doc: &Value, quiet: bool) -> Result<()> {
+pub fn rebuild_parity(doc: &Value, conf: &Path, quiet: bool) -> Result<()> {
     if list(doc, Kind::Parity)?.is_empty() {
         bail!("there is no parity disk");
     }
-    mounted(doc, &[Kind::Data, Kind::Parity], quiet)?;
+    applied(doc, conf)?;
     system::run(&system::step(["snapraid", "--force-full", "sync"]), quiet)
 }
 

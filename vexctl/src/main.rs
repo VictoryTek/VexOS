@@ -265,9 +265,16 @@ enum MergerfsAction {
     Recover {
         /// Such as disk2.
         name: String,
+        /// The SnapRAID configuration of the running system.
+        #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
+        snapraid_conf: PathBuf,
     },
     /// Write all parity again.
-    RebuildParity,
+    RebuildParity {
+        /// The SnapRAID configuration of the running system.
+        #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
+        snapraid_conf: PathBuf,
+    },
     /// Format an empty disk and add it to the pool.
     Add {
         /// A /dev/disk/by-id path.
@@ -658,12 +665,15 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
 fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
     // Neither changes the state file.
     match action {
-        MergerfsAction::Recover { name } => {
-            mergerfs::recover(&state::load(&cli.file)?, name, cli.json)?;
+        MergerfsAction::Recover {
+            name,
+            snapraid_conf,
+        } => {
+            mergerfs::recover(&state::load(&cli.file)?, name, snapraid_conf, cli.json)?;
             return Ok(Outcome::ok(format!("{name} restored"), json!({})));
         }
-        MergerfsAction::RebuildParity => {
-            mergerfs::rebuild_parity(&state::load(&cli.file)?, cli.json)?;
+        MergerfsAction::RebuildParity { snapraid_conf } => {
+            mergerfs::rebuild_parity(&state::load(&cli.file)?, snapraid_conf, cli.json)?;
             return Ok(Outcome::ok("parity rebuilt".to_string(), json!({})));
         }
         _ => {}
@@ -673,7 +683,7 @@ fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
         | MergerfsAction::Adopt { rebuild, .. }
         | MergerfsAction::Replace { rebuild, .. }
         | MergerfsAction::Remove { rebuild, .. } => *rebuild,
-        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity => false,
+        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity { .. } => false,
     };
     if rebuild_now {
         system::require_root()?;
@@ -709,7 +719,7 @@ fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
             mergerfs::remove(&mut doc, name, snapraid_conf, *force, cli.json)?;
             format!("{name} removed")
         }
-        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity => {
+        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity { .. } => {
             unreachable!("handled above")
         }
     };

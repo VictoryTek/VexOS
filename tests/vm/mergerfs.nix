@@ -122,7 +122,11 @@ pkgs.testers.runNixOSTest {
 
 
     def set_uuid(dev, n):
-        server.succeed(f"tune2fs -U 0000000{n}-0000-4000-8000-000000000000 {dev}")
+        old = server.succeed(f"blkid -p -s UUID -o value {dev}").strip()
+        new = f"0000000{n}-0000-4000-8000-000000000000"
+        server.succeed(f"tune2fs -U {new} {dev}")
+        # The state file holds the UUID vexctl read.
+        server.succeed(f"sed -i s/{old}/{new}/ /etc/nixos/vexos.json")
         server.succeed("udevadm trigger && udevadm settle")
 
 

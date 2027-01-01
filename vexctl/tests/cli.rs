@@ -2102,10 +2102,15 @@ impl Mergerfs {
                 "grep -m1 \"^$(basename \"$2\") \" \"$FAKE_DIR/sizes\" 2>/dev/null | cut -d' ' -f2 | grep .",
             ),
             ("udevadm", "true"),
-            // Every disk is mounted unless named in `unmounted`.
+            // A mount holds the disk the state lists for it, unless named in
+            // `unmounted` or given another UUID in `mounted-<name>`.
             (
-                "mountpoint",
-                "! grep -qx \"$2\" \"$FAKE_DIR/unmounted\" 2>/dev/null",
+                "findmnt",
+                "for mount; do :; done\n\
+                 grep -qx \"$mount\" \"$FAKE_DIR/unmounted\" 2>/dev/null && exit 1\n\
+                 name=${mount#/mnt/}\n\
+                 cat \"$FAKE_DIR/mounted-$name\" 2>/dev/null && exit 0\n\
+                 grep -A1 \"\\\"name\\\": \\\"$name\\\"\" \"$FAKE_DIR/vexos.json\" | grep uuid | cut -d'\"' -f4",
             ),
             (
                 "snapraid",
@@ -2320,14 +2325,40 @@ fn mergerfs_parity_work_needs_every_disk_mounted() {
     fs::remove_file(m.path("unmounted")).unwrap();
     m.run(&["add", DISK_B, "--parity"]);
 
+    let conf = m.path("snapraid.conf");
+    fs::write(
+        &conf,
+        "data d1 /mnt/disk1/\nparity /mnt/parity1/snapraid.parity\n",
+    )
+    .unwrap();
+    let conf = conf.to_str().unwrap();
+    let rebuild = ["rebuild-parity", "--snapraid-conf", conf];
+    let recover = ["recover", "disk1", "--snapraid-conf", conf];
+    let refused = |why: &str| {
+        assert_eq!(m.run(&rebuild)["ok"], false, "{why}");
+        assert_eq!(m.run(&recover)["ok"], false, "{why}");
+        assert!(!m.calls().contains("snapraid"), "{}", m.calls());
+    };
     fs::write(m.path("unmounted"), "/mnt/parity1\n").unwrap();
-    assert_eq!(m.run(&["rebuild-parity"])["ok"], false);
-    assert_eq!(m.run(&["recover", "disk1"])["ok"], false);
-    assert!(!m.calls().contains("snapraid"), "{}", m.calls());
-
+    refused("a disk is away");
     fs::remove_file(m.path("unmounted")).unwrap();
-    assert_eq!(m.run(&["rebuild-parity"])["ok"], true);
-    assert_eq!(m.run(&["recover", "disk1"])["ok"], true);
+    fs::write(m.path("mounted-disk1"), "another\n").unwrap();
+    refused("the disk in place is not the listed one");
+    fs::remove_file(m.path("mounted-disk1")).unwrap();
+    fs::write(
+        m.path("snapraid.conf"),
+        "data d1 /mnt/disk1/\nparity /mnt/parity1/snapraid.parity\n2-parity /mnt/parity2/snapraid.2-parity\n",
+    )
+    .unwrap();
+    refused("the running system still names a disk that left");
+    fs::write(
+        m.path("snapraid.conf"),
+        "data d1 /mnt/disk1/\nparity /mnt/parity1/snapraid.parity\n",
+    )
+    .unwrap();
+
+    assert_eq!(m.run(&rebuild)["ok"], true);
+    assert_eq!(m.run(&recover)["ok"], true);
     assert!(m.calls().contains("snapraid --force-full sync"));
     assert!(m.calls().contains("snapraid fix -d d1"));
 }
