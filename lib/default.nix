@@ -413,6 +413,49 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # Every service waits for the mounts its data is on (core/service-mounts.nix).
+  serviceMountChecks =
+    let
+      catalog =
+        lib.attrNames
+          (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos.services;
+      c =
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server" // {
+            services = lib.genAttrs catalog (_: {
+              enable = true;
+            });
+          };
+        }).config;
+      unordered =
+        lib.filter
+          (
+            { unit, path }:
+            !(lib.elem path (
+              lib.toList (
+                c.systemd.services.${lib.removeSuffix ".service" unit}.unitConfig.RequiresMountsFor or [ ]
+              )
+            ))
+          )
+          (
+            lib.concatMap (
+              s:
+              lib.cartesianProduct {
+                unit = s.units;
+                path = s.paths;
+              }
+            ) (lib.attrValues c.programs.vexosBackup.services)
+          );
+    in
+    {
+      service-mounts =
+        if unordered == [ ] then
+          nixpkgs.legacyPackages.x86_64-linux.runCommand "service-mounts" { } "touch $out"
+        else
+          throw "units that start without their data's mount: ${builtins.toJSON unordered}";
+    };
+
   # A secret file stays on the machine: the options refuse a path in the flake
   # or the Nix store, also when local.nix sets it
   # (docs/adr/0007-no-personal-data-and-sops-secrets.md).
@@ -556,6 +599,7 @@ in
     gliffUnlockChecks
     shareGidChecks
     secretPathChecks
+    serviceMountChecks
     invalidStateChecks
     schema
     optionDocs

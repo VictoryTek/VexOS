@@ -112,6 +112,7 @@
         // vexos.gliffUnlockChecks
         // vexos.shareGidChecks
         // vexos.secretPathChecks
+        // vexos.serviceMountChecks
         // vexos.invalidStateChecks
         // {
           vexctl = vexctl.test;

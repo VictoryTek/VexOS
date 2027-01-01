@@ -3,6 +3,7 @@
 # (docs/adr/0017-service-catalog.md).
 { pkgs, vexos }:
 let
+  inherit (pkgs) lib;
   image = import ./container-image.nix { inherit pkgs; };
 in
 pkgs.testers.runNixOSTest (
@@ -26,6 +27,16 @@ pkgs.testers.runNixOSTest (
         hardware = ../stub-hardware.nix;
         state = fixture // nas;
       }).config.fileSystems."/mnt/media";
+    jellyfin = {
+      vexos = nas // {
+        services.jellyfin.enable = true;
+      };
+      # The test VM replaces `fileSystems`, so it takes the share's entry from
+      # the state file's system.
+      virtualisation.fileSystems."/mnt/media" = {
+        inherit (share) device fsType options;
+      };
+    };
   in
   {
     name = "vexos-services";
@@ -47,14 +58,20 @@ pkgs.testers.runNixOSTest (
       specialisation.cockpit.configuration.vexos.services.cockpit.enable = true;
       specialisation.proxy.configuration.vexos.services.nginx-proxy-manager.enable = true;
       specialisation.kuma.configuration.vexos.services.uptime-kuma.enable = true;
-      specialisation.jellyfin.configuration = {
-        vexos = nas // {
-          services.jellyfin.enable = true;
-        };
-        # The test VM replaces `fileSystems`, so it takes the share's entry from
-        # the state file's system.
-        virtualisation.fileSystems."/mnt/media" = {
-          inherit (share) device fsType options;
+      specialisation.jellyfin.configuration = jellyfin;
+      specialisation.jellyfin-mounts.configuration = lib.recursiveUpdate jellyfin {
+        vexos.services.jellyfin.mediaMounts = [ "/mnt/media" ];
+      };
+      # A data disk that is not there.
+      specialisation.kuma-no-disk.configuration = {
+        vexos.services.uptime-kuma.enable = true;
+        virtualisation.fileSystems."/var/lib/private/uptime-kuma" = {
+          device = "/dev/disk/by-label/absent";
+          fsType = "ext4";
+          options = [
+            "nofail"
+            "x-systemd.device-timeout=5"
+          ];
         };
       };
     };
@@ -323,6 +340,14 @@ pkgs.testers.runNixOSTest (
           server.succeed("test -s /var/lib/uptime-kuma/kuma.db")
           check_port_closed(3001)
 
+      with subtest("the data disk is not there: Uptime Kuma does not start"):
+          # The switch reports the mount that failed.
+          server.execute("/run/booted-system/specialisation/kuma-no-disk/bin/switch-to-configuration test")
+          server.succeed("systemctl cat uptime-kuma.service")
+          server.fail("systemctl is-active uptime-kuma.service")
+          server.fail("ss -ltnH | grep -q ':3001 '")
+          server.succeed(off)
+
       with subtest("enabled again: the login and the monitors are still there"):
           server.succeed(kuma_on)
           client.wait_until_succeeds(f"curl -sf --max-time 10 http://{address}:3001/", timeout=300)
@@ -436,6 +461,20 @@ pkgs.testers.runNixOSTest (
               "${pkgs.ffmpeg-headless}/bin/ffprobe -v error -select_streams v -show_entries stream=codec_name,width -of csv=p=0 out.ts"
           )
           assert "h264,160" in probed, probed
+
+      with subtest("a media mount that is set: Jellyfin does not start without it"):
+          server.succeed(off)
+          client.succeed("systemctl stop nfs-server.service")
+          # The switch reports the mount that failed.
+          server.execute("/run/booted-system/specialisation/jellyfin-mounts/bin/switch-to-configuration test")
+          server.succeed("systemctl cat jellyfin.service")
+          server.fail("systemctl is-active jellyfin.service")
+          server.fail("ss -ltnH | grep -q ':8096 '")
+          client.succeed("systemctl start nfs-server.service && exportfs -o ro,fsid=1,no_subtree_check '*:/srv/nas'")
+          server.wait_until_succeeds("systemctl start jellyfin.service", timeout=300)
+          server.succeed("findmnt -n -t nfs4 /mnt/media")
+          client.wait_until_succeeds(health, timeout=600)
+          assert "Disposable" in films(login())
 
       with subtest("disabled: no listener, closed port, data and media kept"):
           server.succeed(off)
