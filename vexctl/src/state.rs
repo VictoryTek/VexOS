@@ -250,10 +250,10 @@ fn nas_sync_jobs(state: &Value) -> Vec<Problem> {
         // can ask for it too.
         let extra = job["extraOptions"].as_array();
         let deletes = job["delete"] != Value::Bool(false)
-            || extra
-                .into_iter()
-                .flatten()
-                .any(|o| o.as_str().is_some_and(|o| o.starts_with("--del")));
+            || extra.into_iter().flatten().any(|o| {
+                o.as_str()
+                    .is_some_and(|o| o == "--del" || o.starts_with("--delete"))
+            });
         if deletes {
             if let Some(mine) = target(job) {
                 let shared = jobs.iter().enumerate().any(|(j, other)| {

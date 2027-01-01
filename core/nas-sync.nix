@@ -40,7 +40,7 @@ let
   dryRun = j: lib.any (o: o == "--dry-run" || builtins.match "-[^-]*n.*" o != null) j.extraOptions;
 
   # Whether a run deletes from the destination.
-  mirrors = j: j.delete || lib.any (lib.hasPrefix "--del") j.extraOptions;
+  mirrors = j: j.delete || lib.any (o: o == "--del" || lib.hasPrefix "--delete" o) j.extraOptions;
 
   declared = lib.filter (m: m != "/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
   mountsOf = j: lib.filter (m: lib.any (overlap m) (pathsOf j)) declared;
@@ -134,7 +134,7 @@ let
         done
       fi
     ''
-    + lib.optionalString (poolDisks != [ ] && mirrors j) ''
+    + lib.optionalString (mirrors j) ''
 
       # A disk replaced or removed takes its files off the pool, and a mirror
       # of the pool would then delete them from the copy too.
@@ -182,6 +182,17 @@ let
       folder=$(mktemp -d "$kept/$(date +%F_%H%M%S)_XXXXXX")
       options+=(--backup "--backup-dir=$folder")
     ''
+    + lib.optionalString (poolIds != [ ] && mirrors j) ''
+
+      # Before the copy, so an interrupted first run is covered too. Renamed
+      # into place: a record cut short would let a missing disk pass.
+      if ((pooled_source)); then
+        mkdir -p /var/lib/vexos
+        printf '%s\n' ${lib.escapeShellArgs poolIds} >"$disks.new"
+        sync "$disks.new"
+        mv -- "$disks.new" "$disks"
+      fi
+    ''
     + ''
       status=0
       rsync "''${options[@]}" -- ${lib.escapeShellArg j.source} ${lib.escapeShellArg j.destination} || status=$?
@@ -192,12 +203,6 @@ let
     + ''
       # 24: files vanished from the source during the run.
       ((status == 0 || status == 24)) || exit "$status"
-    ''
-    + lib.optionalString (poolDisks != [ ] && mirrors j && !(dryRun j)) ''
-      if ((pooled_source)); then
-        mkdir -p /var/lib/vexos
-        printf '%s\n' ${lib.escapeShellArgs poolIds} >"$disks"
-      fi
     ''
     + lib.optionalString (j.keepDeletedDir != null && !(dryRun j)) ''
 
