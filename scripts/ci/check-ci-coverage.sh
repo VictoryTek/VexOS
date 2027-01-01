@@ -2,7 +2,8 @@
 # CI covers every check (docs/ci.md): the workflow runs every group of
 # scripts/ci/checks.sh, preflight every group but eval, the workflow runs no
 # other check script, and it builds every VM test the flake has, whole or as
-# each of its entries. docs/ci.md and AGENTS.md also name each test. Comments do not count.
+# each of its entries. docs/ci.md and AGENTS.md also name each test.
+# Comments do not count.
 #
 #   scripts/ci/check-ci-coverage.sh [WORKFLOW DOC PREFLIGHT]
 set -euo pipefail
