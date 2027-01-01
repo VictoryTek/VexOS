@@ -43,7 +43,7 @@ in
           {
             name = ${name}.lua, type = script/lua
             provides = custom.vexos-mute-new-inputs
-            requires = [ api.mixer ]
+            requires = [ api.mixer, support.standard-event-source ]
           }
         ]
         wireplumber.profiles = {

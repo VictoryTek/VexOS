@@ -88,8 +88,18 @@ local function hold_mute (source, key, hold, delay, left)
   end)
 end
 
-local function consider (source, node)
+local function consider (source, node, retries)
   local key = input_key (source, node)
+  -- The card may not have reported its route yet.
+  if key == nil and retries > 0 then
+    Core.timeout_add (round_ms, function ()
+      if alive (node) then
+        consider (source, node, retries - 1)
+      end
+      return false
+    end)
+    return
+  end
   if key == nil or seen [key]
       or (holds [key] ~= nil and alive (holds [key].node)) then
     return
@@ -98,29 +108,31 @@ local function consider (source, node)
   hold_mute (source, key, holds [key], first_ms, rounds)
 end
 
-local function consider_all (source, device_id)
-  for node in source:call ("get-object-manager", "node"):iterate {
+local source = Plugin.find ("standard-event-source")
+
+-- An object manager, and no event hook: the card's monitor may have added its
+-- inputs before this script loads, and a manager reports those too.
+local inputs = ObjectManager {
+  Interest {
+    type = "node",
     Constraint { "media.class", "=", "Audio/Source" },
-  } do
+  },
+}
+
+inputs:connect ("object-added", function (_, node)
+  consider (source, node, rounds)
+end)
+
+local function consider_all (device_id)
+  for node in inputs:iterate () do
     if device_id == nil
         or tonumber (node.properties ["device.id"]) == device_id then
-      consider (source, node)
+      consider (source, node, rounds)
     end
   end
 end
 
-SimpleEventHook {
-  name = "node/vexos-mute-new-inputs",
-  interests = {
-    EventInterest {
-      Constraint { "event.type", "=", "node-added" },
-      Constraint { "media.class", "=", "Audio/Source" },
-    },
-  },
-  execute = function (event)
-    consider (event:get_source (), event:get_subject ())
-  end
-}:register ()
+inputs:activate ()
 
 SimpleEventHook {
   name = "device/vexos-mute-new-routes",
@@ -131,7 +143,7 @@ SimpleEventHook {
     },
   },
   execute = function (event)
-    consider_all (event:get_source (), event:get_subject () ["bound-id"])
+    consider_all (event:get_subject () ["bound-id"])
   end
 }:register ()
 
@@ -146,9 +158,9 @@ SimpleEventHook {
       Constraint { "event.subject.key", "=", "vexos.mute-inputs" },
     },
   },
-  execute = function (event)
+  execute = function ()
     seen = {}
     holds = {}
-    consider_all (event:get_source (), nil)
+    consider_all (nil)
   end
 }:register ()
