@@ -1,11 +1,6 @@
 # ZFS pool recipes (docs/adr/0030-zfs-pools.md). Disks are named by their
 # /dev/disk/by-id path, which `vex disks` shows.
 
-# Every disk, its by-id name and what is on it.
-[group('ZFS')]
-disks:
-    lsblk -o NAME,SIZE,MODEL,FSTYPE,MOUNTPOINTS,ID-LINK
-
 # Imported pools and their health.
 [group('ZFS')]
 zfs-status:
@@ -94,10 +89,3 @@ zfs-attach name existing new:
 [positional-arguments]
 zfs-detach name disk:
     sudo zpool detach -- "$1" "$2"
-
-# Erase what a disk holds, so that it can join a pool.
-[confirm('Everything on the disk is lost for good. Erase it?')]
-[group('ZFS')]
-[arg('disk', pattern='/dev/disk/by-id/[A-Za-z0-9._:+-]+')]
-disk-wipe disk:
-    sudo wipefs -a {{ quote(disk) }}

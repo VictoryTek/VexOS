@@ -2,13 +2,11 @@
 //! state file which pools a boot imports. The state is checked before `zpool`
 //! runs, so a refused change leaves the disks alone.
 
-use crate::{path, state, system};
+use crate::{disk::blank, path, state, system};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 use system::Step;
-
-const BY_ID: &str = "/dev/disk/by-id/";
 
 /// Turn ZFS on. The host id is the given one, else the one the file has, else
 /// taken from the machine id. Returns whether the state changed.
@@ -66,21 +64,6 @@ fn imported(pool: &str) -> Result<bool> {
     Ok(list.lines().any(|line| line == pool))
 }
 
-/// Refuse a disk that holds anything. zpool looks at the filesystems of a GPT
-/// disk only, and would overwrite the partitions of an MBR one.
-fn blank(disk: &str) -> Result<()> {
-    // One name in that directory: `..` would lead anywhere.
-    let name = disk.strip_prefix(BY_ID).unwrap_or_default();
-    if name.is_empty() || name == ".." || name.contains('/') {
-        bail!("name a new disk as {BY_ID}… (`vex disks` lists them)");
-    }
-    let found = system::capture(&system::step(["wipefs", "--noheadings", disk]))?;
-    if !found.is_empty() {
-        bail!("{disk} is not empty:\n{found}\n`vex disk-wipe {disk}` erases it");
-    }
-    Ok(())
-}
-
 /// Check a vdev layout: groups and empty disks.
 fn blank_layout(layout: &[String]) -> Result<()> {
     let mut disks = 0;
@@ -92,7 +75,7 @@ fn blank_layout(layout: &[String]) -> Result<()> {
         disks += 1;
     }
     if disks == 0 {
-        bail!("name the disks as {BY_ID}… (`vex disks` lists them)");
+        bail!("name the disks as /dev/disk/by-id/… (`vex disks` lists them)");
     }
     Ok(())
 }

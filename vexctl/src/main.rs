@@ -2,7 +2,9 @@
 
 mod apply;
 mod backup;
+mod disk;
 mod install;
+mod mergerfs;
 mod migrate;
 mod network;
 mod path;
@@ -175,6 +177,18 @@ enum Command {
         #[command(subcommand)]
         action: ZfsAction,
     },
+    /// Pool disks into /storage with mergerfs, and protect them with SnapRAID.
+    Mergerfs {
+        /// Exists while a recovery is unfinished; the SnapRAID units check it.
+        #[arg(
+            long,
+            hide = true,
+            default_value = "/var/lib/vexos/snapraid-recovering"
+        )]
+        recovering: PathBuf,
+        #[command(subcommand)]
+        action: MergerfsAction,
+    },
     /// Back up the services' data with restic, or restore it.
     Backup {
         #[command(subcommand)]
@@ -246,6 +260,72 @@ enum ZfsAction {
     /// Destroy a pool and all its data, after its name is typed again.
     Destroy {
         pool: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum MergerfsAction {
+    /// Restore the files of a replaced pool disk from the parity.
+    Recover {
+        /// Such as disk2.
+        name: String,
+        /// The SnapRAID configuration of the running system.
+        #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
+        snapraid_conf: PathBuf,
+    },
+    /// Let syncs run again, giving up what a recovery did not restore.
+    RecoverDone,
+    /// Write all parity again.
+    RebuildParity {
+        /// The SnapRAID configuration of the running system.
+        #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
+        snapraid_conf: PathBuf,
+    },
+    /// Format an empty disk and add it to the pool.
+    Add {
+        /// A /dev/disk/by-id path.
+        disk: String,
+        /// Hold SnapRAID parity instead of files.
+        #[arg(long)]
+        parity: bool,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Add a disk with the ext4 or xfs filesystem it has, keeping its files.
+    Adopt {
+        /// A /dev/disk/by-id path.
+        disk: String,
+        /// It holds SnapRAID parity.
+        #[arg(long)]
+        parity: bool,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Format an empty disk and give it the place of a listed one.
+    Replace {
+        /// Such as disk2 or parity1.
+        name: String,
+        /// A /dev/disk/by-id path.
+        disk: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Take a disk out of the pool; it keeps its files.
+    Remove {
+        /// Such as disk2 or parity1.
+        name: String,
+        /// The SnapRAID configuration of the running system.
+        #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
+        snapraid_conf: PathBuf,
+        /// Go on though files on other disks changed since the last sync.
+        #[arg(long)]
+        force: bool,
         /// Build and activate the system after the change.
         #[arg(long)]
         rebuild: bool,
@@ -502,6 +582,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
         Command::StaticIp { action } => static_ip(cli, action),
         Command::RemoteStorage { action } => remote_storage(cli, action),
         Command::Zfs { action } => zfs_command(cli, action),
+        Command::Mergerfs { recovering, action } => mergerfs_command(cli, recovering, action),
         Command::Backup { action } => backup_command(cli, action),
         Command::SecretsInit => secrets_init(cli),
         Command::Install(args) => install(cli, args),
@@ -587,6 +668,83 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
         o.insert("enabled".into(), json!(on));
     }
     Ok(outcome)
+}
+
+/// Pool disk commands (docs/adr/0031-mergerfs-snapraid.md).
+fn mergerfs_command(cli: &Cli, marker: &Path, action: &MergerfsAction) -> Result<Outcome> {
+    // Neither changes the state file.
+    match action {
+        MergerfsAction::Recover {
+            name,
+            snapraid_conf,
+        } => {
+            let doc = state::load(&cli.file)?;
+            mergerfs::recover(&doc, name, snapraid_conf, marker, cli.json)?;
+            return Ok(Outcome::ok(format!("{name} restored"), json!({})));
+        }
+        MergerfsAction::RebuildParity { snapraid_conf } => {
+            let doc = state::load(&cli.file)?;
+            mergerfs::rebuild_parity(&doc, snapraid_conf, marker, cli.json)?;
+            return Ok(Outcome::ok("parity rebuilt".to_string(), json!({})));
+        }
+        MergerfsAction::RecoverDone => {
+            mergerfs::recovered(marker)?;
+            return Ok(Outcome::ok("syncs run again".to_string(), json!({})));
+        }
+        _ => {}
+    }
+    let rebuild_now = match action {
+        MergerfsAction::Add { rebuild, .. }
+        | MergerfsAction::Adopt { rebuild, .. }
+        | MergerfsAction::Replace { rebuild, .. }
+        | MergerfsAction::Remove { rebuild, .. } => *rebuild,
+        MergerfsAction::Recover { .. }
+        | MergerfsAction::RecoverDone
+        | MergerfsAction::RebuildParity { .. } => false,
+    };
+    if rebuild_now {
+        system::require_root()?;
+    }
+    let mut doc = state::load(&cli.file)?;
+    let before = doc.clone();
+    let kind = |parity: bool| {
+        if parity {
+            mergerfs::Kind::Parity
+        } else {
+            mergerfs::Kind::Data
+        }
+    };
+    let text = match action {
+        MergerfsAction::Add { disk, parity, .. } => {
+            let name = mergerfs::add(&mut doc, kind(*parity), disk, cli.json)?;
+            format!("{disk} is {name}")
+        }
+        MergerfsAction::Adopt { disk, parity, .. } => {
+            let name = mergerfs::adopt(&mut doc, kind(*parity), disk)?;
+            format!("{disk} is {name}")
+        }
+        MergerfsAction::Replace { name, disk, .. } => {
+            mergerfs::replace(&mut doc, name, disk, cli.json)?;
+            format!("{disk} is {name}")
+        }
+        MergerfsAction::Remove {
+            name,
+            snapraid_conf,
+            force,
+            ..
+        } => {
+            mergerfs::remove(&mut doc, name, snapraid_conf, marker, *force, cli.json)?;
+            format!("{name} removed")
+        }
+        MergerfsAction::Recover { .. }
+        | MergerfsAction::RecoverDone
+        | MergerfsAction::RebuildParity { .. } => {
+            unreachable!("handled above")
+        }
+    };
+    let changed = doc != before;
+    state::write_if_changed(&cli.file, &doc, changed)?;
+    after_change(cli, text, changed, rebuild_now)
 }
 
 /// Pool commands (docs/adr/0030-zfs-pools.md).

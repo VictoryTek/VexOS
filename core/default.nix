@@ -17,6 +17,7 @@
     ./gnome.nix
     ./kernel.nix
     ./locale.nix
+    ./mergerfs.nix
     ./network.nix
     ./network-discovery.nix
     ./nosleep.nix

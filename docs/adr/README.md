@@ -39,6 +39,7 @@ A proposal can describe code that ships today. See the [parity inventory](../par
 - [0028. Server role](0028-server-role.md) (accepted)
 - [0029. Restic backups of the services' data](0029-restic-backups.md) (accepted)
 - [0030. ZFS pools, listed in the state file](0030-zfs-pools.md) (accepted)
+- [0031. A mergerfs pool with SnapRAID parity](0031-mergerfs-snapraid.md) (accepted)
 
 ## Template
 

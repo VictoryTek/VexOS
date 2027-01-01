@@ -2055,3 +2055,323 @@ fn zfs_takes_only_empty_disks() {
         )
     );
 }
+
+/// A headless server file and stand-ins for the disk tools: `mkfs.ext4` records
+/// its call and gives the disk a UUID, `blkid` reads it back, `wipefs` lists the
+/// disks named in `full`.
+struct Mergerfs {
+    dir: tempfile::TempDir,
+}
+
+impl Mergerfs {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let state = root.join("vexos.json");
+        fs::copy(
+            repo().join("tests/fixtures/server-headless/vexos.json"),
+            &state,
+        )
+        .unwrap();
+        fs::set_permissions(&state, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+        fs::create_dir(root.join("bin")).unwrap();
+        let tools = [
+            (
+                "mkfs.ext4",
+                "echo \"mkfs.ext4 $*\" >> \"$FAKE_DIR/calls\"\n\
+                 for disk; do :; done\n\
+                 n=$(($(cat \"$FAKE_DIR/count\" 2>/dev/null || echo 0) + 1))\n\
+                 echo $n > \"$FAKE_DIR/count\"\n\
+                 printf 'ext4 00000000-0000-4000-8000-%012d\\n' $n > \"$FAKE_DIR/$(basename \"$disk\")\"",
+            ),
+            (
+                "blkid",
+                "for disk; do :; done\n\
+                 file=\"$FAKE_DIR/$(basename \"$disk\")\"\n\
+                 test -e \"$file\" || exit 2\n\
+                 read -r type uuid < \"$file\"\n\
+                 if [ \"$3\" = TYPE ]; then echo \"$type\"; else echo \"$uuid\"; fi",
+            ),
+            (
+                "wipefs",
+                "if grep -qx \"$2\" \"$FAKE_DIR/full\" 2>/dev/null; then echo \"0x438 ext4\"; fi",
+            ),
+            // A disk named in `sizes` has that size, any other is not there.
+            (
+                "blockdev",
+                "grep -m1 \"^$(basename \"$2\") \" \"$FAKE_DIR/sizes\" 2>/dev/null | cut -d' ' -f2 | grep .",
+            ),
+            ("udevadm", "true"),
+            // A mount holds the disk the state lists for it, unless named in
+            // `unmounted` or given another UUID in `mounted-<name>`.
+            (
+                "findmnt",
+                "for mount; do :; done\n\
+                 grep -qx \"$mount\" \"$FAKE_DIR/unmounted\" 2>/dev/null && exit 1\n\
+                 name=${mount#/mnt/}\n\
+                 cat \"$FAKE_DIR/mounted-$name\" 2>/dev/null && exit 0\n\
+                 grep -A1 \"\\\"name\\\": \\\"$name\\\"\" \"$FAKE_DIR/vexos.json\" | grep uuid | cut -d'\"' -f4",
+            ),
+            (
+                "snapraid",
+                // A diff writes `diff` to its log.
+                "echo \"snapraid $*\" >> \"$FAKE_DIR/calls\"\n\
+                 if [ \"$1\" = fix ] && [ -e \"$FAKE_DIR/fix-fails\" ]; then exit 1; fi\n\
+                 if [ \"$1\" = -c ]; then cat \"$2\" > \"$FAKE_DIR/conf\"; fi\n\
+                 if [ \"$3\" = -l ]; then cat \"$FAKE_DIR/diff\" 2>/dev/null > \"$4\"; echo summary:exit:diff >> \"$4\"; fi",
+            ),
+            ("systemctl", "echo \"systemctl $*\" >> \"$FAKE_DIR/calls\""),
+        ];
+        for (name, body) in tools {
+            let tool = root.join("bin").join(name);
+            fs::write(&tool, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+        Mergerfs { dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    fn run(&self, args: &[&str]) -> Value {
+        let path = format!(
+            "{}:{}",
+            self.path("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let o = Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .arg("--file")
+            .arg(self.path("vexos.json"))
+            .arg("mergerfs")
+            .arg("--recovering")
+            .arg(self.path("recovering"))
+            .args(args)
+            .arg("--json")
+            .env("PATH", path)
+            .env("FAKE_DIR", self.dir.path())
+            .output()
+            .unwrap();
+        json_out(&o)
+    }
+
+    fn pool(&self) -> Value {
+        let state: Value =
+            serde_json::from_slice(&fs::read(self.path("vexos.json")).unwrap()).unwrap();
+        state["storage"]["mergerfs"].clone()
+    }
+
+    fn names(&self, list: &str) -> Vec<String> {
+        self.pool()[list]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|d| d["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn calls(&self) -> String {
+        fs::read_to_string(self.path("calls")).unwrap_or_default()
+    }
+}
+
+const DISK_C: &str = "/dev/disk/by-id/ata-c";
+
+#[test]
+fn mergerfs_add_formats_only_empty_disks_and_names_them() {
+    let m = Mergerfs::new();
+    let v = m.run(&["add", DISK_A, "--parity"]);
+    assert_eq!(v["ok"], false, "no pool yet: {v}");
+    assert_eq!(m.run(&["add", "/dev/sda"])["ok"], false);
+    fs::write(m.path("full"), format!("{DISK_A}\n")).unwrap();
+    assert_eq!(m.run(&["add", DISK_A])["ok"], false);
+    assert_eq!(m.calls(), "");
+    fs::remove_file(m.path("full")).unwrap();
+
+    assert_eq!(m.run(&["add", DISK_A])["changed"], true);
+    assert_eq!(m.run(&["add", DISK_B])["changed"], true);
+    assert_eq!(m.run(&["add", DISK_C, "--parity"])["changed"], true);
+    assert_eq!(m.names("disks"), ["disk1", "disk2"]);
+    assert_eq!(m.names("parity"), ["parity1"]);
+    assert_eq!(
+        m.pool()["disks"][0]["uuid"],
+        "00000000-0000-4000-8000-000000000001"
+    );
+    assert!(m.calls().contains(&format!("-L parity1 -m 0 {DISK_C}")));
+}
+
+#[test]
+fn mergerfs_parity_is_as_large_as_every_pool_disk() {
+    let m = Mergerfs::new();
+    m.run(&["add", DISK_A]);
+    fs::write(
+        m.path("sizes"),
+        "00000000-0000-4000-8000-000000000001 200\nata-b 100\n",
+    )
+    .unwrap();
+    let v = m.run(&["add", DISK_B, "--parity"]);
+    assert_eq!(v["ok"], false, "{v}");
+    assert_eq!(m.names("parity"), Vec::<String>::new());
+    assert!(!m.calls().contains(DISK_B), "{}", m.calls());
+}
+
+#[test]
+fn mergerfs_adopt_keeps_the_filesystem_a_disk_has() {
+    let m = Mergerfs::new();
+    assert_eq!(m.run(&["adopt", DISK_A])["ok"], false, "nothing on it");
+    fs::write(m.path("ata-a"), "zfs_member 1234\n").unwrap();
+    assert_eq!(m.run(&["adopt", DISK_A])["ok"], false);
+
+    fs::write(
+        m.path("ata-a"),
+        "xfs aaaaaaaa-0000-4000-8000-000000000000\n",
+    )
+    .unwrap();
+    assert_eq!(m.run(&["adopt", DISK_A])["changed"], true);
+    assert_eq!(
+        m.pool()["disks"][0],
+        serde_json::json!({
+            "name": "disk1",
+            "uuid": "aaaaaaaa-0000-4000-8000-000000000000",
+            "fsType": "xfs"
+        })
+    );
+    assert_eq!(m.run(&["adopt", DISK_A])["ok"], false, "listed already");
+    assert_eq!(m.calls(), "");
+}
+
+#[test]
+fn mergerfs_replace_and_remove_keep_the_names_of_the_others() {
+    let m = Mergerfs::new();
+    for disk in [DISK_A, DISK_B] {
+        m.run(&["add", disk]);
+    }
+    for disk in [DISK_C, "/dev/disk/by-id/ata-d"] {
+        m.run(&["add", disk, "--parity"]);
+    }
+    assert_eq!(m.run(&["replace", "disk3", DISK_A])["ok"], false);
+    assert_eq!(m.run(&["replace", "disk1", DISK_A])["changed"], true);
+    assert_eq!(m.names("disks"), ["disk1", "disk2"]);
+    assert_eq!(
+        m.pool()["disks"][0]["uuid"],
+        "00000000-0000-4000-8000-000000000005"
+    );
+
+    let v = m.run(&["remove", "parity1"]);
+    assert_eq!(v["ok"], false, "leaves a gap: {v}");
+    let conf = m.path("snapraid.conf");
+    fs::write(&conf, "data d1 /mnt/disk1/\ndata d2 /mnt/disk2/\n").unwrap();
+    let conf = conf.to_str().unwrap();
+    let v = m.run(&["remove", "disk1", "--snapraid-conf", "/nonexistent"]);
+    assert_eq!(v["ok"], false, "the parity cannot be told: {v}");
+    assert_eq!(
+        m.run(&["remove", "disk1", "--snapraid-conf", conf])["changed"],
+        true
+    );
+    assert_eq!(m.names("disks"), ["disk2"]);
+    let v = m.run(&["remove", "disk2"]);
+    assert_eq!(v["ok"], false, "parity without a pool: {v}");
+    m.run(&["remove", "parity2"]);
+    m.run(&["remove", "parity1"]);
+    assert_eq!(m.run(&["remove", "disk2"])["changed"], true);
+    assert_eq!(m.pool(), Value::Null);
+}
+
+#[test]
+fn mergerfs_remove_takes_a_pool_disk_out_of_the_parity_first() {
+    let m = Mergerfs::new();
+    for disk in [DISK_A, DISK_B] {
+        m.run(&["add", disk]);
+    }
+    m.run(&["add", DISK_C, "--parity"]);
+    let conf = m.path("snapraid.conf");
+    fs::write(
+        &conf,
+        "data d1 /mnt/disk1/\ndata d2 /mnt/disk2/\nparity /mnt/parity1/snapraid.parity\n\
+         content /mnt/disk1/snapraid.content\ncontent /mnt/disk2/snapraid.content\n",
+    )
+    .unwrap();
+    let remove = ["remove", "disk2", "--snapraid-conf", conf.to_str().unwrap()];
+
+    fs::write(m.path("unmounted"), "/mnt/disk1\n").unwrap();
+    let v = m.run(&remove);
+    assert_eq!(v["ok"], false, "another disk is away: {v}");
+    assert!(!m.calls().contains("snapraid"), "{}", m.calls());
+    assert_eq!(m.names("disks"), ["disk1", "disk2"]);
+
+    fs::write(m.path("unmounted"), "/mnt/disk2\n").unwrap();
+    fs::write(m.path("diff"), "scan:remove:d2:old\nscan:remove:d1:kept\n").unwrap();
+    let v = m.run(&remove);
+    assert_eq!(v["ok"], false, "a file of disk1 is gone: {v}");
+    assert!(!m.calls().contains("--force-empty"), "{}", m.calls());
+    assert!(m.calls().contains("systemctl start snapraid-sync.timer"));
+
+    fs::write(m.path("diff"), "scan:remove:d2:old\n").unwrap();
+    assert_eq!(m.run(&remove)["changed"], true);
+    assert!(m.calls().contains("--force-empty sync"));
+    let used = fs::read_to_string(m.path("conf")).unwrap();
+    assert!(used.contains("data d1 /mnt/disk1/\n"), "{used}");
+    assert!(
+        used.contains("/empty/\n") && !used.contains("/mnt/disk2"),
+        "{used}"
+    );
+    assert_eq!(m.names("disks"), ["disk1"]);
+}
+
+#[test]
+fn mergerfs_parity_work_needs_every_disk_mounted() {
+    let m = Mergerfs::new();
+    m.run(&["add", DISK_A]);
+    fs::write(m.path("unmounted"), "/mnt/disk1\n").unwrap();
+    assert_eq!(m.run(&["add", DISK_B, "--parity"])["ok"], false);
+    fs::remove_file(m.path("unmounted")).unwrap();
+    m.run(&["add", DISK_B, "--parity"]);
+
+    let conf = m.path("snapraid.conf");
+    fs::write(
+        &conf,
+        "data d1 /mnt/disk1/\nparity /mnt/parity1/snapraid.parity\n",
+    )
+    .unwrap();
+    let conf = conf.to_str().unwrap();
+    let rebuild = ["rebuild-parity", "--snapraid-conf", conf];
+    let recover = ["recover", "disk1", "--snapraid-conf", conf];
+    let refused = |why: &str| {
+        assert_eq!(m.run(&rebuild)["ok"], false, "{why}");
+        assert_eq!(m.run(&recover)["ok"], false, "{why}");
+        assert!(!m.calls().contains("snapraid"), "{}", m.calls());
+    };
+    fs::write(m.path("unmounted"), "/mnt/parity1\n").unwrap();
+    refused("a disk is away");
+    fs::remove_file(m.path("unmounted")).unwrap();
+    fs::write(m.path("mounted-disk1"), "another\n").unwrap();
+    refused("the disk in place is not the listed one");
+    fs::remove_file(m.path("mounted-disk1")).unwrap();
+    fs::write(
+        m.path("snapraid.conf"),
+        "data d1 /mnt/disk1/\nparity /mnt/parity1/snapraid.parity\n2-parity /mnt/parity2/snapraid.2-parity\n",
+    )
+    .unwrap();
+    refused("the running system still names a disk that left");
+    fs::write(
+        m.path("snapraid.conf"),
+        "data d1 /mnt/disk1/\nparity /mnt/parity1/snapraid.parity\n",
+    )
+    .unwrap();
+
+    assert_eq!(m.run(&rebuild)["ok"], true);
+    fs::write(m.path("fix-fails"), "").unwrap();
+    assert_eq!(m.run(&recover)["ok"], false);
+    assert!(m.path("recovering").exists(), "no sync until it finishes");
+    assert_eq!(m.run(&rebuild)["ok"], false, "a sync of a sort");
+    assert_eq!(m.run(&["recover-done"])["ok"], true);
+    assert!(!m.path("recovering").exists());
+
+    fs::write(m.path("recovering"), "disk1\n").unwrap();
+    fs::remove_file(m.path("fix-fails")).unwrap();
+    assert_eq!(m.run(&recover)["ok"], true);
+    assert!(!m.path("recovering").exists());
+    assert!(m.calls().contains("snapraid --force-full sync"));
+    assert!(m.calls().contains("snapraid fix -d d1"));
+}
