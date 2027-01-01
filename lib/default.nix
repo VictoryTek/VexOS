@@ -143,8 +143,8 @@ let
       }) profiles
     );
 
-  # Check each GPU with display on and off on the server role. CI and
-  # preflight evaluate drvPath, so a mismatch must fail during evaluation.
+  # Check each GPU with display on and off on the server role. CI
+  # evaluates drvPath, so a mismatch must fail during evaluation.
   gpuDisplayChecks =
     let
       system =
