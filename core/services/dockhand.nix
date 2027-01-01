@@ -21,6 +21,12 @@ let
 in
 {
   config = lib.mkIf config.vexos.services.dockhand.enable {
+    programs.vexosBackup.services.dockhand = {
+      paths = [ dataDir ];
+      units = [ "podman-dockhand.service" ];
+      required = [ "${dataDir}/db/dockhand.db" ];
+    };
+
     virtualisation.oci-containers.containers.dockhand = image // {
       environment = {
         PORT = toString port;

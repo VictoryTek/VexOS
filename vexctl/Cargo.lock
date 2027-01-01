@@ -759,6 +759,7 @@ dependencies = [
  "anyhow",
  "clap",
  "jsonschema",
+ "serde",
  "serde_json",
  "tempfile",
 ]

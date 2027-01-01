@@ -3,6 +3,14 @@
 { config, lib, ... }:
 {
   config = lib.mkIf config.vexos.services.uptime-kuma.enable {
+    programs.vexosBackup.services.uptime-kuma = {
+      # /var/lib/uptime-kuma is a link to it (DynamicUser).
+      paths = [ "/var/lib/private/uptime-kuma" ];
+      units = [ "uptime-kuma.service" ];
+      required = [ "/var/lib/private/uptime-kuma/kuma.db" ];
+      reown = true;
+    };
+
     # The NixOS module keeps the data in /var/lib/uptime-kuma and listens on
     # the machine only; an empty HOST is every address. Uptime Kuma logs an
     # error for "::".

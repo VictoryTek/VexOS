@@ -3,6 +3,13 @@
 { config, lib, ... }:
 {
   config = lib.mkIf config.vexos.services.jellyfin.enable {
+    programs.vexosBackup.services.jellyfin = {
+      paths = [ "/var/lib/jellyfin" ];
+      units = [ "jellyfin.service" ];
+      required = [ "/var/lib/jellyfin/data/jellyfin.db" ];
+      reown = true;
+    };
+
     services.jellyfin.enable = true;
 
     # `render` and `video` open the GPU for transcoding; NVIDIA's devices are

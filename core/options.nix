@@ -204,6 +204,29 @@ in
       description = "Manage Flatpak declaratively: Flathub, the default apps and the Craft app bundles. Only a machine with `display` on installs them.";
     };
 
+    backup = {
+      repository = mkOption {
+        # A local path or a server; restic's cloud backends need credentials
+        # there is no setting for.
+        type = types.nullOr (types.strMatching "/.+|(sftp|rest):.+");
+        default = null;
+        example = "/mnt/backup/restic";
+        description = "Where restic keeps the backups of the services' data: a directory on a backup disk or mounted share, or an sftp: or rest: server. One repository for each machine. Null turns backups off. `vex backup-init` creates it; a password in a rest: URL would be readable by every user.";
+      };
+
+      passwordFile = mkOption {
+        type = types.nullOr (secretFile "/.+");
+        default = null;
+        description = "Absolute path of a file on the machine holding the repository password, for example /run/secrets/backup-password from sops (docs/adr/0007-no-personal-data-and-sops-secrets.md). Required with repository. Keep a copy elsewhere: without it the backups cannot be read.";
+      };
+
+      schedule = mkOption {
+        type = types.nullOr types.nonEmptyStr;
+        default = "daily";
+        description = "When to back up, as a systemd calendar event such as daily or 03:00, in local time or ending in UTC; a named time zone is refused. Null leaves only `vex backup-now`. Services are stopped while their data is read.";
+      };
+    };
+
     storage.remote = mkOption {
       type = types.listOf (
         types.submodule {

@@ -251,7 +251,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Humidor | `server/humidor.nix` | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |
 | Home Registry | `server/home-registry.nix` | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |
 | Proxmox VE | `server/proxmox.nix`, `proxmox-nixos` input | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |
-| Restic backups + restore recipes | `server/backup.nix`, `just backup-now`, `just restore-service` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
+| Restic backups + restore recipes | `server/backup.nix`, `just backup-now`, `just restore-service` | Keep | Delivered | `vexos.backup.*` and `vex backup-now`, `restore-service` ([ADR 0029](adr/0029-restic-backups.md)). No `extraPaths`, excludes or PostgreSQL dump; dumps are [#39](https://github.com/VictoryTek/VexOS/issues/39). |
 | Storage: ZFS | `zfs-server.nix`, `scripts/create-zfs-pool.sh`, `scripts/zfs-pool.sh`, `just zfs-pool` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
 | Storage: mergerfs + SnapRAID | `server/mergerfs.nix`, `server/snapraid.nix`, `server/nas.nix`, `scripts/create-mergerfs-pool.sh`, `scripts/mergerfs-pool.sh`, `just mergerfs-pool` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
 | NAS sync jobs | `server/nas-sync.nix`, `just nas-sync-status`, `just nas-sync-now` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |

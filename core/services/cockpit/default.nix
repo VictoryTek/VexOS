@@ -13,6 +13,23 @@ let
 in
 {
   config = lib.mkIf config.vexos.services.cockpit.enable {
+    programs.vexosBackup.services.cockpit = {
+      # SMB shares and passwords, and NFS exports: File Sharing keeps none in
+      # /var/lib/cockpit.
+      paths = [
+        "/var/lib/samba"
+        "/etc/exports.d"
+      ];
+      units = [ "samba-smbd.service" ];
+      required = [ "/var/lib/samba/registry.tdb" ];
+      apply = [
+        [
+          "${pkgs.nfs-utils}/bin/exportfs"
+          "-ra"
+        ]
+      ];
+    };
+
     services.cockpit = {
       enable = true;
       port = webPort;
