@@ -4,8 +4,14 @@
 let
   inherit (config.vexos.services.jellyfin) mediaMounts;
   mounted = lib.filter (m: m != "/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
+  within = mount: path: lib.hasPrefix "${mount}/" "${path}/";
+  # ZFS mounts its datasets itself, so a pool's directory is in no fileSystems.
+  zfs = config.vexos.storage.zfs;
+  poolMounts = lib.filter (m: lib.any (within m) mediaMounts) (
+    lib.optionals zfs.enable (map (pool: "/${pool}") zfs.pools)
+  );
   # A mistyped path is on no mount but `/`, and would order nothing.
-  unmounted = lib.filter (p: !(lib.any (m: lib.hasPrefix "${m}/" "${p}/") mounted)) mediaMounts;
+  unmounted = lib.filter (p: !(lib.any (m: within m p) (mounted ++ poolMounts))) mediaMounts;
 in
 {
   config = lib.mkIf config.vexos.services.jellyfin.enable {
@@ -16,7 +22,17 @@ in
       }
     ];
 
-    systemd.services.jellyfin.unitConfig.RequiresMountsFor = mediaMounts;
+    systemd.services.jellyfin = {
+      # A pool that did not import leaves no mount unit to require, so the
+      # start is refused instead.
+      after = lib.optional (poolMounts != [ ]) "zfs-mount.service";
+      # It fails when any dataset does not mount, such as one below the media.
+      requires = lib.optional (poolMounts != [ ]) "zfs-mount.service";
+      unitConfig = {
+        RequiresMountsFor = mediaMounts;
+        AssertPathIsMountPoint = poolMounts;
+      };
+    };
 
     programs.vexosBackup.services.jellyfin = {
       paths = [ "/var/lib/jellyfin" ];

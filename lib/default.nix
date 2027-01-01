@@ -479,11 +479,33 @@ let
               };
             }
           ]).assertions;
+      # A media mount in a ZFS pool, which is in no fileSystems.
+      pool =
+        path:
+        system [
+          {
+            vexos.services.jellyfin.mediaMounts = [ path ];
+            vexos.storage.zfs = {
+              enable = true;
+              hostId = "9f3c1a7e";
+              pools = [ "tank" ];
+            };
+          }
+        ];
+      onPool = (pool "/tank/media").systemd.services.jellyfin;
+      poolOk =
+        lib.all (a: a.assertion) (pool "/tank/media").assertions
+        && onPool.unitConfig.AssertPathIsMountPoint == [ "/tank" ]
+        && lib.elem "zfs-mount.service" onPool.after
+        && lib.elem "zfs-mount.service" onPool.requires
+        && lib.any (a: !a.assertion && lib.hasInfix "mediaMounts" a.message) (pool "/tank2").assertions;
     in
     {
       service-mounts =
         if unordered != [ ] then
           throw "units that start without their data's mount: ${builtins.toJSON unordered}"
+        else if !poolOk then
+          throw "jellyfin.mediaMounts: a directory in a ZFS pool is refused, or does not wait for the pool"
         else if !(refuses "/mnt/mediA") || refuses "/mnt/media/films" then
           throw "jellyfin.mediaMounts: a path on no declared mount is accepted, or one on a mount refused"
         else

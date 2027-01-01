@@ -36,6 +36,7 @@
     ./system.nix
     ./users.nix
     ./vex.nix
+    ./zfs.nix
     ./gpu/base.nix
     ./gpu/amd.nix
     ./gpu/nvidia.nix
