@@ -69,7 +69,9 @@ fn imported(pool: &str) -> Result<bool> {
 /// Refuse a disk that holds anything. zpool looks at the filesystems of a GPT
 /// disk only, and would overwrite the partitions of an MBR one.
 fn blank(disk: &str) -> Result<()> {
-    if !disk.starts_with(BY_ID) {
+    // One name in that directory: `..` would lead anywhere.
+    let name = disk.strip_prefix(BY_ID).unwrap_or_default();
+    if name.is_empty() || name == ".." || name.contains('/') {
         bail!("name a new disk as {BY_ID}… (`vex disks` lists them)");
     }
     let found = system::capture(&system::step(["wipefs", "--noheadings", disk]))?;

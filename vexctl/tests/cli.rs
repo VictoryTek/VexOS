@@ -2037,6 +2037,7 @@ fn zfs_takes_only_empty_disks() {
         &["attach", "tank", DISK_A, DISK_B],
         &["replace", "tank", DISK_A, DISK_B],
         &["replace", "tank", DISK_A, "/dev/sda"],
+        &["add", "tank", "/dev/disk/by-id/../../sda"],
     ] {
         let v = m.run(args);
         assert_eq!(v["ok"], false, "{args:?}: {v}");
