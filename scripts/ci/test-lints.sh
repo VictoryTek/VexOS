@@ -120,6 +120,8 @@ ci="$repo/.github/workflows/ci.yml"
 ci_doc="$repo/docs/ci.md"
 sed '/checks\.x86_64-linux\.vm-htpc/d' "$ci" >"$scratch/ci-no-vm.yml"
 coverage_case "a workflow missing a VM test" "vm-htpc" "$scratch/ci-no-vm.yml" "$ci_doc"
+sed '/checks\.x86_64-linux\.vm-installer\.entries\.htpc/d' "$ci" >"$scratch/ci-no-part.yml"
+coverage_case "a workflow missing one part of a VM test" "vm-installer.entries.htpc" "$scratch/ci-no-part.yml" "$ci_doc"
 sed 's/checks\.x86_64-linux\.vm-server//' "$ci_doc" >"$scratch/no-vm.md"
 coverage_case "a document missing a VM test" "vm-server" "$ci" "$scratch/no-vm.md"
 {

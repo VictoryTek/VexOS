@@ -28,7 +28,7 @@ timeout 60m nix build --no-link .#nixosConfigurations.<fixture>.config.system.bu
 
 ### VM tests
 
-One per role, gaming, services, recovery, ZFS, secrets, installer and upgrade. CI runs each on its own runner, side by side. It skips them when a change touches only `docs/` and `.md` files (`scripts/ci/docs-only.sh`); release tags and manual runs always run them.
+One per role, gaming, services, recovery, ZFS, secrets, installer and upgrade. CI runs each on its own runner, side by side, and the installer and upgrade tests as one runner per part (`vm-installer.entries.<role>`, `vm-upgrade.entries.<path>`). It skips them when a change touches only `docs/` and `.md` files (`scripts/ci/docs-only.sh`); release tags and manual runs always run them.
 
 ```sh
 timeout 120m nix build --max-jobs 1 --print-build-logs \

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # CI covers every check (docs/ci.md): the workflow runs every group of
 # scripts/ci/checks.sh, preflight every group but eval, the workflow runs no
-# other check script, and it builds every VM test the flake has, each of which
-# docs/ci.md and AGENTS.md also name. Comments do not count.
+# other check script, and it builds every VM test the flake has, whole or as
+# each of its entries. docs/ci.md and AGENTS.md also name each test. Comments do not count.
 #
 #   scripts/ci/check-ci-coverage.sh [WORKFLOW DOC PREFLIGHT]
 set -euo pipefail
@@ -41,15 +41,29 @@ while read -r script; do
   esac
 done < <(active "$workflow" | grep -oE 'scripts/[A-Za-z0-9_./-]+\.sh' | sort -u)
 
-names="$(nix eval --raw "$repo#checks.x86_64-linux" --apply \
-  'cs: builtins.concatStringsSep "\n" (builtins.filter (n: builtins.substring 0 3 n == "vm-") (builtins.attrNames cs))')"
-[[ -n "$names" ]] || fail "the flake has no vm- check"
-for name in $names; do
-  for file in "$workflow" "$doc" "$repo/AGENTS.md"; do
-    grep -qE "checks\.x86_64-linux\.$name([^a-z0-9-]|\$)" <<<"$(active "$file")" ||
+# One line per vm- check: its name, then the names of its entries, if any.
+# shellcheck disable=SC2016 # ${n} is Nix, not shell.
+tests="$(nix eval --raw "$repo#checks.x86_64-linux" --apply \
+  'cs: builtins.concatStringsSep "\n" (map (n: builtins.concatStringsSep " " ([ n ] ++ builtins.attrNames (cs.${n}.entries or { }))) (builtins.filter (n: builtins.substring 0 3 n == "vm-") (builtins.attrNames cs)))')"
+[[ -n "$tests" ]] || fail "the flake has no vm- check"
+
+# names FILE REGEX
+names() {
+  grep -qE "checks\.x86_64-linux\.$2" <<<"$(active "$1")"
+}
+
+while read -r name entries; do
+  for file in "$doc" "$repo/AGENTS.md"; do
+    names "$file" "$name([^a-z0-9-]|\$)" ||
       fail "$file does not build .#checks.x86_64-linux.$name"
   done
-done
+  names "$workflow" "$name([^a-z0-9.-]|\$)" && continue
+  for part in ${entries:-""}; do
+    target="$name${part:+.entries.$part}"
+    names "$workflow" "${target//./\\.}([^a-z0-9.-]|\$)" ||
+      fail "$workflow does not build .#checks.x86_64-linux.$target"
+  done
+done <<<"$tests"
 
 ((status == 0)) && echo "ci-coverage: ok"
 exit "$status"
