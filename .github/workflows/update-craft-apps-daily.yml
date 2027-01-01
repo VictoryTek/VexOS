@@ -4,7 +4,7 @@ name: Craft Apps Pins — Daily
 # in pkgs/craft-apps/pins.json (docs/adr/0025-declarative-flatpak.md). Each day
 # this finds the newest non-prerelease of every pinned app, rewrites its pin,
 # builds the `craft-apps` check (every bundle must still declare its app ID) and
-# opens a pull request.
+# opens a pull request, which merge-bumps.yml merges once CI passes.
 
 on:
   schedule:
