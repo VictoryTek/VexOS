@@ -105,8 +105,10 @@ in
           }) disks
         );
         parityFiles = map parityFile (lib.sortOn parityLevel parity);
-        # Every disk holds a copy of the file list.
-        contentFiles = map (d: "${mountPoint d}/snapraid.content") all;
+        # Every disk holds a copy of the file list. SnapRAID reads the first it
+        # finds: a parity disk's is current, where a pool disk that left and came
+        # back may bring an old one.
+        contentFiles = map (d: "${mountPoint d}/snapraid.content") (parity ++ disks);
         exclude = [ "/lost+found/" ];
         # `snapraid touch` fails before the first sync, which would never run.
         touchBeforeSync = false;

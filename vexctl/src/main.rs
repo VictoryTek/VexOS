@@ -261,6 +261,13 @@ enum ZfsAction {
 
 #[derive(Subcommand)]
 enum MergerfsAction {
+    /// Restore the files of a replaced pool disk from the parity.
+    Recover {
+        /// Such as disk2.
+        name: String,
+    },
+    /// Write all parity again.
+    RebuildParity,
     /// Format an empty disk and add it to the pool.
     Add {
         /// A /dev/disk/by-id path.
@@ -300,6 +307,9 @@ enum MergerfsAction {
         /// The SnapRAID configuration of the running system.
         #[arg(long, hide = true, default_value = "/etc/snapraid.conf")]
         snapraid_conf: PathBuf,
+        /// Go on though files on other disks changed since the last sync.
+        #[arg(long)]
+        force: bool,
         /// Build and activate the system after the change.
         #[arg(long)]
         rebuild: bool,
@@ -646,11 +656,24 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
 
 /// Pool commands (docs/adr/0030-zfs-pools.md).
 fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
+    // Neither changes the state file.
+    match action {
+        MergerfsAction::Recover { name } => {
+            mergerfs::recover(&state::load(&cli.file)?, name, cli.json)?;
+            return Ok(Outcome::ok(format!("{name} restored"), json!({})));
+        }
+        MergerfsAction::RebuildParity => {
+            mergerfs::rebuild_parity(&state::load(&cli.file)?, cli.json)?;
+            return Ok(Outcome::ok("parity rebuilt".to_string(), json!({})));
+        }
+        _ => {}
+    }
     let rebuild_now = match action {
         MergerfsAction::Add { rebuild, .. }
         | MergerfsAction::Adopt { rebuild, .. }
         | MergerfsAction::Replace { rebuild, .. }
         | MergerfsAction::Remove { rebuild, .. } => *rebuild,
+        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity => false,
     };
     if rebuild_now {
         system::require_root()?;
@@ -680,10 +703,14 @@ fn mergerfs_command(cli: &Cli, action: &MergerfsAction) -> Result<Outcome> {
         MergerfsAction::Remove {
             name,
             snapraid_conf,
+            force,
             ..
         } => {
-            mergerfs::remove(&mut doc, name, snapraid_conf, cli.json)?;
+            mergerfs::remove(&mut doc, name, snapraid_conf, *force, cli.json)?;
             format!("{name} removed")
+        }
+        MergerfsAction::Recover { .. } | MergerfsAction::RebuildParity => {
+            unreachable!("handled above")
         }
     };
     let changed = doc != before;

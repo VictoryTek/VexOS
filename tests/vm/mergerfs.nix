@@ -84,6 +84,12 @@ pkgs.testers.runNixOSTest {
           mgd = 512;
         };
     specialisation.one.configuration = pool { disks = [ disk1 ]; };
+    specialisation.two.configuration = pool {
+      disks = [
+        disk1
+        disk2
+      ];
+    };
     specialisation.full.configuration = pool full;
     specialisation.removed.configuration = pool (full // { disks = [ disk1 ]; });
     specialisation.double.configuration = pool {
@@ -147,6 +153,9 @@ pkgs.testers.runNixOSTest {
     with subtest("a second disk and parity join the mounted pool"):
         server.succeed(f"vexctl mergerfs add {b}")
         set_uuid(b, 2)
+        # Not mounted yet, so what it may hold cannot be cleared.
+        server.fail(f"vexctl mergerfs add {c} --parity")
+        switch("two")
         server.succeed(f"vexctl mergerfs add {c} --parity")
         set_uuid(c, 3)
         switch("full")
@@ -191,8 +200,14 @@ pkgs.testers.runNixOSTest {
         server.succeed("vex snapraid-sync")
 
     with subtest("remove a disk: it leaves the parity and keeps its files"):
+        server.succeed("echo more > /mnt/disk1/third && vex snapraid-sync")
+        server.succeed("rm /mnt/disk1/third")
+        server.fail("vexctl mergerfs remove disk2 >&2")
+        server.succeed("systemctl is-active snapraid-sync.timer")
+        server.succeed("vex snapraid-sync")
         server.succeed("vexctl mergerfs remove disk2 >&2")
         switch("removed")
+        server.succeed("systemctl is-active snapraid-sync.timer")
         server.succeed("grep -x one /storage/first")
         server.fail("test -e /storage/second")
         server.succeed("vex snapraid-sync")

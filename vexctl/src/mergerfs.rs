@@ -151,6 +151,10 @@ pub fn add(doc: &mut Value, kind: Kind, disk: &str, quiet: bool) -> Result<Strin
     }
     let first_parity = kind == Kind::Parity && list(doc, kind)?.is_empty();
     let name = free_name(&list(doc, kind)?, kind);
+    // The old file lists below are only reachable on mounted disks.
+    if first_parity {
+        mounted(doc, &[Kind::Data], quiet)?;
+    }
     format(doc, kind, &name, disk, quiet)?;
     if first_parity {
         // What an earlier parity left on the pool disks names disks and levels
@@ -207,46 +211,65 @@ pub fn replace(doc: &mut Value, name: &str, disk: &str, quiet: bool) -> Result<(
     format(doc, Kind::of(name), name, disk, quiet)
 }
 
+/// The mounts of every listed disk, each of which must be mounted: SnapRAID
+/// takes the directory of an absent disk for an empty disk.
+fn mounted(doc: &Value, kinds: &[Kind], quiet: bool) -> Result<Vec<String>> {
+    let mut mounts = vec![];
+    for &kind in kinds {
+        for entry in list(doc, kind)? {
+            let mount = format!("/mnt/{}", entry["name"].as_str().unwrap_or_default());
+            system::run(&system::step(["mountpoint", "-q", &mount]), quiet).map_err(|_| {
+                anyhow!("{mount} is not mounted: run `vex rebuild`, or replace the disk")
+            })?;
+            mounts.push(mount);
+        }
+    }
+    Ok(mounts)
+}
+
+const TIMERS: [&str; 2] = ["snapraid-sync.timer", "snapraid-scrub.timer"];
+
+/// What changed on the disks that stay since the last sync, by a diff's log.
+fn lost(log: &str, gone: &str) -> usize {
+    log.lines()
+        .filter_map(|l| {
+            l.strip_prefix("scan:remove:")
+                .or_else(|| l.strip_prefix("scan:update:"))
+        })
+        .filter(|rest| rest.split(':').next() != Some(gone))
+        .count()
+}
+
 /// SnapRAID refuses a parity that names a disk its configuration does not, so
 /// a pool disk leaves the parity first: a sync that takes it as empty, by the
 /// configuration of the running system with an empty directory in its place.
 /// The disk itself is not read, so a dead one can go.
-fn forget(kept: &Value, name: &str, conf: &Path, quiet: bool) -> Result<()> {
-    let Ok(text) = fs::read_to_string(conf) else {
-        return Ok(());
-    };
+fn forget(kept: &Value, name: &str, conf: &Path, force: bool, quiet: bool) -> Result<()> {
+    let text = fs::read_to_string(conf)
+        .with_context(|| format!("cannot read {}: run `vex rebuild` first", conf.display()))?;
     let gone = format!("/mnt/{name}/");
     if !text
         .lines()
         .any(|l| l.starts_with("data ") && l.ends_with(&gone))
     {
-        return Ok(());
+        bail!(
+            "{} does not have {name}: run `vex rebuild` first",
+            conf.display()
+        );
     }
-    let mut mounts = vec![];
-    for kind in [Kind::Data, Kind::Parity] {
-        for entry in list(kept, kind)? {
-            mounts.push(format!(
-                "/mnt/{}",
-                entry["name"].as_str().unwrap_or_default()
-            ));
-        }
-    }
-    // A disk that is not mounted would look empty too, and lose its parity.
-    for mount in &mounts {
-        system::run(&system::step(["mountpoint", "-q", mount]), quiet)
-            .map_err(|_| anyhow!("{mount} is not mounted: mount or remove it first"))?;
-    }
+    let mounts = mounted(kept, &[Kind::Data, Kind::Parity], quiet)?;
     let dir = std::env::temp_dir().join(format!("vexctl-snapraid-{}", std::process::id()));
     let empty = dir.join("empty");
     fs::create_dir(&dir)?;
     fs::create_dir(&empty)?;
     let listed = |path: &str| mounts.iter().any(|m| path.starts_with(&format!("{m}/")));
     let mut new = String::new();
+    let mut data_name = String::new();
     for line in text.lines() {
         let path = line.rsplit(' ').next().unwrap_or_default();
         if line.starts_with("data ") && path == gone {
-            let keyword = &line[..line.len() - path.len()];
-            new.push_str(&format!("{keyword}{}/\n", empty.display()));
+            data_name = line.split(' ').nth(1).unwrap_or_default().to_string();
+            new.push_str(&format!("data {data_name} {}/\n", empty.display()));
         } else if (line.starts_with("data ") || line.starts_with("content ")) && !listed(path) {
             continue;
         } else {
@@ -254,22 +277,88 @@ fn forget(kept: &Value, name: &str, conf: &Path, quiet: bool) -> Result<()> {
             new.push('\n');
         }
     }
-    let file = dir.join("snapraid.conf");
-    let result = fs::write(&file, new).map_err(Into::into).and_then(|()| {
-        eprintln!(
-            "Taking {name} out of the parity. This reads the other disks and can take hours."
-        );
-        let mut step = system::step(["snapraid", "-c"]);
-        step.push(file.display().to_string());
-        step.extend(["--force-empty".into(), "sync".into()]);
-        system::run(&step, quiet)
-    });
+    let result = sync_without(&dir, &new, &data_name, name, force, quiet);
     let _ = fs::remove_dir_all(&dir);
     result
 }
 
+fn sync_without(
+    dir: &Path,
+    conf: &str,
+    data_name: &str,
+    name: &str,
+    force: bool,
+    quiet: bool,
+) -> Result<()> {
+    let file = dir.join("snapraid.conf");
+    fs::write(&file, conf)?;
+    let file = file.display().to_string();
+    // The running system's syncs still name the disk and would put it back.
+    // The rebuild starts the timers again.
+    let mut stop = system::step(["systemctl", "stop"]);
+    stop.extend(TIMERS.map(String::from));
+    stop.extend([
+        "snapraid-sync.service".into(),
+        "snapraid-scrub.service".into(),
+    ]);
+    system::run(&stop, quiet)?;
+    let result = (|| {
+        if !force {
+            let log = dir.join("diff.log");
+            let step = system::step(["snapraid", "-c", &file, "-l"]);
+            let mut step = step;
+            step.push(log.display().to_string());
+            step.push("diff".into());
+            // diff fails when there is any difference: the log says which.
+            let ran = system::run(&step, quiet);
+            let log = fs::read_to_string(&log).unwrap_or_default();
+            if !log.contains("summary:exit:") {
+                ran?;
+                bail!("snapraid diff did not finish");
+            }
+            let n = lost(&log, data_name);
+            if n > 0 {
+                bail!("{n} files on the other disks were deleted or changed since the last sync, and this would give up restoring them: run `vex snapraid-sync` first (`vex mergerfs-remove-force {name}` goes on regardless)");
+            }
+        }
+        eprintln!(
+            "Taking {name} out of the parity. This reads the other disks and can take hours."
+        );
+        system::run(
+            &system::step(["snapraid", "-c", &file, "--force-empty", "sync"]),
+            quiet,
+        )
+    })();
+    if result.is_err() {
+        let mut start = system::step(["systemctl", "start"]);
+        start.extend(TIMERS.map(String::from));
+        let _ = system::run(&start, quiet);
+    }
+    result
+}
+
+/// Restore the files of a replaced pool disk from the parity.
+pub fn recover(doc: &Value, name: &str, quiet: bool) -> Result<()> {
+    listed(doc, name)?;
+    let Some(number) = name.strip_prefix("disk") else {
+        bail!("only a pool disk has files to restore: `vex snapraid-rebuild-parity` writes a parity disk");
+    };
+    mounted(doc, &[Kind::Data, Kind::Parity], quiet)?;
+    let disk = format!("d{number}");
+    system::run(&system::step(["snapraid", "fix", "-d", &disk]), quiet)
+}
+
+/// Write all parity again.
+pub fn rebuild_parity(doc: &Value, quiet: bool) -> Result<()> {
+    if list(doc, Kind::Parity)?.is_empty() {
+        bail!("there is no parity disk");
+    }
+    mounted(doc, &[Kind::Data, Kind::Parity], quiet)?;
+    system::run(&system::step(["snapraid", "--force-full", "sync"]), quiet)
+}
+
 /// Take a disk off its list. It keeps its files.
-pub fn remove(doc: &mut Value, name: &str, conf: &Path, quiet: bool) -> Result<()> {
+pub fn remove(doc: &mut Value, name: &str, conf: &Path, force: bool, quiet: bool) -> Result<()> {
     listed(doc, name)?;
     let kind = Kind::of(name);
     let mut entries = list(doc, kind)?;
@@ -300,7 +389,7 @@ pub fn remove(doc: &mut Value, name: &str, conf: &Path, quiet: bool) -> Result<(
     store(&mut new, kind, entries)?;
     state::check(&new)?;
     if kind == Kind::Data && parity {
-        forget(&new, name, conf, quiet)?;
+        forget(&new, name, conf, force, quiet)?;
     }
     *doc = new;
     Ok(())

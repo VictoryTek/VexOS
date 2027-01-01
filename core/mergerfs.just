@@ -18,3 +18,10 @@ mergerfs-replace name disk:
 [arg('name', pattern='(disk|parity)[0-9]+')]
 mergerfs-remove name:
     sudo vexctl mergerfs remove {{ quote(name) }} --rebuild
+
+# Take a pool disk out though files on other disks changed since the last sync.
+[confirm('Files deleted or changed on the other disks since the last sync can no longer be restored. Remove the disk?')]
+[group('mergerfs')]
+[arg('name', pattern='disk[0-9]+')]
+mergerfs-remove-force name:
+    sudo vexctl mergerfs remove {{ quote(name) }} --force --rebuild

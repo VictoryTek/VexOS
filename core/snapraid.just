@@ -19,10 +19,10 @@ snapraid-scrub:
 [group('SnapRAID')]
 [arg('name', pattern='disk[0-9]+')]
 snapraid-recover name:
-    sudo snapraid fix -d {{ quote(replace(name, 'disk', 'd')) }}
+    sudo vexctl mergerfs recover {{ quote(name) }}
 
 # Write all parity again from the pool, after replacing a parity disk or adding a second one.
 [confirm('Until this ends, a failed pool disk cannot be restored. Rebuild the parity?')]
 [group('SnapRAID')]
 snapraid-rebuild-parity:
-    sudo snapraid --force-full sync
+    sudo vexctl mergerfs rebuild-parity

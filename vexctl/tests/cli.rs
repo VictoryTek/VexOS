@@ -2109,9 +2109,12 @@ impl Mergerfs {
             ),
             (
                 "snapraid",
-                "echo \"snapraid $3 $4\" >> \"$FAKE_DIR/calls\"\n\
-                 cat \"$2\" > \"$FAKE_DIR/conf\"",
+                // A diff writes `diff` to its log.
+                "echo \"snapraid $*\" >> \"$FAKE_DIR/calls\"\n\
+                 if [ \"$1\" = -c ]; then cat \"$2\" > \"$FAKE_DIR/conf\"; fi\n\
+                 if [ \"$3\" = -l ]; then cat \"$FAKE_DIR/diff\" 2>/dev/null > \"$4\"; echo summary:exit:diff >> \"$4\"; fi",
             ),
+            ("systemctl", "echo \"systemctl $*\" >> \"$FAKE_DIR/calls\""),
         ];
         for (name, body) in tools {
             let tool = root.join("bin").join(name);
@@ -2249,7 +2252,15 @@ fn mergerfs_replace_and_remove_keep_the_names_of_the_others() {
 
     let v = m.run(&["remove", "parity1"]);
     assert_eq!(v["ok"], false, "leaves a gap: {v}");
-    assert_eq!(m.run(&["remove", "disk1"])["changed"], true);
+    let conf = m.path("snapraid.conf");
+    fs::write(&conf, "data d1 /mnt/disk1/\ndata d2 /mnt/disk2/\n").unwrap();
+    let conf = conf.to_str().unwrap();
+    let v = m.run(&["remove", "disk1", "--snapraid-conf", "/nonexistent"]);
+    assert_eq!(v["ok"], false, "the parity cannot be told: {v}");
+    assert_eq!(
+        m.run(&["remove", "disk1", "--snapraid-conf", conf])["changed"],
+        true
+    );
     assert_eq!(m.names("disks"), ["disk2"]);
     let v = m.run(&["remove", "disk2"]);
     assert_eq!(v["ok"], false, "parity without a pool: {v}");
@@ -2282,8 +2293,15 @@ fn mergerfs_remove_takes_a_pool_disk_out_of_the_parity_first() {
     assert_eq!(m.names("disks"), ["disk1", "disk2"]);
 
     fs::write(m.path("unmounted"), "/mnt/disk2\n").unwrap();
+    fs::write(m.path("diff"), "scan:remove:d2:old\nscan:remove:d1:kept\n").unwrap();
+    let v = m.run(&remove);
+    assert_eq!(v["ok"], false, "a file of disk1 is gone: {v}");
+    assert!(!m.calls().contains("--force-empty"), "{}", m.calls());
+    assert!(m.calls().contains("systemctl start snapraid-sync.timer"));
+
+    fs::write(m.path("diff"), "scan:remove:d2:old\n").unwrap();
     assert_eq!(m.run(&remove)["changed"], true);
-    assert!(m.calls().contains("snapraid --force-empty sync"));
+    assert!(m.calls().contains("--force-empty sync"));
     let used = fs::read_to_string(m.path("conf")).unwrap();
     assert!(used.contains("data d1 /mnt/disk1/\n"), "{used}");
     assert!(
@@ -2291,4 +2309,25 @@ fn mergerfs_remove_takes_a_pool_disk_out_of_the_parity_first() {
         "{used}"
     );
     assert_eq!(m.names("disks"), ["disk1"]);
+}
+
+#[test]
+fn mergerfs_parity_work_needs_every_disk_mounted() {
+    let m = Mergerfs::new();
+    m.run(&["add", DISK_A]);
+    fs::write(m.path("unmounted"), "/mnt/disk1\n").unwrap();
+    assert_eq!(m.run(&["add", DISK_B, "--parity"])["ok"], false);
+    fs::remove_file(m.path("unmounted")).unwrap();
+    m.run(&["add", DISK_B, "--parity"]);
+
+    fs::write(m.path("unmounted"), "/mnt/parity1\n").unwrap();
+    assert_eq!(m.run(&["rebuild-parity"])["ok"], false);
+    assert_eq!(m.run(&["recover", "disk1"])["ok"], false);
+    assert!(!m.calls().contains("snapraid"), "{}", m.calls());
+
+    fs::remove_file(m.path("unmounted")).unwrap();
+    assert_eq!(m.run(&["rebuild-parity"])["ok"], true);
+    assert_eq!(m.run(&["recover", "disk1"])["ok"], true);
+    assert!(m.calls().contains("snapraid --force-full sync"));
+    assert!(m.calls().contains("snapraid fix -d d1"));
 }
