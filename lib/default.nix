@@ -413,13 +413,15 @@ let
     in
     lib.mapAttrs' check cases;
 
-  # Every service waits for the mounts its data is on (core/service-mounts.nix).
+  # Every service waits for the mounts its data is on or holds
+  # (core/service-mounts.nix).
   serviceMountChecks =
     let
       catalog =
         lib.attrNames
           (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos.services;
-      c =
+      system =
+        extraModules:
         (mkVexosSystem {
           hardware = ../tests/stub-hardware.nix;
           state = minimalState "server" // {
@@ -427,7 +429,24 @@ let
               enable = true;
             });
           };
+          inherit extraModules;
         }).config;
+      data = lib.attrValues (system [ ]).programs.vexosBackup.services;
+      # A disk below each data directory.
+      below = path: "${path}/disk";
+      c = system [
+        {
+          fileSystems = lib.listToAttrs (
+            map (path: {
+              name = below path;
+              value = {
+                device = "none";
+                fsType = "tmpfs";
+              };
+            }) (lib.concatMap (s: s.paths) data)
+          );
+        }
+      ];
       unordered =
         lib.filter
           (
@@ -443,9 +462,9 @@ let
               s:
               lib.cartesianProduct {
                 unit = s.units;
-                path = s.paths;
+                path = s.paths ++ map below s.paths;
               }
-            ) (lib.attrValues c.programs.vexosBackup.services)
+            ) data
           );
     in
     {
