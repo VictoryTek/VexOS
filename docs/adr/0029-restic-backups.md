@@ -21,6 +21,7 @@ This adds a service category, backups, set up by settings and not by a catalog e
 
 - Turning on a service puts its data in the backup, with no list to edit.
 - A service is down for the length of its own backup.
+- Nothing dumps a database: a stopped database's files are a whole copy, where vexos-nix dumped running ones with `pg_dump` or `mariadb-dump`. A service with a database server registers that server's unit and data too. The copy is read by the same major version of the database only, which the service's pinned package or image keeps.
 - One repository holds one machine: retention and `latest` do not tell machines apart.
 - Cloud repositories that need credentials from the environment, extra directories and excludes have no setting. `services.restic.backups` in `local.nix` covers them.
 - Not backed up: media, shared folders' contents, `/home`, and the containers Dockhand manages.

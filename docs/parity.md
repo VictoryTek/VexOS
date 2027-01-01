@@ -251,11 +251,11 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Humidor | `server/humidor.nix` | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |
 | Home Registry | `server/home-registry.nix` | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |
 | Proxmox VE | `server/proxmox.nix`, `proxmox-nixos` input | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |
-| Restic backups + restore recipes | `server/backup.nix`, `just backup-now`, `just restore-service` | Keep | Delivered | `vexos.backup.*` and `vex backup-now`, `restore-service` ([ADR 0029](adr/0029-restic-backups.md)). No `extraPaths`, excludes or PostgreSQL dump; dumps are [#39](https://github.com/VictoryTek/VexOS/issues/39). |
+| Restic backups + restore recipes | `server/backup.nix`, `just backup-now`, `just restore-service` | Keep | Delivered | `vexos.backup.*` and `vex backup-now`, `restore-service` ([ADR 0029](adr/0029-restic-backups.md)). No `extraPaths`, excludes or PostgreSQL dump. |
 | Storage: ZFS | `zfs-server.nix`, `scripts/create-zfs-pool.sh`, `scripts/zfs-pool.sh`, `just zfs-pool` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
 | Storage: mergerfs + SnapRAID | `server/mergerfs.nix`, `server/snapraid.nix`, `server/nas.nix`, `scripts/create-mergerfs-pool.sh`, `scripts/mergerfs-pool.sh`, `just mergerfs-pool` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
 | NAS sync jobs | `server/nas-sync.nix`, `just nas-sync-status`, `just nas-sync-now` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
-| Shared helpers (DB dump timer, mount ordering) | `modules/lib/dump-timer.nix`, `modules/lib/storage-mount-ordering.nix` | Keep | Pending [#39](https://github.com/VictoryTek/VexOS/issues/39) | |
+| Shared helpers (DB dump timer, mount ordering) | `modules/lib/dump-timer.nix`, `modules/lib/storage-mount-ordering.nix` | Change | Delivered | No dump timer: a backup stops the service's database with it ([ADR 0029](adr/0029-restic-backups.md)). A service waits for its data's mounts, and `vexos.services.jellyfin.mediaMounts` for its media's. |
 | Service catalog and enable/disable | `just service`, `just secrets-init`, `lib/server-service-names.nix` | Change | Delivered | The CLI reads the schema. Tests exercise the commands with a sample catalog. |
 | Prune removed services from host files | `pkgs/vexos-prune-services` | Change | Delivered | The v1 to v2 migration prunes the names listed in ADR 0017. Unknown names fail validation. |
 

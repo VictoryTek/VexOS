@@ -1,8 +1,23 @@
 # Jellyfin, a media server (docs/adr/0017-service-catalog.md).
 # tests/vm/services.nix runs it.
 { config, lib, ... }:
+let
+  inherit (config.vexos.services.jellyfin) mediaMounts;
+  mounted = lib.filter (m: m != "/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
+  # A mistyped path is on no mount but `/`, and would order nothing.
+  unmounted = lib.filter (p: !(lib.any (m: lib.hasPrefix "${m}/" "${p}/") mounted)) mediaMounts;
+in
 {
   config = lib.mkIf config.vexos.services.jellyfin.enable {
+    assertions = [
+      {
+        assertion = unmounted == [ ];
+        message = "vexos.services.jellyfin.mediaMounts has no declared mount for: ${lib.concatStringsSep ", " unmounted}.";
+      }
+    ];
+
+    systemd.services.jellyfin.unitConfig.RequiresMountsFor = mediaMounts;
+
     programs.vexosBackup.services.jellyfin = {
       paths = [ "/var/lib/jellyfin" ];
       units = [ "jellyfin.service" ];

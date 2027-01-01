@@ -413,6 +413,83 @@ let
     in
     lib.mapAttrs' check cases;
 
+  # Every service waits for the mounts its data is on or holds
+  # (core/service-mounts.nix).
+  serviceMountChecks =
+    let
+      catalog =
+        lib.attrNames
+          (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos.services;
+      system =
+        extraModules:
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server" // {
+            services = lib.genAttrs catalog (_: {
+              enable = true;
+            });
+          };
+          inherit extraModules;
+        }).config;
+      data = lib.attrValues (system [ ]).programs.vexosBackup.services;
+      # A disk below each data directory.
+      below = path: "${path}/disk";
+      c = system [
+        {
+          fileSystems = lib.listToAttrs (
+            map (path: {
+              name = below path;
+              value = {
+                device = "none";
+                fsType = "tmpfs";
+              };
+            }) (lib.concatMap (s: s.paths) data)
+          );
+        }
+      ];
+      unordered =
+        lib.filter
+          (
+            { unit, path }:
+            !(lib.elem path (
+              lib.toList (
+                c.systemd.services.${lib.removeSuffix ".service" unit}.unitConfig.RequiresMountsFor or [ ]
+              )
+            ))
+          )
+          (
+            lib.concatMap (
+              s:
+              lib.cartesianProduct {
+                unit = s.units;
+                path = s.paths ++ map below s.paths;
+              }
+            ) data
+          );
+      # A media mount is refused unless it is on a declared mount other than `/`.
+      refuses =
+        path:
+        lib.any (a: !a.assertion && lib.hasInfix "mediaMounts" a.message)
+          (system [
+            {
+              vexos.services.jellyfin.mediaMounts = [ path ];
+              fileSystems."/mnt/media" = {
+                device = "none";
+                fsType = "tmpfs";
+              };
+            }
+          ]).assertions;
+    in
+    {
+      service-mounts =
+        if unordered != [ ] then
+          throw "units that start without their data's mount: ${builtins.toJSON unordered}"
+        else if !(refuses "/mnt/mediA") || refuses "/mnt/media/films" then
+          throw "jellyfin.mediaMounts: a path on no declared mount is accepted, or one on a mount refused"
+        else
+          nixpkgs.legacyPackages.x86_64-linux.runCommand "service-mounts" { } "touch $out";
+    };
+
   # A secret file stays on the machine: the options refuse a path in the flake
   # or the Nix store, also when local.nix sets it
   # (docs/adr/0007-no-personal-data-and-sops-secrets.md).
@@ -556,6 +633,7 @@ in
     gliffUnlockChecks
     shareGidChecks
     secretPathChecks
+    serviceMountChecks
     invalidStateChecks
     schema
     optionDocs

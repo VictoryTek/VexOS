@@ -338,7 +338,8 @@ in
     };
 
     # One `<name>.enable` bool per server service, added by the service's own
-    # declaration. The names here are the catalog `vexctl service` reads.
+    # declaration, next to any settings of its own. The names here are the
+    # catalog `vexctl service` reads.
     services = {
       cockpit.enable = mkOption {
         type = types.bool;
@@ -356,6 +357,13 @@ in
         type = types.bool;
         default = false;
         description = "Run Jellyfin, a media server, on port 8096, and answer the apps that look for it on the network (UDP port 7359). It has no login at first: until you finish the setup wizard, anyone on the network who opens the page can create the administrator. The administrator can read every file the jellyfin user can read and install plugins, which run as that user. Media must be readable by that user, which home directories are not. To transcode on a GPU, choose its acceleration under Dashboard, Playback.";
+      };
+
+      jellyfin.mediaMounts = mkOption {
+        type = types.listOf (types.strMatching "/[A-Za-z0-9._/-]*[A-Za-z0-9._-]");
+        default = [ ];
+        example = [ "/mnt/nas-media" ];
+        description = "Mount points Jellyfin's media is on, each a declared mount (such as a share in vexos.storage.remote) or a directory on one. Jellyfin starts only once they are mounted, so it never scans an empty directory. While one cannot be mounted, such as with the NAS off, Jellyfin does not start, and it is not started again by itself: run `sudo systemctl start jellyfin` or reboot.";
       };
 
       nginx-proxy-manager.enable = mkOption {

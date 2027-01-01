@@ -24,6 +24,7 @@
     ./nix.nix
     ./packages.nix
     ./secrets.nix
+    ./service-mounts.nix
     ./shell.nix
     ./storage-remote.nix
     ./security.nix
