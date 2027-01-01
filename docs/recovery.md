@@ -24,7 +24,7 @@ An `sftp:` or `rest:` address works in place of the directory. `backup.schedule`
 
 ## Create the repository
 
-Once for each backup disk. It refuses a directory on the system disk, which would be lost with it.
+Once for each backup disk. It refuses a directory on the system's own filesystem, but not one on another partition of the same disk: use a separate disk, or the backups are lost with it.
 
 ```bash
 vex backup-init

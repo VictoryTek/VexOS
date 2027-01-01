@@ -223,7 +223,7 @@ in
       schedule = mkOption {
         type = types.nullOr types.nonEmptyStr;
         default = "daily";
-        description = "When to back up, as a systemd calendar event such as daily or 03:00. Null leaves only `vex backup-now`. Services are stopped while their data is read.";
+        description = "When to back up, as a systemd calendar event such as daily or 03:00, in local time or ending in UTC; a named time zone is refused. Null leaves only `vex backup-now`. Services are stopped while their data is read.";
       };
     };
 

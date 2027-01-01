@@ -14,7 +14,7 @@ This adds a service category, backups, set up by settings and not by a catalog e
 - Each service module registers its data: directories, the units that write them and a file that shows the data is there. A build fails when an enabled service has registered nothing.
 - A service has its own snapshots. Its units stop while the data is read, so its database is whole, and a missing or empty required file skips it and fails the run.
 - A snapshot is tagged `complete` only when restic read every file. Retention (7 daily, 4 weekly, 3 monthly) and restore use only those.
-- Only `init` creates a repository, and it refuses a local path on the system disk.
+- Only `init` creates a repository, and it refuses a local path on the system's filesystem. Another partition of the same disk is not detected.
 - Restore stops the service, restores beside the data, then swaps the two and leaves the old copy. Services whose user number differs between machines get their files re-owned.
 
 ## Consequences
