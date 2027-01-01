@@ -16,13 +16,13 @@
     "hash": "sha256-VdhNBHASboMLyuTtX6g7/suGSlez3YBu7audZ+QcAM4="
   },
   "craft-anything": {
-    "version": "0.7.0",
-    "hash": "sha256-hggPrZ96LdCk0NpWLTm99/M+PIRdnhROHzg963wq4p0="
+    "version": "0.8.0",
+    "hash": "sha256-Qv9xMhT3Eu2PR7BDE1Wxd4hALMRxCWCgrrieoYg+jfs="
   },
   "solidcraft": {
     "owner": "tangency-labs",
     "appId": "io.tangencylabs.solidcraft",
-    "version": "0.78.0",
-    "hash": "sha256-zkqqvP75l3b8I38dLBPmJniOZ2mIPiukTky/ocduoys="
+    "version": "0.79.0",
+    "hash": "sha256-n2bS6BW2YTjzjQ3PV9aEWUkbjDXCH/y9AVMwc8S2QNs="
   }
 }
