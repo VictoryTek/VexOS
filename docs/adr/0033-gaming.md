@@ -14,6 +14,7 @@ vexos-nix had a gaming feature toggle that installed the applications, the 32-bi
 - `core/gaming-tuning.nix` holds the kernel side: full preemption, no split-lock detection, a raised `vm.max_map_count`, huge pages on request, systemd-oomd on the user and root slices, and the SCX LAVD scheduler through `scx-loader`.
 - It allows the unfree packages it names (Steam, WowUp, CurseForge, the Xbox dongle firmware) through `allowUnfreePackages`, which adds to what the GPU and the role allow.
 - Controllers are opened to the logged-in user by the udev rules Steam brings. There are no rules that give a group every input device, which would let any program of a member read the keyboard.
+- GameMode changes no GPU settings. vexos-nix raised AMD GPUs to their high performance level on `gpu_device = 0`, which on a machine with two GPUs can be the wrong card; LACT sets that level by hand.
 - gamescope has no `cap_sys_nice`: a capability wrapper fails inside Steam's sandbox.
 
 ## Consequences
