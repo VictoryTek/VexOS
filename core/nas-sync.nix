@@ -11,6 +11,7 @@ let
   jobs = config.vexos.storage.nasSync;
   zfs = config.vexos.storage.zfs.enable;
   poolDisks = map (d: "/mnt/${d.name}") config.vexos.storage.mergerfs.disks;
+  poolIds = map (d: d.uuid) config.vexos.storage.mergerfs.disks;
 
   names = map (j: j.name) jobs;
   pathsOf =
@@ -34,12 +35,12 @@ let
     else
       asDir j.destination + lib.last (lib.splitString "/" j.source);
 
-  # rsync's -n, on its own or in a bundle, changes nothing.
-  dryRun =
-    j:
-    lib.any (
-      o: o == "--dry-run" || builtins.match "-[a-zA-Z0-9]*n[a-zA-Z0-9]*" o != null
-    ) j.extraOptions;
+  # rsync's -n, on its own or in a bundle, changes nothing. Taking a bundle
+  # with an n for one errs towards keeping copies.
+  dryRun = j: lib.any (o: o == "--dry-run" || builtins.match "-[^-]*n.*" o != null) j.extraOptions;
+
+  # Whether a run deletes from the destination.
+  mirrors = j: j.delete || lib.any (lib.hasPrefix "--del") j.extraOptions;
 
   declared = lib.filter (m: m != "/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
   mountsOf = j: lib.filter (m: lib.any (overlap m) (pathsOf j)) declared;
@@ -50,6 +51,10 @@ let
   # is a failed unit, which is notified about.
   script =
     j:
+    let
+      # The pool's disks at the last run of this mirror.
+      seen = "/var/lib/vexos/${unit j}.disks";
+    in
     ''
       set -euo pipefail
       shopt -s inherit_errexit
@@ -129,12 +134,20 @@ let
         done
       fi
     ''
-    + lib.optionalString (poolDisks != [ ] && j.delete) ''
+    + lib.optionalString (poolDisks != [ ] && mirrors j) ''
+
+      # A disk replaced or removed takes its files off the pool, and a mirror
+      # of the pool would then delete them from the copy too.
+      disks=${lib.escapeShellArg seen}
+      pooled_source=0
       if overlap ${lib.escapeShellArg j.source} /storage || overlap "$source" /storage; then
-        for disk in ${lib.escapeShellArgs poolDisks}; do
-          held=$(find "$disk/" -mindepth 1 -maxdepth 1 ! -name lost+found ! -name 'snapraid.*' -print -quit)
-          [[ -n $held ]] || fail "$disk is empty: a mirror would delete what a replaced disk held; a new disk needs a file on it"
-        done
+        pooled_source=1
+        if [[ -e $disks ]]; then
+          while read -r id; do
+            [[ " ${toString poolIds} " == *" $id "* ]] \
+              || fail "a pool disk was replaced or removed since the last run: restore what you want kept, then: sudo rm $disks"
+          done <"$disks"
+        fi
       fi
     ''
     + ''
@@ -179,6 +192,12 @@ let
     + ''
       # 24: files vanished from the source during the run.
       ((status == 0 || status == 24)) || exit "$status"
+    ''
+    + lib.optionalString (poolDisks != [ ] && mirrors j && !(dryRun j)) ''
+      if ((pooled_source)); then
+        mkdir -p /var/lib/vexos
+        printf '%s\n' ${lib.escapeShellArgs poolIds} >"$disks"
+      fi
     ''
     + lib.optionalString (j.keepDeletedDir != null && !(dryRun j)) ''
 
@@ -229,7 +248,9 @@ in
       {
         assertion = lib.all (
           j:
-          lib.all (other: other.name == j.name || !j.delete || !(overlap (targetOf j) (targetOf other))) jobs
+          lib.all (
+            other: other.name == j.name || !(mirrors j) || !(overlap (targetOf j) (targetOf other))
+          ) jobs
         ) jobs;
         message = "Two jobs of vexos.storage.nasSync copy into one another, and a mirror among them would delete the other's files.";
       }

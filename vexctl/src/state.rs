@@ -246,8 +246,15 @@ fn nas_sync_jobs(state: &Value) -> Vec<Problem> {
                 _ => destination.to_string(),
             })
         };
-        // `delete` is true unless the file says otherwise.
-        if job["delete"] != Value::Bool(false) {
+        // `delete` is true unless the file says otherwise, and an extra option
+        // can ask for it too.
+        let extra = job["extraOptions"].as_array();
+        let deletes = job["delete"] != Value::Bool(false)
+            || extra
+                .into_iter()
+                .flatten()
+                .any(|o| o.as_str().is_some_and(|o| o.starts_with("--del")));
+        if deletes {
             if let Some(mine) = target(job) {
                 let shared = jobs.iter().enumerate().any(|(j, other)| {
                     i != j && target(other).is_some_and(|theirs| overlap(&mine, &theirs))

@@ -156,12 +156,15 @@ pkgs.testers.runNixOSTest {
         refused("gone", "/mnt/gone is not mounted")
         server.fail("test -e /mnt/gone/media")
 
-    with subtest("a mirror of the pool needs every disk mounted and holding files"):
+    with subtest("a mirror of the pool needs every disk it saw before"):
         server.succeed("mkdir /mnt/disk1/media && echo p >/mnt/disk1/media/p")
-        refused("pool", "/mnt/disk2 is empty")
-        server.succeed("echo q >/mnt/disk2/q")
         server.succeed("systemctl start nas-sync-pool.service")
         server.succeed("grep -x p /mnt/dst/pool/p")
+        # As after a replaced disk: the last run saw one that the pool lacks.
+        disks = "/var/lib/vexos/nas-sync-pool.disks"
+        server.succeed(f"echo 33333333-3333-4333-8333-333333333333 >>{disks}")
+        refused("pool", "a pool disk was replaced or removed")
+        server.succeed(f"rm {disks} && systemctl start nas-sync-pool.service")
         server.succeed("mkdir -p /var/lib/vexos && touch /var/lib/vexos/snapraid-recovering")
         refused("pool", "a SnapRAID recovery is not finished")
         server.succeed("rm /var/lib/vexos/snapraid-recovering && umount -l /mnt/disk2")
