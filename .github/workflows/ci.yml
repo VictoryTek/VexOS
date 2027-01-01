@@ -90,11 +90,29 @@ jobs:
       - name: Build the system
         run: nix build --print-build-logs .#nixosConfigurations.${{ matrix.fixture }}.config.system.build.toplevel
 
+  # One runner per test: they run side by side, and each has the runner's whole
+  # disk and memory. They need no evaluation first, so they start early.
   vm-test:
-    name: VM tests
-    needs: [static, eval]
+    name: VM test ${{ matrix.check }}
+    needs: static
     if: needs.static.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - checks.x86_64-linux.vm-desktop
+          - checks.x86_64-linux.vm-htpc
+          - checks.x86_64-linux.vm-gaming
+          - checks.x86_64-linux.vm-server
+          - checks.x86_64-linux.vm-services
+          - checks.x86_64-linux.vm-recovery
+          - checks.x86_64-linux.vm-zfs
+          - checks.x86_64-linux.vm-mergerfs
+          - checks.x86_64-linux.vm-nas-sync
+          - checks.x86_64-linux.vm-secrets
+          - checks.x86_64-linux.vm-installer
+          - checks.x86_64-linux.vm-upgrade
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -102,46 +120,11 @@ jobs:
       - uses: cachix/install-nix-action@v32
       - name: KVM available
         run: test -w /dev/kvm && ls -l /dev/kvm
-      - name: Desktop VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-desktop
-      - name: HTPC VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-htpc
-      - name: Server VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-server
-      - name: Services VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-services
-      - name: Recovery VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-recovery
-      - name: ZFS VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-zfs
-      - name: mergerfs VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-mergerfs
-      - name: NAS sync VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-nas-sync
-      - name: Secrets VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-secrets
-      - name: Installer VM test
-        # Each installer VM can use 6 GiB. Run the three roles one at a time.
-        run: nix build --max-jobs 1 --print-build-logs .#checks.x86_64-linux.vm-installer
-      - name: Upgrade VM test
-        # Two tests with VMs of up to 6 GiB; run them one at a time.
-        run: nix build --max-jobs 1 --print-build-logs .#checks.x86_64-linux.vm-upgrade
-
-  # Its own job: Steam, Wine and the emulators need most of a runner's disk.
-  vm-test-gaming:
-    name: Gaming VM test
-    needs: [static, eval]
-    if: needs.static.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
-      - name: KVM available
-        run: test -w /dev/kvm && ls -l /dev/kvm
-      - name: Gaming VM test
-        run: nix build --print-build-logs .#checks.x86_64-linux.vm-gaming
+      - name: Run the test
+        # The installer and upgrade tests hold VMs of up to 6 GiB; one at a time.
+        env:
+          JOBS: ${{ (endsWith(matrix.check, 'installer') || endsWith(matrix.check, 'upgrade')) && '1' || 'auto' }}
+        run: nix build --max-jobs "$JOBS" --print-build-logs ".#${{ matrix.check }}"
 
   blast-radius:
     name: Blast radius
