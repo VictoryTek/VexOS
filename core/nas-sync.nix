@@ -10,6 +10,7 @@
 let
   jobs = config.vexos.storage.nasSync;
   zfs = config.vexos.storage.zfs.enable;
+  poolDisks = map (d: "/mnt/${d.name}") config.vexos.storage.mergerfs.disks;
 
   names = map (j: j.name) jobs;
   pathsOf =
@@ -23,6 +24,22 @@ let
   asDir = path: lib.removeSuffix "/" path + "/";
   # Whether one directory is, or is inside, the other.
   overlap = a: b: lib.hasPrefix (asDir a) (asDir b) || lib.hasPrefix (asDir b) (asDir a);
+
+  # Where rsync puts the source: its contents after a trailing slash, otherwise a
+  # directory named after it.
+  targetOf =
+    j:
+    if lib.hasSuffix "/" j.source then
+      j.destination
+    else
+      asDir j.destination + lib.last (lib.splitString "/" j.source);
+
+  # rsync's -n, on its own or in a bundle, changes nothing.
+  dryRun =
+    j:
+    lib.any (
+      o: o == "--dry-run" || builtins.match "-[a-zA-Z0-9]*n[a-zA-Z0-9]*" o != null
+    ) j.extraOptions;
 
   declared = lib.filter (m: m != "/") (map (f: f.mountPoint) (lib.attrValues config.fileSystems));
   mountsOf = j: lib.filter (m: lib.any (overlap m) (pathsOf j)) declared;
@@ -48,6 +65,11 @@ let
       }
 
       source=$(realpath -m -- ${lib.escapeShellArg j.source})
+      # rsync would copy the link itself and nothing behind it.
+      if [[ ${lib.escapeShellArg j.source} != */ && -L ${lib.escapeShellArg j.source} ]]; then
+        fail ${lib.escapeShellArg "${j.source} is a symlink; end the source with a slash to copy what it leads to"}
+      fi
+
       destination=$(realpath -m -- ${lib.escapeShellArg j.destination})
       written=("$destination")
     ''
@@ -72,7 +94,7 @@ let
       datasets=$(zfs list -H -t filesystem -o mounted,canmount,mountpoint)
       while IFS=$'\t' read -r mounted canmount mountpoint; do
         [[ $mounted == no && $canmount != off && $mountpoint == /* ]] || continue
-        for path in "$source" "''${written[@]}"; do
+        for path in ${lib.escapeShellArgs (pathsOf j)} "$source" "''${written[@]}"; do
           if overlap "$path" "$mountpoint"; then
             fail "the ZFS dataset at $mountpoint is not mounted"
           fi
@@ -90,6 +112,32 @@ let
           findmnt -rn -o FSTYPE --mountpoint "$mount" | grep -qvx autofs || fail "$mount is not mounted"
         done
       done
+
+    ''
+    + lib.optionalString (poolDisks != [ ]) ''
+
+      # The pool is its disks: one unmounted by hand, or replaced and not yet
+      # recovered, is missing files that a mirror would then delete.
+      pooled=0
+      for path in ${lib.escapeShellArgs (pathsOf j)} "$source" "''${written[@]}"; do
+        if overlap "$path" /storage; then pooled=1; fi
+      done
+      if ((pooled)); then
+        [[ ! -e /var/lib/vexos/snapraid-recovering ]] || fail "a SnapRAID recovery is not finished"
+        for disk in ${lib.escapeShellArgs poolDisks}; do
+          mountpoint -q -- "$disk" || fail "$disk is not mounted"
+        done
+      fi
+    ''
+    + lib.optionalString (poolDisks != [ ] && j.delete) ''
+      if overlap ${lib.escapeShellArg j.source} /storage || overlap "$source" /storage; then
+        for disk in ${lib.escapeShellArgs poolDisks}; do
+          held=$(find "$disk/" -mindepth 1 -maxdepth 1 ! -name lost+found ! -name 'snapraid.*' -print -quit)
+          [[ -n $held ]] || fail "$disk is empty: a mirror would delete what a replaced disk held; a new disk needs a file on it"
+        done
+      fi
+    ''
+    + ''
 
       [[ -d $source ]] || fail "$source is not a directory"
       entries=$(find "$source/" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit)
@@ -119,7 +167,6 @@ let
       mkdir -p -- "$kept"
       # A folder of its own for each run.
       folder=$(mktemp -d "$kept/$(date +%F_%H%M%S)_XXXXXX")
-      chmod 755 "$folder"
       options+=(--backup "--backup-dir=$folder")
     ''
     + ''
@@ -133,16 +180,21 @@ let
       # 24: files vanished from the source during the run.
       ((status == 0 || status == 24)) || exit "$status"
     ''
-    + lib.optionalString (j.keepDeletedDir != null) ''
+    + lib.optionalString (j.keepDeletedDir != null && !(dryRun j)) ''
 
       # Only after a complete run. By name: rsync gives the folders the times of
       # the originals.
       ((status == 0)) || exit 0
       cutoff=$(date -d "${toString j.keepDeletedDays} days ago" +%F_%H%M%S)
       for old in "$kept"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_??????; do
-        if [[ -d $old && ''${old##*/} < $cutoff ]] && ! mountpoint -q -- "$old"; then
-          rm -rf --one-file-system -- "$old"
-        fi
+        [[ -d $old && ''${old##*/} < $cutoff ]] || continue
+        # Deleting through a mount would delete what is mounted there.
+        targets=$(findmnt -rn -o TARGET)
+        while read -r target; do
+          printf -v target '%b' "$target"
+          [[ "$target/" != "$old/"* ]] || continue 2
+        done <<<"$targets"
+        rm -rf --one-file-system -- "$old"
       done
     '';
 
@@ -173,6 +225,13 @@ in
       {
         assertion = lib.all (j: (j.keepDeletedDays == null) == (j.keepDeletedDir == null)) jobs;
         message = "In vexos.storage.nasSync, keepDeletedDays and keepDeletedDir go together.";
+      }
+      {
+        assertion = lib.all (
+          j:
+          lib.all (other: other.name == j.name || !j.delete || !(overlap (targetOf j) (targetOf other))) jobs
+        ) jobs;
+        message = "Two jobs of vexos.storage.nasSync copy into one another, and a mirror among them would delete the other's files.";
       }
       {
         # Another job's mirror would delete the kept copies, or its pruning

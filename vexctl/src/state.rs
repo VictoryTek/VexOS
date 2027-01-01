@@ -234,6 +234,33 @@ fn nas_sync_jobs(state: &Value) -> Vec<Problem> {
                 "keepDeletedDays and keepDeletedDir go together",
             );
         }
+        // Where rsync puts the source: its contents after a trailing slash,
+        // otherwise a directory named after it.
+        let target = |job: &Value| {
+            let destination = job["destination"].as_str()?;
+            let source = job["source"].as_str()?;
+            Some(match source.rsplit_once('/') {
+                Some((_, name)) if !name.is_empty() => {
+                    format!("{}/{name}", destination.trim_end_matches('/'))
+                }
+                _ => destination.to_string(),
+            })
+        };
+        // `delete` is true unless the file says otherwise.
+        if job["delete"] != Value::Bool(false) {
+            if let Some(mine) = target(job) {
+                let shared = jobs.iter().enumerate().any(|(j, other)| {
+                    i != j && target(other).is_some_and(|theirs| overlap(&mine, &theirs))
+                });
+                if shared {
+                    add(
+                        i,
+                        "destination",
+                        "this mirror would delete what another job copies there",
+                    );
+                }
+            }
+        }
         let Some(kept) = job["keepDeletedDir"].as_str() else {
             continue;
         };

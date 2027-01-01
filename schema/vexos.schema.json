@@ -1039,7 +1039,7 @@
                     "type": "string"
                   }
                 ],
-                "description": "Directory for the copies keepDeletedDays keeps, one dated folder per run, outside every job's source and destination."
+                "description": "Directory for the copies keepDeletedDays keeps, one dated folder per run that only root can open, outside every job's source and destination."
               },
               "name": {
                 "description": "Name of the job: its units are nas-sync-<name>.",
@@ -1056,7 +1056,7 @@
                     "type": "string"
                   }
                 ],
-                "description": "When to run, as a systemd calendar event such as daily or Sun 03:00. Null runs it only by `vex nas-sync-now`."
+                "description": "When to run, as a systemd calendar event such as daily or Sun 03:00. Null runs it only by `vex nas-sync-now`. A named time zone is refused."
               },
               "source": {
                 "description": "Directory to copy from, on this machine. With a trailing slash its contents are copied, without one the directory itself. An empty or missing one is refused.",

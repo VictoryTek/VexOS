@@ -41,10 +41,32 @@ pkgs.testers.runNixOSTest {
             schedule = null;
           }
           {
+            name = "link";
+            source = "/mnt/src/link";
+            destination = "/mnt/dst/link/";
+            schedule = null;
+          }
+          {
+            name = "pool";
+            source = "/storage/media/";
+            destination = "/mnt/dst/pool/";
+            schedule = null;
+          }
+          {
             name = "gone";
             source = "/mnt/src/media/";
             destination = "/mnt/gone/media/";
             schedule = null;
+          }
+        ];
+        storage.mergerfs.disks = [
+          {
+            name = "disk1";
+            uuid = "11111111-1111-4111-8111-111111111111";
+          }
+          {
+            name = "disk2";
+            uuid = "22222222-2222-4222-8222-222222222222";
           }
         ];
         storage.zfs = {
@@ -60,6 +82,16 @@ pkgs.testers.runNixOSTest {
     virtualisation.fileSystems = {
       "/mnt/src" = tmpfs [ "mode=755" ];
       "/mnt/dst" = tmpfs [ "mode=755" ];
+      "/mnt/disk1" = tmpfs [ "mode=755" ];
+      "/mnt/disk2" = tmpfs [ "mode=755" ];
+      "/storage" = {
+        device = "/mnt/disk1:/mnt/disk2";
+        fsType = "fuse.mergerfs";
+        options = [
+          "x-systemd.requires-mounts-for=/mnt/disk1"
+          "x-systemd.requires-mounts-for=/mnt/disk2"
+        ];
+      };
       "/mnt/gone" = {
         device = "/dev/disk/by-label/gone";
         fsType = "ext4";
@@ -109,7 +141,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("status lists every job"):
         out = server.succeed("vex nas-sync-status")
-        for job in ["media", "system-disk", "gone", "dataset"]:
+        for job in ["media", "system-disk", "gone", "dataset", "link", "pool"]:
             assert f"nas-sync-{job}.service" in out, out
 
     with subtest("a destination on the system disk is refused"):
@@ -123,6 +155,22 @@ pkgs.testers.runNixOSTest {
     with subtest("a disk that is not mounted is refused"):
         refused("gone", "/mnt/gone is not mounted")
         server.fail("test -e /mnt/gone/media")
+
+    with subtest("a mirror of the pool needs every disk mounted and holding files"):
+        server.succeed("mkdir /mnt/disk1/media && echo p >/mnt/disk1/media/p")
+        refused("pool", "/mnt/disk2 is empty")
+        server.succeed("echo q >/mnt/disk2/q")
+        server.succeed("systemctl start nas-sync-pool.service")
+        server.succeed("grep -x p /mnt/dst/pool/p")
+        server.succeed("mkdir -p /var/lib/vexos && touch /var/lib/vexos/snapraid-recovering")
+        refused("pool", "a SnapRAID recovery is not finished")
+        server.succeed("rm /var/lib/vexos/snapraid-recovering && umount -l /mnt/disk2")
+        refused("pool", "/mnt/disk2 is not mounted")
+
+    with subtest("a symlink source without a trailing slash is refused"):
+        server.succeed("ln -s media /mnt/src/link")
+        refused("link", "is a symlink")
+        server.fail("test -e /mnt/dst/link")
 
     with subtest("a ZFS dataset below the source that is not mounted is refused"):
         server.succeed("zfs create tank/media/films && echo f >/tank/media/films/f")

@@ -277,7 +277,7 @@ in
               type = types.nullOr localPath;
               default = null;
               example = "/storage/.nas-sync-deleted/tv";
-              description = "Directory for the copies keepDeletedDays keeps, one dated folder per run, outside every job's source and destination.";
+              description = "Directory for the copies keepDeletedDays keeps, one dated folder per run that only root can open, outside every job's source and destination.";
             };
 
             extraOptions = mkOption {
@@ -293,7 +293,7 @@ in
             schedule = mkOption {
               type = types.nullOr types.nonEmptyStr;
               default = "monthly";
-              description = "When to run, as a systemd calendar event such as daily or Sun 03:00. Null runs it only by `vex nas-sync-now`.";
+              description = "When to run, as a systemd calendar event such as daily or Sun 03:00. Null runs it only by `vex nas-sync-now`. A named time zone is refused.";
             };
           };
         }
