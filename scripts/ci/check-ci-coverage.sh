@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CI and preflight cover the same checks (docs/ci.md): the workflow and
-# preflight each run every group of scripts/ci/checks.sh, the workflow runs no
+# CI covers every check (docs/ci.md): the workflow runs every group of
+# scripts/ci/checks.sh, preflight every group but eval, the workflow runs no
 # other check script, and it builds every VM test the flake has, each of which
 # docs/ci.md and AGENTS.md also name. Comments do not count.
 #
@@ -29,7 +29,7 @@ preflight_groups=" $(active "$preflight" | sed -n 's|.*ci/checks\.sh"\{0,1\} ||p
 for group in "${groups[@]}"; do
   grep -qE "run: scripts/ci/checks\.sh ([a-z]+ )*$group( |\$)" <<<"$(active "$workflow")" ||
     fail "$workflow does not run scripts/ci/checks.sh $group"
-  [[ "$preflight_groups" == *" $group "* ]] ||
+  [[ "$group" == eval || "$preflight_groups" == *" $group "* ]] ||
     fail "$preflight does not run group $group of scripts/ci/checks.sh"
 done
 

@@ -109,7 +109,7 @@ else
   status=1
 fi
 
-# CI and preflight share scripts/ci/checks.sh, and every VM test is both run by
+# CI and preflight run scripts/ci/checks.sh, and every VM test is both run by
 # CI and documented. Each broken copy of the real files must be rejected.
 coverage_case() {
   local what="$1" pattern="$2" workflow="$3" doc="$4" preflight="${5:-$repo/scripts/preflight.sh}"
@@ -133,8 +133,8 @@ sed 's/^\( *\)\(run: .*checks\.sh eval\)/\1# \2/' "$ci" >"$scratch/ci-off-group.
 coverage_case "a commented-out check group" "checks.sh eval" "$scratch/ci-off-group.yml" "$ci_doc"
 sed 's/^\( *\)\(- checks\.x86_64-linux\.vm-htpc\)/\1# \2/' "$ci" >"$scratch/ci-off-vm.yml"
 coverage_case "a commented-out VM test" "vm-htpc" "$scratch/ci-off-vm.yml" "$ci_doc"
-sed 's/ eval vexctl$/ vexctl/' "$repo/scripts/preflight.sh" >"$scratch/preflight.sh"
-coverage_case "a preflight missing a check group" "group eval" "$ci" "$ci_doc" "$scratch/preflight.sh"
+sed 's/ static vexctl$/ vexctl/' "$repo/scripts/preflight.sh" >"$scratch/preflight.sh"
+coverage_case "a preflight missing a check group" "group static" "$ci" "$ci_doc" "$scratch/preflight.sh"
 sed 's/ vexctl$/ # vexctl/' "$repo/scripts/preflight.sh" >"$scratch/preflight-inline.sh"
 coverage_case "a group named only in a comment" "group vexctl" "$ci" "$ci_doc" "$scratch/preflight-inline.sh"
 sed 's/- checks\.x86_64-linux\.vm-htpc/- other # checks.x86_64-linux.vm-htpc/' "$ci" >"$scratch/ci-inline.yml"
