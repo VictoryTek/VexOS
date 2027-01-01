@@ -111,6 +111,7 @@
         // vexos.jellyfinGpuChecks
         // vexos.gliffUnlockChecks
         // vexos.gamingChecks
+        // vexos.developmentChecks
         // vexos.shareGidChecks
         // vexos.secretPathChecks
         // vexos.serviceMountChecks
@@ -132,8 +133,26 @@
             pkgs.runCommand "craft-apps" { } (
               pkgs.lib.concatMapStrings verify (builtins.attrValues craft) + "touch $out"
             );
+          t3code = pkgs.callPackage ./pkgs/t3code { };
+          chatgpt-desktop =
+            (import nixpkgs {
+              inherit system;
+              config.allowUnfreePredicate = p: nixpkgs.lib.getName p == "chatgpt-desktop";
+            }).callPackage
+              ./pkgs/chatgpt-desktop
+              { };
+          craft-clis =
+            let
+              clis = pkgs.callPackage ./pkgs/craft-clis { };
+            in
+            pkgs.runCommand "craft-clis" { } ''
+              ${clis.photocraft-cli}/bin/photocraft-cli --version
+              ${clis.solidcraft-cli}/bin/solidcraft-cli --version
+              touch $out
+            '';
           vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
           vm-gaming = import ./tests/vm/gaming.nix { inherit pkgs vexos; };
+          vm-development = import ./tests/vm/development.nix { inherit pkgs vexos; };
           vm-htpc = import ./tests/vm/htpc.nix { inherit pkgs vexos; };
           vm-server = import ./tests/vm/server.nix { inherit pkgs vexos; };
           vm-services = import ./tests/vm/services.nix { inherit pkgs vexos; };

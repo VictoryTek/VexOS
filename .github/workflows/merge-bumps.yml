@@ -1,7 +1,8 @@
 name: Merge Bumps
 
 # Merges a pin bump pull request once CI passes on it, with no human review
-# (docs/adr/0025-declarative-flatpak.md, 0026-desktop-packages-and-browsers.md).
+# (docs/adr/0025-declarative-flatpak.md, 0026-desktop-packages-and-browsers.md,
+# 0034-development.md).
 # It needs no branch protection or repository setting. GitHub runs a
 # workflow_run workflow only from the copy on the default branch.
 
@@ -20,7 +21,9 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.head_branch == 'chore/craft-apps-bump' ||
-       github.event.workflow_run.head_branch == 'chore/brave-origin-bump')
+       github.event.workflow_run.head_branch == 'chore/brave-origin-bump' ||
+       github.event.workflow_run.head_branch == 'chore/t3code-bump' ||
+       github.event.workflow_run.head_branch == 'chore/chatgpt-desktop-bump')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

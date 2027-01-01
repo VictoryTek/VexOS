@@ -1,0 +1,106 @@
+name: ChatGPT Desktop Pin — Weekly
+
+# The ChatGPT desktop app is a pinned .deb (pkgs/chatgpt-desktop/default.nix,
+# docs/adr/0034-development.md). Each week this reads the newest version from
+# OpenAI's apt index, rewrites version and hash, builds the chatgpt-desktop
+# check and opens a pull request, which merge-bumps.yml merges once CI passes.
+
+on:
+  schedule:
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+
+# The branch and pull request are written with a GitHub App token, so CI runs on
+# them without an approval click. The app (variable APP_CLIENT_ID, secret
+# APP_PRIVATE_KEY) needs read and write on contents and pull requests.
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A stored GITHUB_TOKEN would override the app token on push.
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump the pin
+        id: bump
+        run: |
+          set -euo pipefail
+          pkg=pkgs/chatgpt-desktop/default.nix
+          repo=https://persistent.oaistatic.com/codex-app-prod/linux/deb
+          current=$(grep -oP '^\s*version\s*=\s*"\K[^"]+' "$pkg")
+          # The index gives the SHA256, so the large .deb is not downloaded for
+          # it. The highest version wins, should the index list older builds.
+          best=$(
+            curl -fsS "$repo/dists/stable/main/binary-amd64/Packages" |
+              awk 'BEGIN { RS = ""; FS = "\n" }
+                {
+                  p = ""; v = ""; s = ""
+                  for (i = 1; i <= NF; i++) {
+                    if      ($i ~ /^Package: /) p = substr($i, 10)
+                    else if ($i ~ /^Version: /) v = substr($i, 10)
+                    else if ($i ~ /^SHA256: /)  s = substr($i, 9)
+                  }
+                  if (p == "chatgpt") print v, s
+                }' | sort -V | tail -1
+          ) || true
+          read -r latest sha256 <<<"$best" || true
+          if ! grep -qxP '[0-9]+(\.[0-9]+)+' <<<"$latest" ||
+            ! grep -qxP '[0-9a-f]{64}' <<<"$sha256" ||
+            [ "$latest" = "$current" ] ||
+            [ "$(printf '%s\n' "$current" "$latest" | sort -V | tail -1)" != "$latest" ]; then
+            echo "pin left at $current"
+            exit 0
+          fi
+          hash=$(nix hash convert --hash-algo sha256 --to sri "$sha256")
+          sed -i \
+            -e "s|^\(\s*version\s*=\s*\)\"${current}\"|\1\"${latest}\"|" \
+            -e "s|^\(\s*hash\s*=\s*\)\"sha256-[^\"]*\"|\1\"${hash}\"|" \
+            "$pkg"
+          grep -q "\"${latest}\"" "$pkg" && grep -q "\"${hash}\"" "$pkg"
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build the bumped package
+        if: steps.bump.outputs.version != ''
+        run: nix build --no-link .#checks.x86_64-linux.chatgpt-desktop
+
+      # Unconditional: a manual run tests the credentials even with nothing to bump.
+      - name: Create the app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open a pull request
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch="chore/chatgpt-desktop-bump"
+          bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          gh auth setup-git
+          git switch -C "$branch"
+          git add pkgs/chatgpt-desktop/default.nix
+          git commit -m "chore(chatgpt-desktop): bump to $VERSION"
+          git push --force origin "$branch"
+          if [ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --title "chore(chatgpt-desktop): bump to $VERSION" \
+              --body "Weekly bump of the pinned ChatGPT desktop release. The chatgpt-desktop check passed."
+          else
+            gh pr edit "$branch" --title "chore(chatgpt-desktop): bump to $VERSION"
+          fi

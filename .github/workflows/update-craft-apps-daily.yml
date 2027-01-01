@@ -4,6 +4,7 @@ name: Craft Apps Pins — Daily
 # in pkgs/craft-apps/pins.json (docs/adr/0025-declarative-flatpak.md). Each day
 # this finds the newest non-prerelease of every pinned app, rewrites its pin,
 # builds the `craft-apps` check (every bundle must still declare its app ID) and
+# the `craft-clis` check (the command-line tools must still start), and
 # opens a pull request, which merge-bumps.yml merges once CI passes.
 
 on:
@@ -51,8 +52,18 @@ jobs:
             [ "$latest" = "$current" ] && continue
             url="https://github.com/${owner}/${name}/releases/download/${tag}/${name}-${latest}-linux-x86_64.flatpak"
             hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url "$url")")
-            jq --arg n "$name" --arg v "$latest" --arg h "$hash" \
-              '.[$n].version = $v | .[$n].hash = $h' "$pins" > "$pins.new"
+            # A pin with a `cliHash` also has a command-line tool in that
+            # release (pkgs/craft-clis).
+            cli_hash=""
+            if [ "$(jq -r --arg n "$name" '.[$n] | has("cliHash")' "$pins")" = true ]; then
+              asset="$name"
+              [ "$name" = solidcraft ] && asset=solidcraft-cli
+              url="https://github.com/${owner}/${name}/releases/download/${tag}/${asset}-${latest}-linux-x86_64.tar.gz"
+              cli_hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url "$url")")
+            fi
+            jq --arg n "$name" --arg v "$latest" --arg h "$hash" --arg c "$cli_hash" \
+              '.[$n].version = $v | .[$n].hash = $h | if $c == "" then . else .[$n].cliHash = $c end' \
+              "$pins" > "$pins.new"
             mv "$pins.new" "$pins"
             changed="${changed:+$changed, }${name} ${latest}"
           done
@@ -60,7 +71,7 @@ jobs:
 
       - name: Check the bundles still declare their app IDs
         if: steps.bump.outputs.summary != ''
-        run: nix build --no-link .#checks.x86_64-linux.craft-apps
+        run: nix build --no-link .#checks.x86_64-linux.craft-apps .#checks.x86_64-linux.craft-clis
 
       # Unconditional: a manual run tests the credentials even with nothing to bump.
       - name: Create the app token
@@ -91,7 +102,7 @@ jobs:
           git push --force origin "$branch"
           if [ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]; then
             gh pr create --title "chore(craft-apps): bump $SUMMARY" \
-              --body "Daily bump of the pinned Craft app bundles. The craft-apps check passed."
+              --body "Daily bump of the pinned Craft app bundles. The craft-apps and craft-clis checks passed."
           else
             gh pr edit "$branch" --title "chore(craft-apps): bump $SUMMARY"
           fi

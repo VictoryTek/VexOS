@@ -74,7 +74,8 @@ in
           "org/gnome/desktop/app-folders".folder-children = [
             "Office"
             "Graphics"
-          ];
+          ]
+          ++ lib.optional config.vexos.development.enable "Development";
           "org/gnome/desktop/app-folders/folders/Office" = {
             name = "Office";
             apps = [
@@ -90,6 +91,19 @@ in
           "org/gnome/desktop/app-folders/folders/Graphics" = {
             name = "Graphics";
             apps = [ "ai.storyteller.photocraft.desktop" ];
+          };
+        }
+        // lib.optionalAttrs config.vexos.development.enable {
+          "org/gnome/desktop/app-folders/folders/Development" = {
+            name = "Development";
+            apps = [
+              "codium.desktop"
+              "t3code.desktop"
+              "chatgpt.desktop"
+              "ai.opencode.desktop.desktop"
+              "io.github.pol_rivero.github-desktop-plus.desktop"
+              "ai.storyteller.craft-anything.desktop"
+            ];
           };
         };
       }

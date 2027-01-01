@@ -424,6 +424,113 @@ let
     lib.mapAttrs' (name: case: check name (failed name case)) cases
     // lib.listToAttrs [ (check "off" (lib.attrNames (lib.filterAttrs (_: v: v) untouched))) ];
 
+  # The development feature: the toolchain on every machine, the graphical
+  # tools only with a display, and nothing of it while off
+  # (docs/adr/0034-development.md).
+  developmentChecks =
+    let
+      system =
+        state:
+        mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState (state.role or "desktop") // state;
+        };
+      toolchain = [
+        "claude-code"
+        "codex"
+        "opencode"
+        "nodejs"
+        "rustup"
+        "go"
+        "photocraft-cli"
+        "solidcraft-cli"
+      ];
+      graphical = [
+        "vscodium"
+        "t3code"
+        "chatgpt-desktop"
+        "opencode-desktop"
+      ];
+      flathub = [
+        "io.github.pol_rivero.github-desktop-plus"
+        "ai.storyteller.craft-anything"
+      ];
+      installed = c: map lib.getName c.environment.systemPackages;
+      declared = c: map (p: p.appId) c.services.flatpak.packages;
+      # The names of `wanted` that `have` holds, or lacks.
+      present = have: wanted: lib.filter (n: lib.elem n have) wanted;
+      absent = have: wanted: lib.subtractLists have wanted;
+      failed =
+        {
+          state,
+          gui,
+          apps,
+        }:
+        let
+          s = system (lib.recursiveUpdate { development.enable = true; } state);
+          c = s.config;
+          # A package development has no business allowing.
+          stray = builtins.tryEval s.pkgs.unrar.outPath;
+          wrong =
+            map (n: "${n} is missing") (absent (installed c) toolchain)
+            ++ (
+              if gui then
+                map (n: "${n} is missing") (absent (installed c) graphical)
+              else
+                map (n: "${n} is installed") (present (installed c) graphical)
+            )
+            ++ (
+              if apps then
+                map (n: "${n} is not declared") (absent (declared c) flathub)
+              else
+                map (n: "${n} is declared") (present (declared c) flathub)
+            )
+            ++ lib.optional stray.success "another unfree package is allowed";
+        in
+        # Fails on a system that does not build, such as on a refused package.
+        builtins.seq c.system.build.toplevel.drvPath wrong;
+      off = (system { }).config;
+      check =
+        name: wrong:
+        lib.nameValuePair "development-${name}" (
+          if wrong == [ ] then
+            nixpkgs.legacyPackages.x86_64-linux.runCommand "development-${name}" { } "touch $out"
+          else
+            throw "development, ${name}: ${lib.concatStringsSep ", " wrong}"
+        );
+    in
+    lib.mapAttrs' (name: case: check name (failed case)) {
+      display = {
+        state = { };
+        gui = true;
+        apps = true;
+      };
+      headless = {
+        state = {
+          role = "server";
+          display = false;
+        };
+        gui = false;
+        apps = false;
+      };
+      no-flatpak = {
+        state.flatpak.enable = false;
+        gui = true;
+        apps = false;
+      };
+    }
+    // lib.listToAttrs [
+      (check "off" (
+        map (n: "${n} is installed") (
+          present (installed off) (lib.subtractLists [ "nodejs" ] toolchain ++ graphical)
+        )
+        ++ map (n: "${n} is declared") (present (declared off) flathub)
+        ++ lib.optional (lib.elem "claude-code" (
+          off.nixpkgs.config.allowUnfreePackages or [ ]
+        )) "unfree development packages are allowed"
+      ))
+    ];
+
   # Every service builds next to a desktop session, which configures some of the
   # same daemons, such as Samba for the file manager.
   serviceDisplayChecks =
@@ -748,6 +855,7 @@ in
     jellyfinGpuChecks
     gliffUnlockChecks
     gamingChecks
+    developmentChecks
     shareGidChecks
     secretPathChecks
     serviceMountChecks
