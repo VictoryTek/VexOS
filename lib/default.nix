@@ -361,10 +361,18 @@ let
         in
         # Fails on a system that does not build, such as on a refused package.
         builtins.seq c.system.build.toplevel.drvPath wrong;
+      flathub = [
+        "net.lutris.Lutris"
+        "com.vysp3r.ProtonPlus"
+        "org.prismlauncher.PrismLauncher"
+        "dev.vencord.Vesktop"
+        "com.discordapp.Discord"
+      ];
+      declared = c: map (p: p.appId) c.services.flatpak.packages;
       cases = {
         amd = {
           state.gpu = "amd";
-          want = c: c.services.lact.enable;
+          want = c: c.services.lact.enable && lib.all (a: lib.elem a (declared c)) flathub;
         };
         nvidia = {
           state.gpu = "nvidia";

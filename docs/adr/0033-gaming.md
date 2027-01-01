@@ -20,7 +20,8 @@ vexos-nix had a gaming feature toggle that installed the applications, the 32-bi
 
 - A gaming system is several gigabytes larger, and CI tests it in a job of its own.
 - The CurseForge version is bumped by hand.
-- Turning gaming off removes the Flathub apps it declared; their data in `~/.var/app` and Steam's library stay.
+- nix-flatpak takes over a system-wide install of an app it declares, so turning gaming off uninstalls these apps, also one installed by hand before. Their data in `~/.var/app` and Steam's library stay.
+- The Xbox dongle's driver blacklists `mt76x2u`, so a MediaTek MT7612U USB Wi-Fi adapter does not work. `hardware.xone.enable = false;` in `local.nix` brings it back.
 - RetroArch cores that are not freely licensed are not installed.
 - The primary user is in the `gamemode` group, which may change the CPU governor without a password.
 

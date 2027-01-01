@@ -47,6 +47,12 @@ pkgs.testers.runNixOSTest {
         for app in ["curseforge", "wowup-cf", "com.libretro.RetroArch", "steam"]:
             machine.succeed(f"test -e /run/current-system/sw/share/applications/{app}.desktop")
 
+    with subtest("a 32-bit program loads a 32-bit graphics driver"):
+        icd = "/run/opengl-driver-32/share/vulkan/icd.d/lvp_icd.i686.json"
+        # vulkaninfo crashes with no X display to probe.
+        summary = machine.succeed(f"VK_DRIVER_FILES={icd} ${pkgs.xvfb-run}/bin/xvfb-run ${pkgs.pkgsi686Linux.vulkan-tools}/bin/vulkaninfo --summary")
+        assert "llvmpipe" in summary, summary
+
     with subtest("GameMode is ready for the user"):
         machine.succeed("id -nG vex | grep -qw gamemode")
         machine.succeed("test -e /etc/systemd/user/gamemoded.service")
@@ -54,13 +60,7 @@ pkgs.testers.runNixOSTest {
         enabled = machine.succeed("DCONF_PROFILE=user dconf read /org/gnome/shell/enabled-extensions")
         assert "gamemodeshellextension@trsnaqe.com" in enabled, enabled
 
-    with subtest("the Flathub apps are declared and the Steam ports open"):
-        script = machine.succeed("systemctl cat flatpak-managed-install.service | sed -n 's/^ExecStart=//p'").strip()
-        # The unit runs a script that names the list of apps.
-        wanted = ["net.lutris.Lutris", "com.vysp3r.ProtonPlus", "org.prismlauncher.PrismLauncher", "dev.vencord.Vesktop", "com.discordapp.Discord"]
-        closure = machine.succeed(f"nix-store -qR {script.split()[0]} | xargs -I@ grep -rhI -e Lutris -e vesktop -e Vesktop @ || true")
-        for app in wanted:
-            assert app in closure, f"{app} is not declared: {closure[:2000]}"
+    with subtest("the Steam ports are open"):
         machine.succeed("iptables -S | grep -- '-p udp' | grep -q 27036")
 
     with subtest("vex turns gaming on and off"):

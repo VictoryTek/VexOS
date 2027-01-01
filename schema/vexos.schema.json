@@ -327,7 +327,7 @@
       "additionalProperties": false,
       "properties": {
         "enable": {
-          "description": "Gaming: Steam with Proton-GE, GameMode, gamescope, MangoHud, Wine, RetroArch, Ryubing, CurseForge, WowUp, and from Flathub Lutris, ProtonPlus, PrismLauncher, Vesktop and Discord (none of the Flathub apps while `flatpak.enable` is off), with kernel tuning and the SCX LAVD scheduler. Needs a display. Opens the Steam Remote Play ports to the network. Most of it is unfree or downloads unfree games.",
+          "description": "Gaming: Steam with Proton-GE, GameMode, gamescope, MangoHud, Wine, RetroArch, Ryubing, CurseForge, WowUp, and from Flathub Lutris, ProtonPlus, PrismLauncher, Vesktop and Discord (none of the Flathub apps while `flatpak.enable` is off), with kernel tuning and the SCX LAVD scheduler. Needs a display. Opens the Steam Remote Play ports to the network. Turning it off uninstalls those Flathub apps, also one you installed yourself before. Most of it is unfree or downloads unfree games.",
           "type": "boolean"
         }
       },

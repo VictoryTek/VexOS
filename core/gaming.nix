@@ -67,14 +67,15 @@ in
     };
     users.users.${config.vexos.user.name}.extraGroups = [ "gamemode" ];
 
-    # Xbox controllers: the wireless dongle and Bluetooth.
-    hardware.xone.enable = true;
+    # Xbox controllers: the wireless dongle and Bluetooth. The dongle's driver
+    # blacklists mt76x2u, which MediaTek MT7612U USB Wi-Fi uses: local.nix can
+    # set this off.
+    hardware.xone.enable = lib.mkDefault true;
     hardware.xpadneo.enable = true;
 
     hardware.graphics.extraPackages32 = with pkgs.pkgsi686Linux; [
       libva
       libva-vdpau-driver
-      mesa
     ];
 
     # Mesa keeps 1 GiB of compiled shaders by default.
