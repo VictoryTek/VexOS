@@ -1,0 +1,1 @@
+{"version": 2, "stateVersion": "26.11", "hostName": "a", "role": "server", "user": {"name": "vex"}, "storage": {"nasSync": [{"name": "tv", "source": "/a/tv/", "destination": "/b/tv/", "keepDeletedDays": 30, "keepDeletedDir": "/b/tv/.deleted"}]}}

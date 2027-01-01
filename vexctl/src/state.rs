@@ -86,6 +86,7 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
         .chain(share_conflicts(state))
         .chain(zfs_identity(state))
         .chain(mergerfs_disks(state))
+        .chain(nas_sync_jobs(state))
         .collect())
 }
 
@@ -189,6 +190,64 @@ fn mergerfs_disks(state: &Value) -> Vec<Problem> {
             "/storage/mergerfs/parity".into(),
             "there is no pool disk to protect".into(),
         );
+    }
+    problems
+}
+
+/// The rules of core/nas-sync.nix that compare jobs and paths.
+fn nas_sync_jobs(state: &Value) -> Vec<Problem> {
+    // Whether one directory is, or is inside, the other.
+    let overlap = |a: &str, b: &str| {
+        let dir = |p: &str| format!("{}/", p.trim_end_matches('/'));
+        let (a, b) = (dir(a), dir(b));
+        a.starts_with(&b) || b.starts_with(&a)
+    };
+    let jobs = state["storage"]["nasSync"].as_array();
+    let jobs: Vec<&Value> = jobs.into_iter().flatten().collect();
+    let mut problems = vec![];
+    let mut add = |i: usize, field: &str, message: &str| {
+        problems.push(Problem {
+            path: format!("/storage/nasSync/{i}/{field}"),
+            message: message.into(),
+        })
+    };
+    let mut names = HashSet::new();
+    for (i, job) in jobs.iter().enumerate() {
+        if job["name"].as_str().is_some_and(|n| !names.insert(n)) {
+            add(i, "name", "two jobs have this name");
+        }
+        if let (Some(source), Some(destination)) =
+            (job["source"].as_str(), job["destination"].as_str())
+        {
+            if overlap(source, destination) {
+                add(
+                    i,
+                    "destination",
+                    "the source and destination are inside one another",
+                );
+            }
+        }
+        if job["keepDeletedDays"].is_null() != job["keepDeletedDir"].is_null() {
+            add(
+                i,
+                "keepDeletedDir",
+                "keepDeletedDays and keepDeletedDir go together",
+            );
+        }
+        let Some(kept) = job["keepDeletedDir"].as_str() else {
+            continue;
+        };
+        let clashes = jobs.iter().enumerate().any(|(j, other)| {
+            let holds = |field: &str| other[field].as_str().is_some_and(|p| overlap(kept, p));
+            holds("source") || holds("destination") || (i != j && holds("keepDeletedDir"))
+        });
+        if clashes {
+            add(
+                i,
+                "keepDeletedDir",
+                "keepDeletedDir is outside every job's source and destination, and no other job's",
+            );
+        }
     }
     problems
 }

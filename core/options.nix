@@ -23,6 +23,19 @@ let
       inherit forbidden;
     };
 
+  # A directory on the machine, without a spelling (//, . or ..) that would
+  # hide that one path holds another.
+  localPath =
+    let
+      forbidden = ".*//.*|.*/[.][.]?(/.*)?";
+    in
+    types.addCheck (types.strMatching "/.+") (p: builtins.match forbidden p == null)
+    // {
+      name = "localPath";
+      description = "absolute path without //, . or .. parts";
+      inherit forbidden;
+    };
+
   # The locales glibc builds as `<name>/UTF-8`, which is what NixOS asks for.
   # scripts/ci/check-locales.sh generates the list from the pinned nixpkgs.
   locales = lib.importJSON ./locales.json;
@@ -225,6 +238,68 @@ in
         default = "daily";
         description = "When to back up, as a systemd calendar event such as daily or 03:00, in local time or ending in UTC; a named time zone is refused. Null leaves only `vex backup-now`. Services are stopped while their data is read.";
       };
+    };
+
+    storage.nasSync = mkOption {
+      type = types.listOf (
+        types.submodule {
+          options = {
+            name = mkOption {
+              type = types.strMatching "[a-z0-9][a-z0-9-]*";
+              description = "Name of the job: its units are nas-sync-<name>.";
+            };
+
+            source = mkOption {
+              type = localPath;
+              example = "/mnt/nas-media/tv/";
+              description = "Directory to copy from, on this machine. With a trailing slash its contents are copied, without one the directory itself. An empty or missing one is refused.";
+            };
+
+            destination = mkOption {
+              type = localPath;
+              example = "/storage/tv/";
+              description = "Directory to copy to, on this machine and not on the system disk.";
+            };
+
+            delete = mkOption {
+              type = types.bool;
+              default = true;
+              description = "Mirror: delete from the destination what the source does not have, and with it anything else put there. False only adds and overwrites.";
+            };
+
+            keepDeletedDays = mkOption {
+              type = types.nullOr (types.ints.between 1 36500);
+              default = null;
+              description = "Keep what a run deletes or overwrites for this many days in keepDeletedDir. Null discards it. Old copies are removed only after a successful run.";
+            };
+
+            keepDeletedDir = mkOption {
+              type = types.nullOr localPath;
+              default = null;
+              example = "/storage/.nas-sync-deleted/tv";
+              description = "Directory for the copies keepDeletedDays keeps, one dated folder per run, outside every job's source and destination.";
+            };
+
+            extraOptions = mkOption {
+              type = types.listOf (types.strMatching "-.+");
+              default = [ ];
+              example = [
+                "--no-owner"
+                "--no-group"
+              ];
+              description = "More rsync options, such as those for a CIFS destination that cannot take owners. Each starts with a dash.";
+            };
+
+            schedule = mkOption {
+              type = types.nullOr types.nonEmptyStr;
+              default = "monthly";
+              description = "When to run, as a systemd calendar event such as daily or Sun 03:00. Null runs it only by `vex nas-sync-now`.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = "Jobs that copy one directory to another with rsync, such as between mounted NAS shares or from a share to a local disk.";
     };
 
     storage.remote = mkOption {

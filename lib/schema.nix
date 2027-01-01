@@ -39,7 +39,7 @@ let
         pattern = "^(?:${type.functor.payload.pattern})$";
         not.enum = type.reserved;
       }
-    else if name == "secretFile" then
+    else if name == "secretFile" || name == "localPath" then
       {
         type = "string";
         pattern = "^(?:${type.functor.payload.pattern})$";

@@ -988,6 +988,94 @@
           "required": [],
           "type": "object"
         },
+        "nasSync": {
+          "description": "Jobs that copy one directory to another with rsync, such as between mounted NAS shares or from a share to a local disk.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "delete": {
+                "description": "Mirror: delete from the destination what the source does not have, and with it anything else put there. False only adds and overwrites.",
+                "type": "boolean"
+              },
+              "destination": {
+                "description": "Directory to copy to, on this machine and not on the system disk.",
+                "not": {
+                  "pattern": "^(?:.*//.*|.*/[.][.]?(/.*)?)$"
+                },
+                "pattern": "^(?:/.+)$",
+                "type": "string"
+              },
+              "extraOptions": {
+                "description": "More rsync options, such as those for a CIFS destination that cannot take owners. Each starts with a dash.",
+                "items": {
+                  "pattern": "^(?:-.+)$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "keepDeletedDays": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "maximum": 36500,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                ],
+                "description": "Keep what a run deletes or overwrites for this many days in keepDeletedDir. Null discards it. Old copies are removed only after a successful run."
+              },
+              "keepDeletedDir": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "not": {
+                      "pattern": "^(?:.*//.*|.*/[.][.]?(/.*)?)$"
+                    },
+                    "pattern": "^(?:/.+)$",
+                    "type": "string"
+                  }
+                ],
+                "description": "Directory for the copies keepDeletedDays keeps, one dated folder per run, outside every job's source and destination."
+              },
+              "name": {
+                "description": "Name of the job: its units are nas-sync-<name>.",
+                "pattern": "^(?:[a-z0-9][a-z0-9-]*)$",
+                "type": "string"
+              },
+              "schedule": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                ],
+                "description": "When to run, as a systemd calendar event such as daily or Sun 03:00. Null runs it only by `vex nas-sync-now`."
+              },
+              "source": {
+                "description": "Directory to copy from, on this machine. With a trailing slash its contents are copied, without one the directory itself. An empty or missing one is refused.",
+                "not": {
+                  "pattern": "^(?:.*//.*|.*/[.][.]?(/.*)?)$"
+                },
+                "pattern": "^(?:/.+)$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "destination",
+              "name",
+              "source"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "remote": {
           "description": "NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one.",
           "items": {

@@ -5,7 +5,7 @@
 
 - Evaluate: `scripts/ci/eval-systems.sh` (every fixture in `tests/fixtures/`, isolation check and GPU display check), or one system: `nix eval .#nixosConfigurations.<fixture>.config.system.build.toplevel.drvPath`
 - Build: `nix build .#nixosConfigurations.<fixture>.config.system.build.toplevel`
-- Test: `timeout 120m nix build --max-jobs 1 .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-htpc .#checks.x86_64-linux.vm-server .#checks.x86_64-linux.vm-services .#checks.x86_64-linux.vm-recovery .#checks.x86_64-linux.vm-zfs .#checks.x86_64-linux.vm-mergerfs .#checks.x86_64-linux.vm-secrets .#checks.x86_64-linux.vm-installer .#checks.x86_64-linux.vm-upgrade` (VM tests; KVM needs in `docs/ci.md`)
+- Test: `timeout 120m nix build --max-jobs 1 .#checks.x86_64-linux.vm-desktop .#checks.x86_64-linux.vm-htpc .#checks.x86_64-linux.vm-server .#checks.x86_64-linux.vm-services .#checks.x86_64-linux.vm-recovery .#checks.x86_64-linux.vm-zfs .#checks.x86_64-linux.vm-mergerfs .#checks.x86_64-linux.vm-nas-sync .#checks.x86_64-linux.vm-secrets .#checks.x86_64-linux.vm-installer .#checks.x86_64-linux.vm-upgrade` (VM tests; KVM needs in `docs/ci.md`)
 - Schema and option docs: after changing `core/options.nix`, run `scripts/ci/check-schema.sh --write` and `scripts/ci/check-option-docs.sh --write`, and commit `schema/vexos.schema.json` and `docs/options.md`
 - Accepted locales: after a nixpkgs update, run `scripts/ci/check-locales.sh --write`, then the schema command, and commit `core/locales.json`
 - Reserved login names: after a nixpkgs update or a change that adds a system user, run `scripts/ci/check-reserved-users.sh --write`, then the schema command, and commit `core/reserved-users.json`
