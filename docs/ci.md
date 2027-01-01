@@ -35,6 +35,7 @@ timeout 120m nix build --max-jobs 1 --print-build-logs \
   .#checks.x86_64-linux.vm-recovery \
   .#checks.x86_64-linux.vm-zfs \
   .#checks.x86_64-linux.vm-mergerfs \
+  .#checks.x86_64-linux.vm-nas-sync \
   .#checks.x86_64-linux.vm-secrets \
   .#checks.x86_64-linux.vm-installer \
   .#checks.x86_64-linux.vm-upgrade

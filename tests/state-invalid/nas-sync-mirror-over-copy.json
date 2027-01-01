@@ -1,0 +1,1 @@
+{"version": 2, "stateVersion": "26.11", "hostName": "a", "role": "server", "user": {"name": "vex"}, "storage": {"nasSync": [{"name": "all", "source": "/a/", "destination": "/backup/"}, {"name": "films", "source": "/c/films", "destination": "/backup", "delete": false}]}}

@@ -86,6 +86,7 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
         .chain(share_conflicts(state))
         .chain(zfs_identity(state))
         .chain(mergerfs_disks(state))
+        .chain(nas_sync_jobs(state))
         .collect())
 }
 
@@ -189,6 +190,98 @@ fn mergerfs_disks(state: &Value) -> Vec<Problem> {
             "/storage/mergerfs/parity".into(),
             "there is no pool disk to protect".into(),
         );
+    }
+    problems
+}
+
+/// The rules of core/nas-sync.nix that compare jobs and paths.
+fn nas_sync_jobs(state: &Value) -> Vec<Problem> {
+    // Whether one directory is, or is inside, the other.
+    let overlap = |a: &str, b: &str| {
+        let dir = |p: &str| format!("{}/", p.trim_end_matches('/'));
+        let (a, b) = (dir(a), dir(b));
+        a.starts_with(&b) || b.starts_with(&a)
+    };
+    let jobs = state["storage"]["nasSync"].as_array();
+    let jobs: Vec<&Value> = jobs.into_iter().flatten().collect();
+    let mut problems = vec![];
+    let mut add = |i: usize, field: &str, message: &str| {
+        problems.push(Problem {
+            path: format!("/storage/nasSync/{i}/{field}"),
+            message: message.into(),
+        })
+    };
+    let mut names = HashSet::new();
+    for (i, job) in jobs.iter().enumerate() {
+        if job["name"].as_str().is_some_and(|n| !names.insert(n)) {
+            add(i, "name", "two jobs have this name");
+        }
+        if let (Some(source), Some(destination)) =
+            (job["source"].as_str(), job["destination"].as_str())
+        {
+            if overlap(source, destination) {
+                add(
+                    i,
+                    "destination",
+                    "the source and destination are inside one another",
+                );
+            }
+        }
+        if job["keepDeletedDays"].is_null() != job["keepDeletedDir"].is_null() {
+            add(
+                i,
+                "keepDeletedDir",
+                "keepDeletedDays and keepDeletedDir go together",
+            );
+        }
+        // Where rsync puts the source: its contents after a trailing slash,
+        // otherwise a directory named after it.
+        let target = |job: &Value| {
+            let destination = job["destination"].as_str()?;
+            let source = job["source"].as_str()?;
+            Some(match source.rsplit_once('/') {
+                Some((_, name)) if !name.is_empty() => {
+                    format!("{}/{name}", destination.trim_end_matches('/'))
+                }
+                _ => destination.to_string(),
+            })
+        };
+        // `delete` is true unless the file says otherwise, and an extra option
+        // can ask for it too.
+        let extra = job["extraOptions"].as_array();
+        let deletes = job["delete"] != Value::Bool(false)
+            || extra.into_iter().flatten().any(|o| {
+                o.as_str()
+                    .is_some_and(|o| o == "--del" || o.starts_with("--delete"))
+            });
+        if deletes {
+            if let Some(mine) = target(job) {
+                let shared = jobs.iter().enumerate().any(|(j, other)| {
+                    i != j && target(other).is_some_and(|theirs| overlap(&mine, &theirs))
+                });
+                if shared {
+                    add(
+                        i,
+                        "destination",
+                        "this mirror would delete what another job copies there",
+                    );
+                }
+            }
+        }
+        let Some(kept) = job["keepDeletedDir"].as_str() else {
+            continue;
+        };
+        let clashes = jobs.iter().enumerate().any(|(j, other)| {
+            let holds = |field: &str| other[field].as_str().is_some_and(|p| overlap(kept, p));
+            holds("source") || holds("destination") || (i != j && holds("keepDeletedDir"))
+        });
+        if clashes {
+            add(
+                i,
+                "keepDeletedDir",
+                "keepDeletedDir is outside every job's source and destination, and no other job's",
+            );
+        }
     }
     problems
 }

@@ -18,6 +18,7 @@
     ./kernel.nix
     ./locale.nix
     ./mergerfs.nix
+    ./nas-sync.nix
     ./network.nix
     ./network-discovery.nix
     ./nosleep.nix
