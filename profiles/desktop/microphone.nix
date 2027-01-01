@@ -12,6 +12,26 @@ in
     }
   ];
 
+  # WirePlumber keeps running across a logout while anything else of the user's
+  # does, such as an SSH login, so each graphical session asks it to mute again.
+  systemd.user.services.vexos-mute-inputs = {
+    description = "Mute audio inputs at the start of a graphical session";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [
+      "graphical-session.target"
+      "wireplumber.service"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    # The value only has to differ from the last one.
+    script = ''
+      ${pkgs.pipewire}/bin/pw-metadata 0 vexos.mute-inputs "$(${pkgs.coreutils}/bin/date +%s%N)"
+    '';
+  };
+
   services.pipewire.wireplumber = {
     extraScripts."${name}.lua" = builtins.readFile ./mute-new-inputs.lua;
     # Written out, not through extraConfig: WirePlumber reads the quotes of a

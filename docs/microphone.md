@@ -10,13 +10,14 @@
 
 | Event | Result |
 |---|---|
-| Login | Every input present is muted. |
-| An input appears for the first time in the session (USB, Bluetooth, dock) | Muted, even if you have unmuted another one. |
-| The same input reconnects | As you last left it. |
+| A graphical session starts | Every input present is muted. |
+| An input appears for the first time in the session (USB, dock, a headset in the jack) | Muted, even if you have unmuted another one. |
+| A Bluetooth headset connects | Muted when its microphone is first put to use, such as at the start of a call. |
+| The same input reconnects, or is plugged back into the jack | As you last left it. |
 | The default input changes | No change to any input. |
-| The audio session restarts | Counts as a new session: muted. |
+| The audio service (WirePlumber) restarts | Every input is muted again. |
 
-An input is recognised by its PipeWire node name, so one that comes back under a new name (another USB port, another profile) is muted again. The mute is held for the first five seconds after the input appears, so an unmute in that time is undone.
+On a sound card, each route (internal microphone, headset jack) counts as its own input. An input is recognised by its PipeWire node and route name, so one that comes back under a new name (another USB port, another profile) is muted again. The mute is held for the first five seconds after the input appears, so an unmute in that time is undone. An application that is already recording may hear a newly connected input for a fraction of a second before the mute lands.
 
 ## Push-to-talk
 
@@ -35,15 +36,16 @@ The Nothing to Say extension has a push-to-talk mode that unmutes the whole syst
 
 ## Manual test
 
-The [desktop VM test](../tests/vm/desktop.nix) covers the shortcut and the mute policy with an emulated sound card. These need real hardware and a second person or device on the receiving end. Record the results on [#113](https://github.com/VictoryTek/VexOS/issues/113).
+The [desktop VM test](../tests/vm/desktop.nix) covers the shortcut and the mute policy with an emulated sound card. It cannot change a card's route or stand in for Bluetooth. These need real hardware and a second person or device on the receiving end. Record the results on [#113](https://github.com/VictoryTek/VexOS/issues/113).
 
 1. Log in with no microphone, then connect a USB one: it is muted.
-2. Connect a Bluetooth headset, unmute it, turn it off and on: it stays unmuted.
-3. Hold `Super+\` for five seconds: one toggle.
-4. For Discord and then Vesktop, with push-to-talk set up and the client in the background:
+2. Connect a Bluetooth headset, start a recording or call: it is muted. Unmute it with `Super+\` and check that the other side hears you. End the call, turn the headset off and on, call again: it stays unmuted.
+3. Plug a headset into the jack: its microphone is muted. Unmute, unplug, plug in again: it stays unmuted.
+4. Hold `Super+\` for five seconds: one toggle.
+5. For Discord and then Vesktop, with push-to-talk set up and the client in the background:
    - Focus a native Wayland game, then an XWayland game (`xprop` picks only XWayland windows).
    - At the receiving end, check that holding transmits and releasing stops.
    - Note any game that inhibits the shortcut, and any key conflict.
-5. While holding the key: change focus, keep holding past autorepeat, and release in a different order if a modifier is involved. Transmission stops on release.
-6. Record with another application during steps 4 and 5: push-to-talk does not interrupt it.
-7. Mute with `Super+\` and hold push-to-talk: nothing is transmitted.
+6. While holding the key: change focus, keep holding past autorepeat, and release in a different order if a modifier is involved. Transmission stops on release.
+7. Record with another application during the two steps above: push-to-talk does not interrupt it.
+8. Mute with `Super+\` and hold push-to-talk: nothing is transmitted.

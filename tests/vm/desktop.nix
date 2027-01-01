@@ -271,6 +271,23 @@ pkgs.testers.runNixOSTest {
         mic.succeed(as_user("systemctl --user restart wireplumber.service"))
         wait_muted(True)
 
+    with subtest("a new graphical session mutes again while the audio session lives on"):
+        mic.send_key("meta_l-backslash")
+        wait_muted(False)
+        mic.succeed(as_user("systemctl --user restart vexos-mute-inputs.service"))
+        wait_muted(True)
+
+    with subtest("an input that drops out before it is muted is still muted when it returns"):
+        mic.send_key("meta_l-backslash")
+        wait_muted(False)
+        # The card leaves within the first second of the new hold.
+        mic.succeed(as_user("systemctl --user restart vexos-mute-inputs.service") + f" && {unplug}")
+        mic.wait_until_fails(present, timeout=60)
+        mic.sleep(8)
+        mic.succeed(replug)
+        mic.wait_until_succeeds(present, timeout=60)
+        wait_muted(True)
+
     with subtest("an input connected late starts muted, switching to it changes nothing"):
         mic.send_key("meta_l-backslash")
         wait_muted(False)

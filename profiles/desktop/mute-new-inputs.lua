@@ -1,42 +1,109 @@
--- Mutes each audio input the first time it appears in a session. One that
--- reconnects keeps what the user last chose. The session starts with
--- WirePlumber, so the list of inputs already seen lives only in memory.
+-- Mutes each audio input the first time it appears in a session, and every
+-- input again when a graphical session starts. An input that reconnects keeps
+-- what the user last chose.
+--
+-- An input is a node, or on a card with routes one route of a node: plugging a
+-- headset into a laptop changes the route and adds no node. The lists live in
+-- memory, so a restart of WirePlumber starts over.
 
+cutils = require ("common-utils")
 log = Log.open_topic ("s-vexos-mic")
 
 local seen = {}
+local holds = {}
 
--- WirePlumber restores a device's saved state at some point after its node
--- appears, which can undo an early mute. The mute is held for the first
--- `rounds` times `round_ms`.
+-- WirePlumber restores a device's saved state at some point after an input
+-- appears, which can undo an early mute. The mute is held for `rounds` times
+-- `round_ms`.
+local first_ms = 50
 local round_ms = 500
 local rounds = 10
 
-local function hold_mute (node, name, left)
-  Core.timeout_add (round_ms, function ()
-    local id = node ["bound-id"]
+local function alive (node)
+  return (node:get_active_features () & Feature.Proxy.BOUND) ~= 0
+end
+
+-- The key an input is remembered by, or nil for a node on a card that has no
+-- input route at present, such as a Bluetooth headset playing music.
+local function input_key (source, node)
+  local props = node.properties
+  local name = props ["node.name"]
+  local device_id = props ["device.id"]
+  local card_device = tonumber (props ["card.profile.device"])
+  if device_id == nil or card_device == nil
+      or (tonumber (props ["device.routes"]) or 0) == 0 then
+    return name
+  end
+
+  local device = source:call ("get-object-manager", "device"):lookup {
+    Constraint { "bound-id", "=", device_id, type = "gobject" },
+  }
+  if device == nil then
+    return nil
+  end
+
+  for p in device:iterate_params ("Route") do
+    local route = cutils.parseParam (p, "Route")
+    if route and route.direction == "Input" and route.device == card_device then
+      return name .. "/" .. route.name
+    end
+  end
+  return nil
+end
+
+local function hold_mute (key, hold, delay, left)
+  Core.timeout_add (delay, function ()
+    -- replaced by a newer hold
+    if holds [key] ~= hold then
+      return false
+    end
     -- gone again: the next appearance starts over
-    if seen [name] or id == nil then
+    if not alive (hold.node) then
+      holds [key] = nil
       return false
     end
 
     local mixer = Plugin.find ("mixer-api")
+    local id = hold.node ["bound-id"]
     local state = mixer:call ("get-volume", id)
     local is_muted = state ~= nil and state.mute
-    if not is_muted then
-      mixer:call ("set-volume", id, { mute = true })
-    end
 
-    if left > 1 then
-      hold_mute (node, name, left - 1)
-    else
-      seen [name] = true
+    if left > 0 then
       if not is_muted then
-        log:warning ("the mute of " .. name .. " did not hold")
+        mixer:call ("set-volume", id, { mute = true })
+      end
+      hold_mute (key, hold, round_ms, left - 1)
+    else
+      holds [key] = nil
+      if is_muted then
+        seen [key] = true
+      else
+        log:warning ("the mute of " .. key .. " did not hold")
       end
     end
     return false
   end)
+end
+
+local function consider (source, node)
+  local key = input_key (source, node)
+  if key == nil or seen [key]
+      or (holds [key] ~= nil and alive (holds [key].node)) then
+    return
+  end
+  holds [key] = { node = node }
+  hold_mute (key, holds [key], first_ms, rounds)
+end
+
+local function consider_all (source, device_id)
+  for node in source:call ("get-object-manager", "node"):iterate {
+    Constraint { "media.class", "=", "Audio/Source" },
+  } do
+    if device_id == nil
+        or tonumber (node.properties ["device.id"]) == device_id then
+      consider (source, node)
+    end
+  end
 end
 
 SimpleEventHook {
@@ -48,10 +115,37 @@ SimpleEventHook {
     },
   },
   execute = function (event)
-    local node = event:get_subject ()
-    local name = node.properties ["node.name"]
-    if not seen [name] then
-      hold_mute (node, name, rounds)
-    end
+    consider (event:get_source (), event:get_subject ())
+  end
+}:register ()
+
+SimpleEventHook {
+  name = "device/vexos-mute-new-routes",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "device-params-changed" },
+      Constraint { "event.subject.param-id", "=", "Route" },
+    },
+  },
+  execute = function (event)
+    consider_all (event:get_source (), event:get_subject () ["bound-id"])
+  end
+}:register ()
+
+-- The audio session can outlive a logout, so the start of a graphical session
+-- is announced through the default metadata.
+SimpleEventHook {
+  name = "metadata/vexos-mute-inputs",
+  interests = {
+    EventInterest {
+      Constraint { "event.type", "=", "metadata-changed" },
+      Constraint { "metadata.name", "=", "default" },
+      Constraint { "event.subject.key", "=", "vexos.mute-inputs" },
+    },
+  },
+  execute = function (event)
+    seen = {}
+    holds = {}
+    consider_all (event:get_source (), nil)
   end
 }:register ()
