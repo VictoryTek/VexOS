@@ -174,7 +174,7 @@ fn a_setting_nix_refuses_writes_nothing() {
     let duplicate = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/x"}"#);
     let gids = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/y","gid":2}"#);
     for (key, value, says) in [
-        ("display", "false", "always run a desktop session"),
+        ("display", "false", "need a display"),
         ("locale", "de_DE", "glibc supports"),
         ("locale", "en_US.utf8", "glibc supports"),
         ("user.name", "root", "NixOS account"),
