@@ -7,3 +7,4 @@ core/notify.nix The notify-failure@ template is the OnFailure handler that posts
 core/browsers.nix Brave keeps a profile lock after a crash that blocks the next start under another host name; clearing it needs a runtime check of the lock and of running processes, and no declarative option does it.
 core/nas-sync.nix A sync job is a run on a timer or by hand; no declarative option copies one directory to another.
 core/backup.nix The backup run stops services, reads their data and tags the result, started by a timer; the NixOS restic module's unit has no step between backup and pruning.
+profiles/desktop/microphone.nix WirePlumber can outlive a logout, so each graphical session has to tell it to mute inputs again; no declarative option reacts to a session start.
