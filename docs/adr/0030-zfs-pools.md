@@ -10,12 +10,12 @@ vexos-nix loaded ZFS on every server, pinned the server kernel to LTS for it, fe
 
 This adds a storage category, local pools, set up by settings in `core/zfs.nix`, off by default, on any role:
 
-- `vexos.storage.zfs.enable`, `hostId` and `pools`, in the state file. The host id is set once, from the machine id or from the value the machine had, and applies whether ZFS is on or not.
-- `vexctl zfs` ([ADR 0016](0016-vex-recipes.md)) runs `zpool create`, `import`, `export` and `destroy` and keeps the list. It creates a pool without `-f`, from `/dev/disk/by-id` paths, so ZFS refuses a disk with data on it; erasing one is its own recipe with a confirmation.
-- The other pool operations (scrub, clear, replace, add, attach, detach) are one `zpool` command each, as recipes.
+- `vexos.storage.zfs.enable`, `hostId` and `pools`, in the state file. The host id comes from the machine id or from the value the machine had, stays unless another is given, and applies whether ZFS is on or not.
+- `vexctl zfs` ([ADR 0016](0016-vex-recipes.md)) runs `zpool create`, `import`, `export` and `destroy` and keeps the list. A new disk is a `/dev/disk/by-id` path with no signature at all: ZFS itself overwrites an MBR-partitioned disk without `-f`. Erasing one is its own recipe with a confirmation. `destroy` asks for the pool's name again.
+- `vexctl zfs add`, `attach` and `replace` check their new disks the same way. Scrub, clear and detach are one `zpool` command each, as recipes.
 - Listed pools are imported at boot and scrubbed monthly. No import is forced.
 - The kernel stays the machine's own setting; a build fails when ZFS does not support it.
-- A service that reads media from a pool (`jellyfin.mediaMounts`) starts after the ZFS mounts and only if the pool's directory is mounted.
+- A service that reads media from a pool (`jellyfin.mediaMounts`) starts only if every ZFS dataset mounted and the pool's directory is a mount.
 
 The one-time import of vexos-nix's settings ([ADR 0020](0020-migration-from-vexos-nix.md)) is not decided here. Until it exists, a machine that moves over turns ZFS on with the `networking.hostId` from its `host.nix` (`vex zfs-enable <id>`), then imports its pools (`vex zfs-import <name>`).
 

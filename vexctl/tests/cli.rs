@@ -1849,7 +1849,18 @@ impl Zfs {
              test ! -e \"$FAKE_DIR/fails\"\n",
         )
         .unwrap();
-        fs::set_permissions(&zpool, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        // Lists the signatures of the disks named in `full`.
+        let wipefs = root.join("bin/wipefs");
+        fs::write(
+            &wipefs,
+            "#!/bin/sh\n\
+             if grep -qx \"$2\" \"$FAKE_DIR/full\" 2>/dev/null; then echo \"0x1fe dos\"; fi\n",
+        )
+        .unwrap();
+        for tool in [zpool, wipefs] {
+            fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
         Zfs { dir }
     }
 
@@ -1858,11 +1869,17 @@ impl Zfs {
     }
 
     fn run(&self, args: &[&str]) -> Value {
+        self.answer(args, "")
+    }
+
+    /// Run with `input` on stdin.
+    fn answer(&self, args: &[&str], input: &str) -> Value {
         let path = format!(
             "{}:{}",
             self.path("bin").display(),
             std::env::var("PATH").unwrap_or_default()
         );
+        fs::write(self.path("stdin"), input).unwrap();
         let o = Command::new(env!("CARGO_BIN_EXE_vexctl"))
             .arg("--file")
             .arg(self.path("vexos.json"))
@@ -1873,6 +1890,7 @@ impl Zfs {
             .arg("--json")
             .env("PATH", path)
             .env("FAKE_DIR", self.dir.path())
+            .stdin(fs::File::open(self.path("stdin")).unwrap())
             .output()
             .unwrap();
         json_out(&o)
@@ -1962,7 +1980,10 @@ fn zfs_import_export_and_destroy_keep_the_list() {
     assert_eq!(m.run(&["import", "tank"])["changed"], false);
     assert_eq!(m.calls(), "");
 
-    assert_eq!(m.run(&["destroy", "tank"])["changed"], true);
+    let v = m.answer(&["destroy", "tank"], "media\n");
+    assert_eq!(v["ok"], false, "{v}");
+    assert_eq!(m.calls(), "");
+    assert_eq!(m.answer(&["destroy", "tank"], "tank\n")["changed"], true);
     assert_eq!(m.run(&["export", "media"])["changed"], true);
     assert_eq!(m.calls(), "zpool destroy tank\nzpool export media\n");
     assert_eq!(m.zfs()["pools"], Value::Null);
@@ -1981,14 +2002,55 @@ fn zfs_release_refuses_a_pool_in_use_or_absent() {
 
     let mut state: Value =
         serde_json::from_slice(&fs::read(m.path("vexos.json")).unwrap()).unwrap();
-    state["services"]["jellyfin"] = serde_json::json!({ "mediaMounts": ["/tank/media"] });
+    state["services"]["jellyfin"] =
+        serde_json::json!({ "enable": true, "mediaMounts": ["/tank/media"] });
     fs::write(m.path("vexos.json"), state.to_string()).unwrap();
     assert_eq!(m.run(&["export", "tank"])["ok"], false);
     assert_eq!(m.calls(), "");
 
+    // A file that cannot be written leaves the pool alone.
     state["services"] = serde_json::json!({});
-    state["storage"]["zfs"]["pools"] = serde_json::json!(["tank"]);
+    state["kernel"] = serde_json::json!("none");
+    fs::write(m.path("vexos.json"), state.to_string()).unwrap();
+    fs::write(m.path("imported"), "tank\n").unwrap();
+    assert_eq!(m.answer(&["destroy", "tank"], "tank\n")["ok"], false);
+    assert_eq!(m.calls(), "");
+    fs::write(m.path("imported"), "").unwrap();
+
+    // Jellyfin off, its media mounts hold nothing back.
+    state.as_object_mut().unwrap().remove("kernel");
+    state["services"]["jellyfin"] = serde_json::json!({ "mediaMounts": ["/tank/media"] });
     fs::write(m.path("vexos.json"), state.to_string()).unwrap();
     assert_eq!(m.run(&["export", "tank"])["changed"], true);
     assert_eq!(m.calls(), "");
+}
+
+#[test]
+fn zfs_takes_only_empty_disks() {
+    let m = Zfs::new();
+    m.run(&["enable"]);
+    fs::write(m.path("full"), format!("{DISK_B}\n")).unwrap();
+
+    for args in [
+        &["create", "tank", "mirror", DISK_A, DISK_B][..],
+        &["add", "tank", DISK_B],
+        &["attach", "tank", DISK_A, DISK_B],
+        &["replace", "tank", DISK_A, DISK_B],
+        &["replace", "tank", DISK_A, "/dev/sda"],
+    ] {
+        let v = m.run(args);
+        assert_eq!(v["ok"], false, "{args:?}: {v}");
+    }
+    assert_eq!(m.calls(), "");
+
+    assert_eq!(m.run(&["add", "tank", DISK_A])["ok"], true);
+    assert_eq!(m.run(&["attach", "tank", DISK_B, DISK_A])["ok"], true);
+    assert_eq!(m.run(&["replace", "tank", "123", DISK_A])["ok"], true);
+    assert_eq!(
+        m.calls(),
+        format!(
+            "zpool add tank {DISK_A}\nzpool attach -- tank {DISK_B} {DISK_A}\n\
+             zpool replace -- tank 123 {DISK_A}\n"
+        )
+    );
 }

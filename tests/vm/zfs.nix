@@ -81,6 +81,11 @@ pkgs.testers.runNixOSTest {
             }')
             + " > /etc/nixos/vexos.json"
         )
+        # zpool alone would take this disk, and the filesystem in its partition.
+        server.succeed(f"echo ',,83' | sfdisk --label dos {a}")
+        server.succeed(f"udevadm settle && mkfs.ext4 -q {a}-part1")
+        server.fail(f"{vexctl} create tank mirror {a} {b}")
+        server.succeed(f"echo y | vex disk-wipe {a}")
         server.succeed(f"{vexctl} create tank mirror {a} {b}")
         server.succeed("zpool status tank | grep mirror-0")
         server.succeed("grep -q tank /etc/nixos/vexos.json")
@@ -120,7 +125,8 @@ pkgs.testers.runNixOSTest {
         server.succeed("test -e /tank/media/marker")
 
     with subtest("destroy"):
-        server.succeed(f"{vexctl} destroy tank")
+        server.fail(f"echo tan | {vexctl} destroy tank")
+        server.succeed(f"echo tank | {vexctl} destroy tank")
         assert server.succeed("zpool list -H -o name").strip() == ""
   '';
 }

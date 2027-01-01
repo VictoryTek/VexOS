@@ -26,6 +26,8 @@ in
       # A pool that did not import leaves no mount unit to require, so the
       # start is refused instead.
       after = lib.optional (poolMounts != [ ]) "zfs-mount.service";
+      # It fails when any dataset does not mount, such as one below the media.
+      requires = lib.optional (poolMounts != [ ]) "zfs-mount.service";
       unitConfig = {
         RequiresMountsFor = mediaMounts;
         AssertPathIsMountPoint = poolMounts;

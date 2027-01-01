@@ -66,20 +66,52 @@ fn imported(pool: &str) -> Result<bool> {
     Ok(list.lines().any(|line| line == pool))
 }
 
-/// The `zpool create` of a pool mounted at /<pool>. Without `-f`, zpool refuses
-/// a disk that holds a filesystem or is part of a pool.
-fn create_step(pool: &str, layout: &[String]) -> Result<Step> {
+/// Refuse a disk that holds anything. zpool looks at the filesystems of a GPT
+/// disk only, and would overwrite the partitions of an MBR one.
+fn blank(disk: &str) -> Result<()> {
+    if !disk.starts_with(BY_ID) {
+        bail!("name a new disk as {BY_ID}… (`vex disks` lists them)");
+    }
+    let found = system::capture(&system::step(["wipefs", "--noheadings", disk]))?;
+    if !found.is_empty() {
+        bail!("{disk} is not empty:\n{found}\n`vex disk-wipe {disk}` erases it");
+    }
+    Ok(())
+}
+
+/// Check a vdev layout: groups and empty disks.
+fn blank_layout(layout: &[String]) -> Result<()> {
     let mut disks = 0;
     for word in layout {
-        if word.starts_with(BY_ID) {
-            disks += 1;
-        } else if !["mirror", "raidz", "raidz1", "raidz2", "raidz3"].contains(&word.as_str()) {
-            bail!("'{word}' is neither mirror or raidz[123] nor a disk named as {BY_ID}… (`vex disks` lists them)");
+        if ["mirror", "raidz", "raidz1", "raidz2", "raidz3"].contains(&word.as_str()) {
+            continue;
         }
+        blank(word)?;
+        disks += 1;
     }
     if disks == 0 {
-        bail!("name the disks of the pool as {BY_ID}… (`vex disks` lists them)");
+        bail!("name the disks as {BY_ID}… (`vex disks` lists them)");
     }
+    Ok(())
+}
+
+/// Add disks to a pool. Without `-f`, zpool refuses another redundancy than the
+/// pool's.
+pub fn add(pool: &str, layout: &[String], quiet: bool) -> Result<()> {
+    blank_layout(layout)?;
+    let mut step = system::step(["zpool", "add", pool]);
+    step.extend_from_slice(layout);
+    system::run(&step, quiet)
+}
+
+/// `zpool attach` or `zpool replace`: `old` is a disk of the pool, `new` is not.
+pub fn join(verb: &str, pool: &str, old: &str, new: &str, quiet: bool) -> Result<()> {
+    blank(new)?;
+    system::run(&system::step(["zpool", verb, "--", pool, old, new]), quiet)
+}
+
+/// The `zpool create` of a pool mounted at /<pool>.
+fn create_step(pool: &str, layout: &[String]) -> Step {
     let mountpoint = format!("mountpoint=/{pool}");
     let mut step: Step = [
         "zpool",
@@ -101,15 +133,15 @@ fn create_step(pool: &str, layout: &[String]) -> Result<Step> {
     .map(String::from)
     .to_vec();
     step.extend_from_slice(layout);
-    Ok(step)
+    step
 }
 
 /// Create a pool and list it. Returns whether the state changed.
 pub fn create(doc: &mut Value, pool: &str, layout: &[String], quiet: bool) -> Result<bool> {
-    let step = create_step(pool, layout)?;
     let changed = register(doc, pool)?;
     check(doc)?;
-    system::run(&step, quiet)?;
+    blank_layout(layout)?;
+    system::run(&create_step(pool, layout), quiet)?;
     Ok(changed)
 }
 
@@ -128,17 +160,33 @@ pub fn import(doc: &mut Value, pool: &str, force: bool, quiet: bool) -> Result<b
     Ok(changed)
 }
 
+/// Destroying takes the pool's name, typed once more.
+fn confirm(pool: &str) -> Result<()> {
+    eprintln!("Every file, dataset and snapshot in {pool} is lost for good.");
+    eprint!("Type the pool name to destroy it: ");
+    let mut answer = String::new();
+    std::io::stdin()
+        .read_line(&mut answer)
+        .context("cannot read the answer")?;
+    if answer.trim() != pool {
+        bail!("that is not {pool}: nothing destroyed");
+    }
+    Ok(())
+}
+
 /// `zpool export` or `destroy` a pool and take it off the list. One that is not
 /// imported is only taken off the list, and only by export.
 pub fn release(doc: &mut Value, pool: &str, destroy: bool, quiet: bool) -> Result<bool> {
-    // The build refuses a media mount on a pool that is not listed.
+    // The build refuses Jellyfin's media mount on a pool that is not listed.
     let dir = format!("/{pool}");
-    let used = doc["services"]["jellyfin"]["mediaMounts"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .any(|m| Path::new(m).starts_with(&dir));
+    let jellyfin = &doc["services"]["jellyfin"];
+    let used = jellyfin["enable"] == json!(true)
+        && jellyfin["mediaMounts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .any(|m| Path::new(m).starts_with(&dir));
     if used {
         bail!("services.jellyfin.mediaMounts has a directory in {dir}: remove it from the state file first");
     }
@@ -150,11 +198,14 @@ pub fn release(doc: &mut Value, pool: &str, destroy: bool, quiet: bool) -> Resul
     } else {
         path::set(doc, "storage.zfs.pools", json!(pools))?;
     }
+    // Nothing happens to a pool whose change could not be written.
+    state::check(doc)?;
     let found = imported(pool)?;
     if destroy {
         if !found {
             bail!("pool {pool} is not imported: nothing to destroy");
         }
+        confirm(pool)?;
         system::run(&system::step(["zpool", "destroy", pool]), quiet)?;
     } else if found {
         system::run(&system::step(["zpool", "export", pool]), quiet)?;

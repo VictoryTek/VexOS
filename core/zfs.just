@@ -46,8 +46,7 @@ zfs-import-force name:
 zfs-export name:
     sudo vexctl zfs export {{ quote(name) }} --rebuild
 
-# Destroy a pool and all its data.
-[confirm('Every file, dataset and snapshot in the pool is lost for good. Destroy it?')]
+# Destroy a pool and all its data, after its name is typed again.
 [group('ZFS')]
 [arg('name', pattern='[A-Za-z][A-Za-z0-9_.-]*')]
 zfs-destroy name:
@@ -75,20 +74,20 @@ zfs-clear name:
 [group('ZFS')]
 [positional-arguments]
 zfs-replace name old new:
-    sudo zpool replace -- "$1" "$2" "$3"
+    sudo vexctl zfs replace -- "$1" "$2" "$3"
 
 # Add disks to a pool for more space, laid out like the disks it has. This cannot be undone.
 [confirm('Disks added to a pool cannot be taken out again. Add them?')]
 [group('ZFS')]
 [positional-arguments]
 zfs-add name *layout:
-    sudo zpool add "$@"
+    sudo vexctl zfs add "$@"
 
 # Add another copy of a disk: a single disk becomes a mirror.
 [group('ZFS')]
 [positional-arguments]
 zfs-attach name existing new:
-    sudo zpool attach -- "$1" "$2" "$3"
+    sudo vexctl zfs attach -- "$1" "$2" "$3"
 
 # Take one copy out of a mirror.
 [group('ZFS')]

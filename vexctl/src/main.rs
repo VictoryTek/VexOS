@@ -229,7 +229,21 @@ enum ZfsAction {
         #[arg(long)]
         rebuild: bool,
     },
-    /// Destroy a pool and all its data.
+    /// Add empty disks to a pool. This cannot be undone.
+    Add { pool: String, layout: Vec<String> },
+    /// Add a copy of a disk of a pool.
+    Attach {
+        pool: String,
+        existing: String,
+        new: String,
+    },
+    /// Put an empty disk in the place of one of a pool.
+    Replace {
+        pool: String,
+        old: String,
+        new: String,
+    },
+    /// Destroy a pool and all its data, after its name is typed again.
     Destroy {
         pool: String,
         /// Build and activate the system after the change.
@@ -577,12 +591,33 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
 
 /// Pool commands (docs/adr/0030-zfs-pools.md).
 fn zfs_command(cli: &Cli, action: &ZfsAction) -> Result<Outcome> {
+    // Disk changes within a pool leave the state file as it is.
+    match action {
+        ZfsAction::Add { pool, layout } => {
+            zfs::add(pool, layout, cli.json)?;
+            return Ok(Outcome::ok(format!("disks added to {pool}"), json!({})));
+        }
+        ZfsAction::Attach {
+            pool,
+            existing: old,
+            new,
+        } => {
+            zfs::join("attach", pool, old, new, cli.json)?;
+            return Ok(Outcome::ok(format!("{new} attached"), json!({})));
+        }
+        ZfsAction::Replace { pool, old, new } => {
+            zfs::join("replace", pool, old, new, cli.json)?;
+            return Ok(Outcome::ok(format!("{new} replaces {old}"), json!({})));
+        }
+        _ => {}
+    }
     let rebuild_now = match action {
         ZfsAction::Enable { rebuild, .. }
         | ZfsAction::Create { rebuild, .. }
         | ZfsAction::Import { rebuild, .. }
         | ZfsAction::Export { rebuild, .. }
         | ZfsAction::Destroy { rebuild, .. } => *rebuild,
+        ZfsAction::Add { .. } | ZfsAction::Attach { .. } | ZfsAction::Replace { .. } => false,
     };
     if rebuild_now {
         system::require_root()?;
@@ -610,6 +645,9 @@ fn zfs_command(cli: &Cli, action: &ZfsAction) -> Result<Outcome> {
             zfs::release(&mut doc, pool, true, cli.json)?,
             format!("pool {pool} destroyed"),
         ),
+        ZfsAction::Add { .. } | ZfsAction::Attach { .. } | ZfsAction::Replace { .. } => {
+            unreachable!("handled above")
+        }
     };
     state::write_if_changed(&cli.file, &doc, changed)?;
     after_change(cli, text, changed, rebuild_now)

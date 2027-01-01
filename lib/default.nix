@@ -497,6 +497,7 @@ let
         lib.all (a: a.assertion) (pool "/tank/media").assertions
         && onPool.unitConfig.AssertPathIsMountPoint == [ "/tank" ]
         && lib.elem "zfs-mount.service" onPool.after
+        && lib.elem "zfs-mount.service" onPool.requires
         && lib.any (a: !a.assertion && lib.hasInfix "mediaMounts" a.message) (pool "/tank2").assertions;
     in
     {
