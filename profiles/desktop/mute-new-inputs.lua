@@ -123,11 +123,11 @@ inputs:connect ("object-added", function (_, node)
   consider (source, node, rounds)
 end)
 
-local function consider_all (device_id)
+local function consider_all (device_id, retries)
   for node in inputs:iterate () do
     if device_id == nil
         or tonumber (node.properties ["device.id"]) == device_id then
-      consider (source, node, rounds)
+      consider (source, node, retries)
     end
   end
 end
@@ -143,7 +143,8 @@ SimpleEventHook {
     },
   },
   execute = function (event)
-    consider_all (event:get_subject () ["bound-id"])
+    -- No retries: the next route change asks again.
+    consider_all (event:get_subject () ["bound-id"], 0)
   end
 }:register ()
 
@@ -161,6 +162,6 @@ SimpleEventHook {
   execute = function ()
     seen = {}
     holds = {}
-    consider_all (nil)
+    consider_all (nil, rounds)
   end
 }:register ()
