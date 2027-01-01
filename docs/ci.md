@@ -12,11 +12,11 @@ Run one group with `scripts/ci/checks.sh <group>`. Outside CI a lock lets one ru
 
 ## When CI runs what
 
-A pull request, a manual run, a release tag and the nightly run on `main` run every job. A push to `main` skips the fixture builds and VM tests. A nightly failure means `main` broke: fix it before a release.
+A pull request, a manual run, a release tag and the nightly run on `main` run every job, except that a documentation-only pull request skips the VM tests and only a pull request has a blast radius. A push to `main` skips the fixture builds and VM tests. A nightly failure means `main` broke: fix it before a release.
 
 ## CI only
 
-These are too slow or need more than preflight should ask of a machine. CI is their gate: run one locally only to debug it, one at a time.
+These are too slow or need more than preflight should ask of a machine. CI is their gate: run one locally only to debug it, one at a time (`docs/recovery.md` below is the exception).
 
 ### Fixture builds
 

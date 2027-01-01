@@ -14,10 +14,10 @@ on:
 permissions:
   contents: read
 
-# Each commit on main gets its own group, so a documentation-only push cannot
-# cancel the VM tests of the push before it.
+# Each commit and event on main gets its own group, so a push, which runs only
+# the quicker jobs, cannot cancel a nightly or manual run of the same commit.
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.event_name, github.sha) || github.ref }}
   cancel-in-progress: true
 
 env:

@@ -12,7 +12,7 @@ CI builds every system it evaluates. CI and preflight run one check script, pref
 
 Each role has a VM test. A feature lands with a VM test that exercises it. The installer has an end-to-end VM test. An upgrade test installs the last release, updates it to the candidate, and checks that it boots and its services answer.
 
-A pull request or push to `main` that changes only files under `docs/` or ending in `.md` skips the VM tests (`scripts/ci/docs-only.sh`). Release tags and manual runs always run them.
+A pull request that changes only files under `docs/` or ending in `.md` skips the VM tests (`scripts/ci/docs-only.sh`). Release tags and manual runs always run them.
 
 A push to `main` skips the fixture builds and VM tests, which its pull request ran; a nightly run does them all on `main`. So a break that only appears once two pull requests meet shows up within a day, not at once.
 

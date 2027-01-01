@@ -60,7 +60,9 @@ if [[ "$1" == --list ]]; then
   exit 0
 fi
 if [[ -z "${CI:-}" ]]; then
-  exec 9>"/tmp/vexos-checks-$UID.lock"
+  lock="${XDG_CACHE_HOME:-$HOME/.cache}/vexos-checks.lock"
+  mkdir -p "${lock%/*}"
+  exec 9>>"$lock"
   flock -n 9 || {
     echo "checks: waiting for another run to finish"
     flock 9
