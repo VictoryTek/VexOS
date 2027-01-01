@@ -13,6 +13,8 @@
     ./desktop-common.nix
     ./fail2ban.nix
     ./flatpak.nix
+    ./gaming.nix
+    ./gaming-tuning.nix
     ./gliff.nix
     ./gnome.nix
     ./kernel.nix

@@ -22,7 +22,8 @@ let
       background-logo
       tiling-assistant
     ]
-    ++ lib.optional config.vexos.tailscale.enable tailscale-status;
+    ++ lib.optional config.vexos.tailscale.enable tailscale-status
+    ++ lib.optional config.vexos.gaming.enable gamemode-shell-extension;
 
   gv = lib.gvariant;
   backgrounds = "file:///run/current-system/sw/share/backgrounds/vexos";

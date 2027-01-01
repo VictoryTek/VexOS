@@ -110,6 +110,7 @@
         // vexos.serviceDisplayChecks
         // vexos.jellyfinGpuChecks
         // vexos.gliffUnlockChecks
+        // vexos.gamingChecks
         // vexos.shareGidChecks
         // vexos.secretPathChecks
         // vexos.serviceMountChecks
@@ -132,6 +133,7 @@
               pkgs.lib.concatMapStrings verify (builtins.attrValues craft) + "touch $out"
             );
           vm-desktop = import ./tests/vm/desktop.nix { inherit pkgs vexos; };
+          vm-gaming = import ./tests/vm/gaming.nix { inherit pkgs vexos; };
           vm-htpc = import ./tests/vm/htpc.nix { inherit pkgs vexos; };
           vm-server = import ./tests/vm/server.nix { inherit pkgs vexos; };
           vm-services = import ./tests/vm/services.nix { inherit pkgs vexos; };

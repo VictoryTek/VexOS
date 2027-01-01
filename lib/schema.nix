@@ -133,6 +133,7 @@ body
   # express, comparing list entries, is in vexctl/src/state.rs.
   allOf = [
     (whenSet [ "role" ] [ "desktop" "htpc" ] { properties.display.const = true; })
+    (whenSet [ "gaming" "enable" ] [ true ] { properties.display.const = true; })
     (whenSet [ "platform" ] [ "qemu" ] {
       properties.hardware.properties.asus.properties.enable.const = false;
     })
