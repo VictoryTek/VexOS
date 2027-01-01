@@ -70,6 +70,12 @@ pkgs.testers.runNixOSTest {
         machine.succeed("dconf read /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vextheater-home/command | grep -q -- '--home'")
         assert "orange" in machine.succeed("dconf read /org/gnome/desktop/interface/accent-color")
 
+    with subtest("the desktop role's microphone controls are not here"):
+        machine.fail("dconf read /org/gnome/settings-daemon/plugins/media-keys/mic-mute | grep -q backslash")
+        dirs = machine.succeed("grep -ho 'XDG_DATA_DIRS=[^:\"]*' /etc/systemd/user/wireplumber.service.d/*.conf | cut -d= -f2").strip()
+        machine.succeed(f"test -e {dirs}/wireplumber/wireplumber.conf.d")
+        machine.fail(f"test -e {dirs}/wireplumber/scripts/vexos")
+
     with subtest("the Fire TV remote's Back button sends Escape"):
         keymap = machine.succeed("systemd-hwdb query evdev:input:b0005v0171p0427e0000")
         assert "KEYBOARD_KEY_700f1=esc" in keymap, keymap

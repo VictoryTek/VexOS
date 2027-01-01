@@ -1,9 +1,10 @@
-# Desktop role: GNOME on GDM.
+# Desktop role: GNOME on GDM, with microphone mute controls.
 { config, lib, ... }:
 {
   imports = [
     ../../core
     ./gnome.nix
+    ./microphone.nix
   ];
 
   vexos.kernel = lib.mkDefault "latest";

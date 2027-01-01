@@ -45,6 +45,27 @@ pkgs.testers.runNixOSTest {
     };
   };
 
+  # A logged-in GNOME session with an emulated sound card that has a microphone.
+  nodes.mic = {
+    imports = vexos.vexosModules {
+      hardware = ../stub-hardware.nix;
+      state = builtins.fromJSON (builtins.readFile ../fixtures/desktop-qemu/vexos.json);
+    };
+    services.displayManager.autoLogin = {
+      enable = true;
+      user = "vex";
+    };
+    virtualisation = {
+      memorySize = 4096;
+      cores = 2;
+      qemu.options = [
+        "-audiodev none,id=snd0"
+        "-device intel-hda"
+        "-device hda-duplex,audiodev=snd0"
+      ];
+    };
+  };
+
   # Static IP, NFS and CIFS shares, Tailscale off, from the state file.
   nodes.network = {
     imports = vexos.vexosModules networkArgs;
@@ -197,5 +218,75 @@ pkgs.testers.runNixOSTest {
             assert seen == unlock, f"{node.name}: GLIFF_GNOME_UNLOCK is {seen!r}, want {unlock!r}"
             sshd = node.succeed("sshd -T -f /etc/ssh/sshd_config").lower().splitlines()
             assert f"clientaliveinterval {keepalive}" in sshd, f"{node.name}: {sshd}"
+
+    with subtest("the microphone starts muted and Super+backslash toggles it once per press"):
+        for other in [machine, sshpw, network]:
+            other.shutdown()
+        check_gnome(mic, "vex", "user")
+        mic.wait_for_unit("wireplumber.service", user="vex")
+
+        def as_user(command):
+            return f"su vex -c 'XDG_RUNTIME_DIR=/run/user/$(id -u vex) {command}'"
+
+        def volume(target="@DEFAULT_AUDIO_SOURCE@"):
+            return as_user(f"wpctl get-volume {target}")
+
+        def wait_muted(want, target="@DEFAULT_AUDIO_SOURCE@"):
+            check = "grep -q MUTED" if want else "grep -qv MUTED"
+            mic.wait_until_succeeds(f"{volume(target)} | {check}", timeout=60)
+            # The state must hold, not merely pass through. A new input is held
+            # muted for its first 5 s.
+            mic.sleep(6)
+            state = mic.succeed(volume(target))
+            assert ("MUTED" in state) == want, f"{target}: {state}"
+
+        wait_muted(True)
+        # The shortcut is registered once the session's media keys are up.
+        mic.wait_until_succeeds("pgrep -u vex -f gsd-media-keys", timeout=60)
+        mic.sleep(10)
+        mic.send_key("meta_l-backslash")
+        wait_muted(False)
+        mic.send_key("meta_l-backslash")
+        wait_muted(True)
+        # Held for 3 s, well past the autorepeat delay.
+        mic.send_monitor_command("sendkey meta_l-backslash 3000")
+        mic.sleep(3)
+        wait_muted(False)
+
+    with subtest("an input that reconnects keeps the user's unmute, a new session mutes it"):
+        card = mic.succeed("basename $(dirname /sys/bus/pci/drivers/snd_hda_intel/0000:*/sound)").strip()
+        unplug = f"echo 1 > /sys/bus/pci/devices/{card}/remove"
+        replug = "echo 1 > /sys/bus/pci/rescan"
+        mic.succeed(unplug)
+        present = as_user("pw-cli ls Node") + " | grep -q alsa_input"
+        mic.wait_until_fails(present, timeout=60)
+        # GNOME learns of the removal a moment later.
+        mic.sleep(3)
+        mic.send_key("meta_l-backslash")
+        mic.succeed("pgrep -u vex -f gsd-media-keys")
+        mic.succeed(replug)
+        mic.wait_until_succeeds(present, timeout=60)
+        wait_muted(False)
+        # The saved state is now unmuted.
+        mic.succeed(as_user("systemctl --user restart wireplumber.service"))
+        wait_muted(True)
+
+    with subtest("an input connected late starts muted, switching to it changes nothing"):
+        mic.send_key("meta_l-backslash")
+        wait_muted(False)
+        first = mic.succeed(as_user("wpctl inspect @DEFAULT_AUDIO_SOURCE@") + " | sed -n \'1s/^id \\([0-9]*\\),.*/\\1/p\'").strip()
+        mic.succeed(as_user(
+            "pw-cli create-node adapter \"{ factory.name=support.null-audio-sink node.name=late-mic "
+            "media.class=Audio/Source object.linger=1 audio.position=[FL FR] }\""
+        ))
+        late = mic.wait_until_succeeds(
+            as_user("pw-cli info late-mic") + " | sed -n \'s/^[^0-9]*id: \\([0-9]*\\)$/\\1/p\'", timeout=30
+        ).strip()
+        wait_muted(True, late)
+        wait_muted(False, first)
+        mic.succeed(as_user(f"wpctl set-default {late}"))
+        wait_muted(True)
+        mic.succeed(as_user(f"wpctl set-default {first}"))
+        wait_muted(False)
   '';
 }
