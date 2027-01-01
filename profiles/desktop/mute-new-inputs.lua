@@ -51,14 +51,15 @@ local function input_key (source, node)
   return nil
 end
 
-local function hold_mute (key, hold, delay, left)
+local function hold_mute (source, key, hold, delay, left)
   Core.timeout_add (delay, function ()
     -- replaced by a newer hold
     if holds [key] ~= hold then
       return false
     end
-    -- gone again: the next appearance starts over
-    if not alive (hold.node) then
+    -- gone again, or its card switched to another route: the next appearance
+    -- starts over
+    if not alive (hold.node) or input_key (source, hold.node) ~= key then
       holds [key] = nil
       return false
     end
@@ -68,17 +69,19 @@ local function hold_mute (key, hold, delay, left)
     local state = mixer:call ("get-volume", id)
     local is_muted = state ~= nil and state.mute
 
+    local muted_now = is_muted
+    if not muted_now then
+      muted_now = mixer:call ("set-volume", id, { mute = true })
+    end
+
     if left > 0 then
-      if not is_muted then
-        mixer:call ("set-volume", id, { mute = true })
-      end
-      hold_mute (key, hold, round_ms, left - 1)
+      hold_mute (source, key, hold, round_ms, left - 1)
     else
       holds [key] = nil
-      if is_muted then
+      if muted_now then
         seen [key] = true
       else
-        log:warning ("the mute of " .. key .. " did not hold")
+        log:warning ("could not mute " .. key)
       end
     end
     return false
@@ -92,7 +95,7 @@ local function consider (source, node)
     return
   end
   holds [key] = { node = node }
-  hold_mute (key, holds [key], first_ms, rounds)
+  hold_mute (source, key, holds [key], first_ms, rounds)
 end
 
 local function consider_all (source, device_id)

@@ -41,11 +41,12 @@ The [desktop VM test](../tests/vm/desktop.nix) covers the shortcut and the mute 
 1. Log in with no microphone, then connect a USB one: it is muted.
 2. Connect a Bluetooth headset, start a recording or call: it is muted. Unmute it with `Super+\` and check that the other side hears you. End the call, turn the headset off and on, call again: it stays unmuted.
 3. Plug a headset into the jack: its microphone is muted. Unmute, unplug, plug in again: it stays unmuted.
-4. Hold `Super+\` for five seconds: one toggle.
-5. For Discord and then Vesktop, with push-to-talk set up and the client in the background:
+4. Within five seconds, plug a headset into the jack and pull it out: the internal microphone stays as you left it. Likewise, make a call of a second or two on a Bluetooth headset, then another: `Super+\` still controls what the other side hears.
+5. Hold `Super+\` for five seconds: one toggle.
+6. For Discord and then Vesktop, with push-to-talk set up and the client in the background:
    - Focus a native Wayland game, then an XWayland game (`xprop` picks only XWayland windows).
    - At the receiving end, check that holding transmits and releasing stops.
    - Note any game that inhibits the shortcut, and any key conflict.
-6. While holding the key: change focus, keep holding past autorepeat, and release in a different order if a modifier is involved. Transmission stops on release.
-7. Record with another application during the two steps above: push-to-talk does not interrupt it.
-8. Mute with `Super+\` and hold push-to-talk: nothing is transmitted.
+7. While holding the key: change focus, keep holding past autorepeat, and release in a different order if a modifier is involved. Transmission stops on release.
+8. Record with another application during the two steps above: push-to-talk does not interrupt it.
+9. Mute with `Super+\` and hold push-to-talk: nothing is transmitted.
