@@ -127,6 +127,22 @@ jobs:
         # Two tests with VMs of up to 6 GiB; run them one at a time.
         run: nix build --max-jobs 1 --print-build-logs .#checks.x86_64-linux.vm-upgrade
 
+  # Its own job: Steam, Wine and the emulators need most of a runner's disk.
+  vm-test-gaming:
+    name: Gaming VM test
+    needs: [static, eval]
+    if: needs.static.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: KVM available
+        run: test -w /dev/kvm && ls -l /dev/kvm
+      - name: Gaming VM test
+        run: nix build --print-build-logs .#checks.x86_64-linux.vm-gaming
+
   blast-radius:
     name: Blast radius
     if: github.event_name == 'pull_request'
