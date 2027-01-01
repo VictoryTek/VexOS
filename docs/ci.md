@@ -1,6 +1,6 @@
 # CI and preflight
 
-`bash scripts/preflight.sh` runs on any machine with Nix and flakes. It and `.github/workflows/ci.yml` both call `scripts/ci/checks.sh`, so a check added there runs in both:
+`bash scripts/preflight.sh` runs on any machine with Nix and flakes. It and `.github/workflows/ci.yml` both call `scripts/ci/checks.sh`. Preflight runs the `static` and `vexctl` groups; `eval` needs too much memory for every change, so CI runs it:
 
 | Group | Checks | CI job |
 |---|---|---|
@@ -8,11 +8,15 @@
 | `eval` | Every fixture and flake check evaluates (`vm-desktop` and `vm-secrets` excepted), including the GPU display checks; app bundle IDs, binary cache settings, installed template | Evaluate systems and template |
 | `vexctl` | Build, tests, rustfmt, clippy | vexctl tests and lints |
 
-Run one group with `scripts/ci/checks.sh <group>`.
+Run one group with `scripts/ci/checks.sh <group>`. Outside CI a lock lets one run at a time.
+
+## When CI runs what
+
+A pull request, a manual run, a release tag and the nightly run on `main` run every job, except that a documentation-only pull request skips the VM tests and only a pull request has a blast radius. A push to `main` skips the fixture builds and VM tests. A nightly failure means `main` broke: fix it before a release.
 
 ## CI only
 
-These are too slow or need more than preflight should ask of a machine. Run the ones a change touches.
+These are too slow or need more than preflight should ask of a machine. CI is their gate: run one locally only to debug it, one at a time (`docs/recovery.md` below is the exception).
 
 ### Fixture builds
 
@@ -68,4 +72,4 @@ scripts/ci/check-release.sh --tag v<version>
 
 ## Enforced by
 
-`scripts/ci/check-ci-coverage.sh` fails when the workflow or preflight misses a group, the workflow runs a check script of its own, or a `vm-` check of the flake is missing from the workflow, this file or `AGENTS.md`. Not enforced: a check written directly into the workflow as a command rather than a script.
+`scripts/ci/check-ci-coverage.sh` fails when the workflow misses a group, preflight misses one other than `eval`, the workflow runs a check script of its own, or a `vm-` check of the flake is missing from the workflow, this file or `AGENTS.md`. Not enforced: a check written directly into the workflow as a command rather than a script.

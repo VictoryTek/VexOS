@@ -4,16 +4,20 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Fixture builds and VM tests of main: a push to main runs only the quicker
+  # jobs, because its pull request ran them all.
+  schedule:
+    - cron: '0 7 * * *'
   workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
 
-# Each commit on main gets its own group, so a documentation-only push cannot
-# cancel the VM tests of the push before it.
+# Each commit and event on main gets its own group, so a push, which runs only
+# the quicker jobs, cannot cancel a nightly or manual run of the same commit.
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.event_name, github.sha) || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -77,6 +81,7 @@ jobs:
   build:
     name: Build ${{ matrix.fixture }}
     needs: eval
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -95,7 +100,9 @@ jobs:
   vm-test:
     name: VM test ${{ matrix.check }}
     needs: static
-    if: needs.static.outputs.docs_only != 'true'
+    if: >-
+      needs.static.outputs.docs_only != 'true' &&
+      (github.event_name != 'push' || github.ref != 'refs/heads/main')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

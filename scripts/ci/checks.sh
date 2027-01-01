@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The checks CI and preflight share (docs/ci.md). A check added here runs in
-# both.
+# The checks of CI and preflight (docs/ci.md). CI runs every group; preflight
+# runs all but eval. Outside CI one run at a time holds a lock, so parallel
+# sessions do not exhaust memory.
 #
 #   scripts/ci/checks.sh GROUP...   static, eval or vexctl
 #   scripts/ci/checks.sh --list     the group names, one per line
@@ -57,6 +58,15 @@ group_vexctl() {
 if [[ "$1" == --list ]]; then
   printf '%s\n' "${groups[@]}"
   exit 0
+fi
+if [[ -z "${CI:-}" ]]; then
+  lock="${XDG_CACHE_HOME:-$HOME/.cache}/vexos-checks.lock"
+  mkdir -p "${lock%/*}"
+  exec 9>>"$lock"
+  flock -n 9 || {
+    echo "checks: waiting for another run to finish"
+    flock 9
+  }
 fi
 for group in "$@"; do
   [[ " ${groups[*]} " == *" $group "* ]] || {
