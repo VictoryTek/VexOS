@@ -858,7 +858,7 @@
               "type": "boolean"
             },
             "mediaMounts": {
-              "description": "Mount points Jellyfin's media is on, each a declared mount (such as a share in vexos.storage.remote) or a directory on one. Jellyfin starts only once they are mounted, so it never scans an empty directory. While one cannot be mounted, such as with the NAS off, Jellyfin does not start, and it is not started again by itself: run `sudo systemctl start jellyfin` or reboot.",
+              "description": "Mount points Jellyfin's media is on, each a declared mount (such as a share in vexos.storage.remote) or a directory on one, or a directory in a pool of storage.zfs.pools (such as /tank/media). Jellyfin starts only once they are mounted, so it never scans an empty directory. While one cannot be mounted, such as with the NAS off, Jellyfin does not start, and it is not started again by itself: run `sudo systemctl start jellyfin` or reboot.",
               "items": {
                 "pattern": "^(?:/[A-Za-z0-9._/-]*[A-Za-z0-9._-])$",
                 "type": "string"
@@ -990,6 +990,37 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "zfs": {
+          "additionalProperties": false,
+          "properties": {
+            "enable": {
+              "description": "Use ZFS pools on this machine: the kernel module and tools, the import of the pools listed in storage.zfs.pools at boot and a monthly scrub of them. Needs storage.zfs.hostId. `vex zfs-enable` sets both.",
+              "type": "boolean"
+            },
+            "hostId": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "pattern": "^(?:[0-9a-f]{8})$",
+                  "type": "string"
+                }
+              ],
+              "description": "This machine's identity to ZFS: 8 hexadecimal digits that no other machine has. A pool remembers the last machine that used it and is not imported by another without force. Keep the value across reinstalls; a machine from vexos-nix keeps the networking.hostId in its host.nix."
+            },
+            "pools": {
+              "description": "ZFS pools to import at boot. A pool that is not listed stays unimported after a reboot. `vex zfs-create` and `vex zfs-import` add to the list.",
+              "items": {
+                "pattern": "^(?:[A-Za-z][A-Za-z0-9_.-]*)$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [],
+          "type": "object"
         }
       },
       "required": [],

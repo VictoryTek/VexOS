@@ -137,6 +137,7 @@
           vm-services = import ./tests/vm/services.nix { inherit pkgs vexos; };
           vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
           vm-recovery = import ./tests/vm/recovery.nix { inherit pkgs vexos; };
+          vm-zfs = import ./tests/vm/zfs.nix { inherit pkgs vexos; };
           vm-upgrade =
             let
               previous = import ./tests/vm/previous-release.nix {

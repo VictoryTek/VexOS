@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-zfs",
+  "role": "server",
+  "gpu": "none",
+  "platform": "qemu",
+  "display": false,
+  "storage": {
+    "zfs": { "enable": true, "hostId": "9f3c1a7e", "pools": ["tank"] }
+  },
+  "user": { "name": "vex" }
+}

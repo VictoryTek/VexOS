@@ -1815,3 +1815,180 @@ fn restore_runs_what_makes_the_server_read_the_files() {
     let message = v["errors"][0]["message"].as_str().unwrap();
     assert!(message.contains(".aside."), "{message}");
 }
+
+/// A headless server file and a `zpool` that records its calls and lists the
+/// pools named in `imported`.
+struct Zfs {
+    dir: tempfile::TempDir,
+}
+
+impl Zfs {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let state = root.join("vexos.json");
+        fs::copy(
+            repo().join("tests/fixtures/server-headless/vexos.json"),
+            &state,
+        )
+        .unwrap();
+        fs::set_permissions(&state, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+        fs::write(
+            root.join("machine-id"),
+            "0123456789abcdef0123456789abcdef\n",
+        )
+        .unwrap();
+        fs::write(root.join("imported"), "").unwrap();
+        fs::create_dir(root.join("bin")).unwrap();
+        let zpool = root.join("bin/zpool");
+        fs::write(
+            &zpool,
+            "#!/bin/sh\n\
+             if [ \"$1\" = list ]; then cat \"$FAKE_DIR/imported\"; exit 0; fi\n\
+             echo \"zpool $*\" >> \"$FAKE_DIR/calls\"\n\
+             test ! -e \"$FAKE_DIR/fails\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&zpool, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        Zfs { dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    fn run(&self, args: &[&str]) -> Value {
+        let path = format!(
+            "{}:{}",
+            self.path("bin").display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let o = Command::new(env!("CARGO_BIN_EXE_vexctl"))
+            .arg("--file")
+            .arg(self.path("vexos.json"))
+            .arg("--machine-id")
+            .arg(self.path("machine-id"))
+            .arg("zfs")
+            .args(args)
+            .arg("--json")
+            .env("PATH", path)
+            .env("FAKE_DIR", self.dir.path())
+            .output()
+            .unwrap();
+        json_out(&o)
+    }
+
+    fn zfs(&self) -> Value {
+        let state: Value =
+            serde_json::from_slice(&fs::read(self.path("vexos.json")).unwrap()).unwrap();
+        state["storage"]["zfs"].clone()
+    }
+
+    fn calls(&self) -> String {
+        fs::read_to_string(self.path("calls")).unwrap_or_default()
+    }
+}
+
+const DISK_A: &str = "/dev/disk/by-id/ata-a";
+const DISK_B: &str = "/dev/disk/by-id/ata-b";
+
+#[test]
+fn zfs_enable_keeps_the_host_id_it_has() {
+    let m = Zfs::new();
+    assert_eq!(m.run(&["enable", "--host-id="])["changed"], true);
+    assert_eq!(
+        m.zfs(),
+        serde_json::json!({ "enable": true, "hostId": "01234567" })
+    );
+
+    fs::write(m.path("machine-id"), "ffffffffffffffff\n").unwrap();
+    assert_eq!(m.run(&["enable"])["changed"], false);
+
+    assert_eq!(m.run(&["enable", "--host-id", "9f3c1a7e"])["changed"], true);
+    assert_eq!(m.zfs()["hostId"], "9f3c1a7e");
+
+    let v = m.run(&["enable", "--host-id", "00000000"]);
+    assert_eq!(v["ok"], false, "{v}");
+    assert_eq!(m.zfs()["hostId"], "9f3c1a7e");
+}
+
+#[test]
+fn zfs_create_lists_the_pool_only_when_zpool_made_it() {
+    let m = Zfs::new();
+    let v = m.run(&["create", "tank", DISK_A]);
+    assert_eq!(v["ok"], false, "ZFS is off: {v}");
+    m.run(&["enable"]);
+
+    for layout in [&["mirror"][..], &["/dev/sda"]] {
+        let v = m.run(&[&["create", "tank"], layout].concat());
+        assert_eq!(v["ok"], false, "{layout:?}: {v}");
+    }
+    assert_eq!(m.run(&["create", "9tank", DISK_A])["ok"], false);
+    assert_eq!(m.calls(), "");
+
+    fs::write(m.path("fails"), "").unwrap();
+    assert_eq!(m.run(&["create", "tank", DISK_A])["ok"], false);
+    assert_eq!(m.zfs()["pools"], Value::Null);
+    fs::remove_file(m.path("fails")).unwrap();
+    fs::remove_file(m.path("calls")).unwrap();
+
+    let v = m.run(&["create", "tank", "mirror", DISK_A, DISK_B]);
+    assert_eq!(v["changed"], true, "{v}");
+    assert_eq!(m.zfs()["pools"], serde_json::json!(["tank"]));
+    assert_eq!(
+        m.calls(),
+        format!(
+            "zpool create -o ashift=12 -O compression=lz4 -O atime=off -O xattr=sa \
+             -O acltype=posixacl -O mountpoint=/tank tank mirror {DISK_A} {DISK_B}\n"
+        )
+    );
+}
+
+#[test]
+fn zfs_import_export_and_destroy_keep_the_list() {
+    let m = Zfs::new();
+    m.run(&["enable"]);
+    assert_eq!(m.run(&["import", "tank"])["changed"], true);
+    assert_eq!(m.run(&["import", "media", "--force"])["changed"], true);
+    assert_eq!(
+        m.calls(),
+        "zpool import -d /dev/disk/by-id tank\nzpool import -d /dev/disk/by-id -f media\n"
+    );
+    assert_eq!(m.zfs()["pools"], serde_json::json!(["tank", "media"]));
+
+    // An imported pool is only listed.
+    fs::remove_file(m.path("calls")).unwrap();
+    fs::write(m.path("imported"), "tank\nmedia\n").unwrap();
+    assert_eq!(m.run(&["import", "tank"])["changed"], false);
+    assert_eq!(m.calls(), "");
+
+    assert_eq!(m.run(&["destroy", "tank"])["changed"], true);
+    assert_eq!(m.run(&["export", "media"])["changed"], true);
+    assert_eq!(m.calls(), "zpool destroy tank\nzpool export media\n");
+    assert_eq!(m.zfs()["pools"], Value::Null);
+}
+
+#[test]
+fn zfs_release_refuses_a_pool_in_use_or_absent() {
+    let m = Zfs::new();
+    m.run(&["enable"]);
+    m.run(&["import", "tank"]);
+    fs::remove_file(m.path("calls")).unwrap();
+
+    // Not imported: export only forgets it, destroy has nothing to destroy.
+    assert_eq!(m.run(&["destroy", "tank"])["ok"], false);
+    assert_eq!(m.run(&["export", "other"])["ok"], false);
+
+    let mut state: Value =
+        serde_json::from_slice(&fs::read(m.path("vexos.json")).unwrap()).unwrap();
+    state["services"]["jellyfin"] = serde_json::json!({ "mediaMounts": ["/tank/media"] });
+    fs::write(m.path("vexos.json"), state.to_string()).unwrap();
+    assert_eq!(m.run(&["export", "tank"])["ok"], false);
+    assert_eq!(m.calls(), "");
+
+    state["services"] = serde_json::json!({});
+    state["storage"]["zfs"]["pools"] = serde_json::json!(["tank"]);
+    fs::write(m.path("vexos.json"), state.to_string()).unwrap();
+    assert_eq!(m.run(&["export", "tank"])["changed"], true);
+    assert_eq!(m.calls(), "");
+}

@@ -275,6 +275,33 @@ in
       description = "NFS and CIFS shares to mount from another machine, such as a NAS. They mount on first use and never block boot. `vex remote-storage-attach-nfs` and `vex remote-storage-attach-cifs` add one.";
     };
 
+    storage.zfs = {
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Use ZFS pools on this machine: the kernel module and tools, the import of the pools listed in storage.zfs.pools at boot and a monthly scrub of them. Needs storage.zfs.hostId. `vex zfs-enable` sets both.";
+      };
+
+      hostId = mkOption {
+        type = types.nullOr (
+          types.addCheck (types.strMatching "[0-9a-f]{8}") (id: id != "00000000")
+          // {
+            description = "8 lowercase hexadecimal digits, not all zero";
+          }
+        );
+        default = null;
+        example = "9f3c1a7e";
+        description = "This machine's identity to ZFS: 8 hexadecimal digits that no other machine has. A pool remembers the last machine that used it and is not imported by another without force. Keep the value across reinstalls; a machine from vexos-nix keeps the networking.hostId in its host.nix.";
+      };
+
+      pools = mkOption {
+        type = types.listOf (types.strMatching "[A-Za-z][A-Za-z0-9_.-]*");
+        default = [ ];
+        example = [ "tank" ];
+        description = "ZFS pools to import at boot. A pool that is not listed stays unimported after a reboot. `vex zfs-create` and `vex zfs-import` add to the list.";
+      };
+    };
+
     swap.enable = mkOption {
       type = types.bool;
       default = true;
@@ -363,7 +390,7 @@ in
         type = types.listOf (types.strMatching "/[A-Za-z0-9._/-]*[A-Za-z0-9._-]");
         default = [ ];
         example = [ "/mnt/nas-media" ];
-        description = "Mount points Jellyfin's media is on, each a declared mount (such as a share in vexos.storage.remote) or a directory on one. Jellyfin starts only once they are mounted, so it never scans an empty directory. While one cannot be mounted, such as with the NAS off, Jellyfin does not start, and it is not started again by itself: run `sudo systemctl start jellyfin` or reboot.";
+        description = "Mount points Jellyfin's media is on, each a declared mount (such as a share in vexos.storage.remote) or a directory on one, or a directory in a pool of storage.zfs.pools (such as /tank/media). Jellyfin starts only once they are mounted, so it never scans an empty directory. While one cannot be mounted, such as with the NAS off, Jellyfin does not start, and it is not started again by itself: run `sudo systemctl start jellyfin` or reboot.";
       };
 
       nginx-proxy-manager.enable = mkOption {

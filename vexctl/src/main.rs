@@ -10,6 +10,7 @@ mod service;
 mod state;
 mod system;
 mod update;
+mod zfs;
 
 use anyhow::{bail, Context, Result};
 use apply::Scratch;
@@ -70,6 +71,10 @@ struct Cli {
         default_value = "/etc/ssh/ssh_host_ed25519_key"
     )]
     host_key: PathBuf,
+
+    /// The machine's id, the source of a new ZFS host id.
+    #[arg(long, global = true, hide = true, default_value = "/etc/machine-id")]
+    machine_id: PathBuf,
 
     /// What to back up, as the system wrote it.
     #[arg(
@@ -165,6 +170,11 @@ enum Command {
         #[command(subcommand)]
         action: RemoteStorageAction,
     },
+    /// Turn ZFS on, and create, import or release its pools.
+    Zfs {
+        #[command(subcommand)]
+        action: ZfsAction,
+    },
     /// Back up the services' data with restic, or restore it.
     Backup {
         #[command(subcommand)]
@@ -179,6 +189,52 @@ enum Command {
         /// Change nothing; fail when a migration is pending.
         #[arg(long)]
         check: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ZfsAction {
+    /// Use ZFS on this machine.
+    Enable {
+        /// 8 hexadecimal digits of this machine; empty keeps or makes one.
+        #[arg(long)]
+        host_id: Option<String>,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Create a pool mounted at /<name> and import it at every boot.
+    Create {
+        pool: String,
+        /// Disks as /dev/disk/by-id paths, with mirror or raidz[123] before each group.
+        layout: Vec<String>,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Import an existing pool, now and at every boot.
+    Import {
+        pool: String,
+        /// Take a pool another machine last used.
+        #[arg(long)]
+        force: bool,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Release a pool, keeping its data, and stop importing it.
+    Export {
+        pool: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Destroy a pool and all its data.
+    Destroy {
+        pool: String,
+        /// Build and activate the system after the change.
+        #[arg(long)]
+        rebuild: bool,
     },
 }
 
@@ -431,6 +487,7 @@ fn run(cli: &Cli) -> Result<Outcome> {
         Command::Service { action } => service(cli, action),
         Command::StaticIp { action } => static_ip(cli, action),
         Command::RemoteStorage { action } => remote_storage(cli, action),
+        Command::Zfs { action } => zfs_command(cli, action),
         Command::Backup { action } => backup_command(cli, action),
         Command::SecretsInit => secrets_init(cli),
         Command::Install(args) => install(cli, args),
@@ -516,6 +573,46 @@ fn service(cli: &Cli, action: &ServiceAction) -> Result<Outcome> {
         o.insert("enabled".into(), json!(on));
     }
     Ok(outcome)
+}
+
+/// Pool commands (docs/adr/0030-zfs-pools.md).
+fn zfs_command(cli: &Cli, action: &ZfsAction) -> Result<Outcome> {
+    let rebuild_now = match action {
+        ZfsAction::Enable { rebuild, .. }
+        | ZfsAction::Create { rebuild, .. }
+        | ZfsAction::Import { rebuild, .. }
+        | ZfsAction::Export { rebuild, .. }
+        | ZfsAction::Destroy { rebuild, .. } => *rebuild,
+    };
+    if rebuild_now {
+        system::require_root()?;
+    }
+    let mut doc = state::load(&cli.file)?;
+    let (changed, text) = match action {
+        ZfsAction::Enable { host_id, .. } => {
+            let host_id = host_id.as_deref().filter(|id| !id.is_empty());
+            let changed = zfs::enable(&mut doc, host_id, &cli.machine_id)?;
+            (changed, "ZFS enabled".to_string())
+        }
+        ZfsAction::Create { pool, layout, .. } => (
+            zfs::create(&mut doc, pool, layout, cli.json)?,
+            format!("pool {pool} created"),
+        ),
+        ZfsAction::Import { pool, force, .. } => (
+            zfs::import(&mut doc, pool, *force, cli.json)?,
+            format!("pool {pool} imported"),
+        ),
+        ZfsAction::Export { pool, .. } => (
+            zfs::release(&mut doc, pool, false, cli.json)?,
+            format!("pool {pool} released"),
+        ),
+        ZfsAction::Destroy { pool, .. } => (
+            zfs::release(&mut doc, pool, true, cli.json)?,
+            format!("pool {pool} destroyed"),
+        ),
+    };
+    state::write_if_changed(&cli.file, &doc, changed)?;
+    after_change(cli, text, changed, rebuild_now)
 }
 
 fn backup_command(cli: &Cli, action: &BackupAction) -> Result<Outcome> {

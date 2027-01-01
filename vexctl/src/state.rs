@@ -84,6 +84,7 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
             Problem { path, message }
         })
         .chain(share_conflicts(state))
+        .chain(zfs_identity(state))
         .collect())
 }
 
@@ -133,6 +134,23 @@ fn share_conflicts(state: &Value) -> Vec<Problem> {
         }
     }
     problems
+}
+
+/// The rules of core/zfs.nix about the host id, which the schema's pattern
+/// cannot express.
+fn zfs_identity(state: &Value) -> Vec<Problem> {
+    let zfs = &state["storage"]["zfs"];
+    let message = match zfs["hostId"].as_str() {
+        Some("00000000") => "an all-zero id is no identity; run `vex zfs-enable` to make one",
+        None if zfs["enable"] == Value::Bool(true) => {
+            "ZFS needs this machine's host id: run `vex zfs-enable`"
+        }
+        _ => return vec![],
+    };
+    vec![Problem {
+        path: "/storage/zfs/hostId".into(),
+        message: message.into(),
+    }]
 }
 
 pub fn load(path: &Path) -> Result<Value> {

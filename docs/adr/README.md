@@ -38,6 +38,7 @@ A proposal can describe code that ships today. See the [parity inventory](../par
 - [0027. HTPC role](0027-htpc-role.md) (accepted)
 - [0028. Server role](0028-server-role.md) (accepted)
 - [0029. Restic backups of the services' data](0029-restic-backups.md) (accepted)
+- [0030. ZFS pools, listed in the state file](0030-zfs-pools.md) (accepted)
 
 ## Template
 
