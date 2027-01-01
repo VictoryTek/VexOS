@@ -15,7 +15,7 @@ This adds a storage category, local pools, set up by settings in `core/zfs.nix`,
 - `vexctl zfs add`, `attach` and `replace` check their new disks the same way. Scrub, clear and detach are one `zpool` command each, as recipes.
 - Listed pools are imported at boot and scrubbed monthly. No import is forced.
 - The kernel stays the machine's own setting; a build fails when ZFS does not support it.
-- A service that reads media from a pool (`jellyfin.mediaMounts`) starts only if every ZFS dataset mounted and the pool's directory is a mount.
+- A service that reads media from a pool (`jellyfin.mediaMounts`) starts only if every ZFS dataset due to mount at boot did and the pool's directory is a mount. A dataset set `canmount=noauto` is not waited for.
 
 The one-time import of vexos-nix's settings ([ADR 0020](0020-migration-from-vexos-nix.md)) is not decided here. Until it exists, a machine that moves over turns ZFS on with the `networking.hostId` from its `host.nix` (`vex zfs-enable <id>`), then imports its pools (`vex zfs-import <name>`).
 
