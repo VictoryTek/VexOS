@@ -3,7 +3,8 @@ name: Brave Origin Pin — Weekly
 # Brave Origin is a pinned release binary (pkgs/brave-origin/default.nix,
 # docs/adr/0026-desktop-packages-and-browsers.md). Each week this finds the
 # newest stable Linux release, rewrites version and hash, builds the
-# brave-origin check (a new binary can break autoPatchelf) and opens a pull request.
+# brave-origin check (a new binary can break autoPatchelf) and opens a pull request,
+# which merge-bumps.yml merges once CI passes.
 
 on:
   schedule:

@@ -12,7 +12,7 @@ This adds a service category: desktop apps, and one flake input, `inputs.nix-fla
 
 - `vexos.flatpak.enable` is a bool in `core/options.nix`, on by default. It acts only on a machine with `display` on.
 - `mkVexosSystem` imports the input's NixOS module, so `template/flake.nix` stays free of inputs ([ADR 0002](0002-one-build-path.md)). `core/flatpak.nix` sets `services.flatpak`: the Flathub remote, the default apps and the Craft bundles.
-- The Craft bundles are pinned in `pkgs/craft-apps/pins.json` (version and hash) and fetched at build time. A scheduled workflow opens a pull request that bumps the pins; a bump reaches a machine on its next rebuild.
+- The Craft bundles are pinned in `pkgs/craft-apps/pins.json` (version and hash) and fetched at build time. A scheduled workflow opens a pull request that bumps the pins, and `.github/workflows/merge-bumps.yml` merges it once CI passes; a bump reaches a machine on its next rebuild.
 - `uninstallUnmanaged` stays off: an app the list never named is never removed. nix-flatpak does remove an app that leaves the list, such as when gaming is turned off ([ADR 0033](0033-gaming.md)), also a system-wide copy that was installed by hand before the list named it. With `flatpak.enable` off nothing is removed ([ADR 0020](0020-migration-from-vexos-nix.md)).
 - Not carried over: the banned-apps removal, stamp files, the free-space gate and the migration removes. OnlyOffice, DistroShelf and GIMP are not in the default set. craft-anything and SolidCraft are pinned but installed by the features that need them.
 - It is a setting, not a catalog service ([ADR 0017](0017-service-catalog.md)).
@@ -21,7 +21,7 @@ This adds a service category: desktop apps, and one flake input, `inputs.nix-fla
 
 - The first activation after boot installs apps from the network; a machine offline then retries on the next activation.
 - Every build fetches the bundles, as fixed-output derivations.
-- The pull-request bump needs review, so pins move slower than vexos-nix's direct commits.
+- A bump merges with no human review: CI is the only gate between a new upstream bundle and `main`. A failing bump stays open.
 
 ## Enforced by
 

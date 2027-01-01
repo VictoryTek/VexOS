@@ -1,0 +1,55 @@
+name: Merge Bumps
+
+# Merges a pin bump pull request once CI passes on it, with no human review
+# (docs/adr/0025-declarative-flatpak.md, 0026-desktop-packages-and-browsers.md).
+# It needs no branch protection or repository setting. GitHub runs a
+# workflow_run workflow only from the copy on the default branch.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    # Only a green pull request run, from this repository, of an updater branch.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.head_branch == 'chore/craft-apps-bump' ||
+       github.event.workflow_run.head_branch == 'chore/brave-origin-bump')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The app token, not GITHUB_TOKEN: CI on main runs for the merge.
+      - name: Create the app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Merge the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          number=$(gh pr list --head "$BRANCH" --base main --state open \
+            --json number,author,isCrossRepository \
+            | jq -r --arg author "app/$APP_SLUG" \
+              '.[] | select(.author.login == $author and (.isCrossRepository | not)) | .number')
+          if [ -z "$number" ]; then
+            echo "no open updater pull request for $BRANCH"
+            exit 0
+          fi
+          # A branch pushed to since this CI run waits for its own run.
+          gh pr merge "$number" --squash --delete-branch --match-head-commit "$TESTED"
