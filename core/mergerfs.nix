@@ -26,12 +26,20 @@ let
     in
     "${mountPoint disk}/snapraid.${lib.optionalString (level > 1) "${toString level}-"}parity";
 
+  # A unit that fails, unlike one refused by an assertion, is notified about.
+  checkRecovered = pkgs.writeShellScript "snapraid-check-recovered" ''
+    if [ -e /var/lib/vexos/snapraid-recovering ]; then
+      echo "A recovery is not finished: run vex snapraid-recover again, or give up the files still missing with vex snapraid-recover-done." >&2
+      exit 1
+    fi
+  '';
+
   # A sync with a disk missing would write to the system disk in its place, and
   # one during an unfinished recovery would drop the files not yet restored from
   # the parity. `vexctl mergerfs recover` makes the marker.
   snapraidUnit = {
     unitConfig.RequiresMountsFor = map mountPoint all;
-    unitConfig.AssertPathExists = "!/var/lib/vexos/snapraid-recovering";
+    serviceConfig.ExecStartPre = [ "${checkRecovered}" ];
     onFailure = [ "notify-failure@%n.service" ];
   };
 in

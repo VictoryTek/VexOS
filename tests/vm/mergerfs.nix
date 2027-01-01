@@ -194,7 +194,12 @@ pkgs.testers.runNixOSTest {
         server.fail("test -e /var/lib/vexos/snapraid-recovering")
         # An unfinished recovery keeps the syncs off.
         server.succeed("mkdir -p /var/lib/vexos && echo disk2 > /var/lib/vexos/snapraid-recovering")
+        server.succeed("journalctl --rotate && journalctl --vacuum-time=1s")
         server.fail("systemctl start snapraid-sync.service")
+        server.wait_until_succeeds(
+            "journalctl -u 'notify-failure@*' | grep 'Notify that snapraid-sync'", timeout=60
+        )
+        server.succeed("journalctl -u snapraid-sync | grep snapraid-recover-done")
         server.succeed("vexctl mergerfs recover-done")
         server.succeed("systemctl reset-failed; vex snapraid-sync")
 
