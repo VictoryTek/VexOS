@@ -327,8 +327,8 @@ EOF
     sleep 1
   done
   ip -4 address show dev "$OVPN_IF" 2>/dev/null | grep -q 'inet ' || { log "openvpn: no tunnel address from $cn"; return 1; }
-  # OpenVPN keeps the token in memory for ping-restart reconnects, so the file
-  # is no longer needed. (OpenVPN deliberately stays root — no `user nobody` —
+  # OpenVPN keeps the token in memory for ping-restart reconnects, so the file can
+  # go. (OpenVPN deliberately stays root — no `user nobody` —
   # because a reconnect re-creates its socket and must set SO_MARK again, which
   # needs CAP_NET_ADMIN; unmarked packets would be dropped by the kill switch.)
   rm -f "$RUN_DIR/ovpn-auth"
