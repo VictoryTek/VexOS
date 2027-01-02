@@ -105,6 +105,16 @@ print3d-enable:
 print3d-disable:
     sudo vexctl set print3d.enable false --rebuild
 
+# Turn the PIA VPN and its kill switch on and apply it.
+[group('VPN')]
+vpn-enable:
+    sudo vexctl set vpn.enable true --rebuild
+
+# Turn the VPN off and apply it. Turn the kill switch off first.
+[group('VPN')]
+vpn-disable:
+    sudo vexctl set vpn.enable false --rebuild
+
 # Make this machine's secrets key and print the public part to encrypt secrets for.
 [group('Services')]
 secrets-init:

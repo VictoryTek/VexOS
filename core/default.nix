@@ -43,6 +43,7 @@
     ./users.nix
     ./virtualization.nix
     ./vex.nix
+    ./vpn.nix
     ./zfs.nix
     ./gpu/base.nix
     ./gpu/amd.nix
