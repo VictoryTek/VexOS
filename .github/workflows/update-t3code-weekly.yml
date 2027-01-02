@@ -1,0 +1,95 @@
+name: T3 Code Pin — Weekly
+
+# T3 Code is a pinned AppImage (pkgs/t3code/default.nix,
+# docs/adr/0034-development.md). Each week this finds the newest stable release,
+# rewrites version and hash, builds the t3code check and opens a pull request,
+# which merge-bumps.yml merges once CI passes.
+
+on:
+  schedule:
+    - cron: '0 6 * * 6'
+  workflow_dispatch:
+
+# The branch and pull request are written with a GitHub App token, so CI runs on
+# them without an approval click. The app (variable APP_CLIENT_ID, secret
+# APP_PRIVATE_KEY) needs read and write on contents and pull requests.
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A stored GITHUB_TOKEN would override the app token on push.
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bump the pin
+        id: bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pkg=pkgs/t3code/default.nix
+          current=$(grep -oP '^\s*version\s*=\s*"\K[^"]+' "$pkg")
+          # /releases/latest excludes drafts and prereleases, so no nightlies.
+          latest=$(
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+              https://api.github.com/repos/pingdotgg/t3code/releases/latest \
+              | jq -r '.tag_name' | sed 's/^v//' | grep -xP '[0-9]+\.[0-9]+\.[0-9]+'
+          ) || true
+          if [ -z "$latest" ] || [ "$latest" = "$current" ]; then
+            echo "pin left at $current"
+            exit 0
+          fi
+          url="https://github.com/pingdotgg/t3code/releases/download/v${latest}/T3-Code-x86_64.AppImage"
+          hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url --name "T3-Code-${latest}-x86_64.AppImage" "$url")")
+          sed -i \
+            -e "s|^\(\s*version\s*=\s*\)\"${current}\"|\1\"${latest}\"|" \
+            -e "s|^\(\s*hash\s*=\s*\)\"sha256-[^\"]*\"|\1\"${hash}\"|" \
+            "$pkg"
+          grep -q "\"${latest}\"" "$pkg" && grep -q "\"${hash}\"" "$pkg"
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build the bumped package
+        if: steps.bump.outputs.version != ''
+        run: nix build --no-link .#checks.x86_64-linux.t3code
+
+      # Unconditional: a manual run tests the credentials even with nothing to bump.
+      - name: Create the app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open a pull request
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch="chore/t3code-bump"
+          bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          gh auth setup-git
+          git switch -C "$branch"
+          git add pkgs/t3code/default.nix
+          git commit -m "chore(t3code): bump to $VERSION"
+          git push --force origin "$branch"
+          if [ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --title "chore(t3code): bump to $VERSION" \
+              --body "Weekly bump of the pinned T3 Code release. The t3code check passed."
+          else
+            gh pr edit "$branch" --title "chore(t3code): bump to $VERSION"
+          fi

@@ -197,6 +197,12 @@ in
       description = "Gaming: Steam with Proton-GE, GameMode, gamescope, MangoHud, Wine, RetroArch, Ryubing, CurseForge, WowUp, and from Flathub Lutris, ProtonPlus, PrismLauncher, Vesktop and Discord (none of the Flathub apps while `flatpak.enable` is off), with kernel tuning and the SCX LAVD scheduler. Needs a display. Opens the Steam Remote Play ports to the network. Turning it off, with `flatpak.enable` still on, uninstalls those Flathub apps, also a system-wide copy you installed yourself before. Most of it is unfree or downloads unfree games.";
     };
 
+    development.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Development tools: Python with uv and ruff, Node, Bun, pnpm, TypeScript, Go, Rust through rustup, gcc, make, gh, nil, Docker Compose on Podman, and the Claude Code, Codex, opencode, PhotoCraft and SolidCraft command-line tools. A machine with a display also gets VSCodium, T3 Code, ChatGPT and opencode desktop, and from Flatpak GitHub Desktop Plus and Craft Anything (neither while `flatpak.enable` is off). Claude Code and ChatGPT are unfree. Turning it off, with `flatpak.enable` still on, uninstalls those two Flatpak apps.";
+    };
+
     gliff.enable = mkOption {
       type = types.bool;
       default = true;

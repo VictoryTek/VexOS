@@ -75,6 +75,16 @@ gaming-enable:
 gaming-disable:
     sudo vexctl set gaming.enable false --rebuild
 
+# Turn the development tools on (toolchains, editor, coding agents) and apply it.
+[group('Development')]
+development-enable:
+    sudo vexctl set development.enable true --rebuild
+
+# Turn the development tools off and apply it.
+[group('Development')]
+development-disable:
+    sudo vexctl set development.enable false --rebuild
+
 # Make this machine's secrets key and print the public part to encrypt secrets for.
 [group('Services')]
 secrets-init:

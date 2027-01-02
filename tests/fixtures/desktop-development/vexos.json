@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-development",
+  "role": "desktop",
+  "gpu": "amd",
+  "platform": "metal",
+  "development": { "enable": true },
+  "user": { "name": "vex" }
+}

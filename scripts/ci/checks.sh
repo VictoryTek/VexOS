@@ -40,7 +40,8 @@ group_static() {
 # Each GPU display check fails at evaluation, so eval-systems.sh is its gate.
 group_eval() {
   run scripts/ci/eval-systems.sh
-  run nix build --no-link .#checks.x86_64-linux.craft-apps .#checks.x86_64-linux.brave-origin
+  run nix build --no-link .#checks.x86_64-linux.craft-apps .#checks.x86_64-linux.brave-origin \
+    .#checks.x86_64-linux.t3code .#checks.x86_64-linux.chatgpt-desktop .#checks.x86_64-linux.craft-clis
   run scripts/ci/check-cache.sh
   run scripts/ci/check-template.sh
 }

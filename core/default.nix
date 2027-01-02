@@ -11,6 +11,7 @@
     ./browsers.nix
     ./containers.nix
     ./desktop-common.nix
+    ./development.nix
     ./fail2ban.nix
     ./flatpak.nix
     ./gaming.nix
