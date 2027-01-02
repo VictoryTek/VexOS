@@ -263,6 +263,17 @@ pkgs.testers.runNixOSTest {
       with subtest("connected without the kill switch, no IPv6 leaves"):
           machine.succeed("systemctl stop vexos-killswitch.service")
           machine.fail(ping6)
+          # Refused at once (1), not left to time out (124).
+          status, _ = machine.execute(
+              "timeout 5 bash -c 'exec 3<>/dev/tcp/${gateway6}/80'"
+          )
+          assert status == 1, status
+          # With the daemon stopped in its tracks, a vanished device still
+          # lets nothing out.
+          machine.succeed("systemctl kill -s STOP vexos-vpn.service")
+          machine.succeed("ip link del pia0")
+          machine.fail(public)
+          machine.succeed("systemctl kill -s CONT vexos-vpn.service")
           user("vexos-vpn down")
           machine.wait_until_succeeds(ping6, timeout=30)
           machine.succeed("systemctl start vexos-killswitch.service")

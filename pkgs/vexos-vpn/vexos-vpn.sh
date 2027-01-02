@@ -192,6 +192,10 @@ token_get() {  # $1 = meta cn, $2 = meta ip
 # Called where `set -e` is off (a connect on the left of `&&`), so each step
 # returns its own failure: a tunnel without its routes or DNS is not connected.
 routing_up() {  # $1 = interface
+  # Behind the tunnel's route: should the device vanish (OpenVPN exits, someone
+  # deletes it), traffic stops until the daemon notices, instead of falling
+  # through to the network card.
+  ip -4 route replace unreachable default table "$TABLE" metric 1000 || return 1
   ip -4 route replace default dev "$1" table "$TABLE" || return 1
   ip -4 rule del pref 5280 2>/dev/null || true
   ip -4 rule del pref 5290 2>/dev/null || true
@@ -215,7 +219,7 @@ table inet $DNS_TABLE {
     type filter hook output priority filter; policy accept;
     oifname { "$1", "tailscale0" } accept
     oif lo accept
-    meta nfproto ipv6 drop
+    meta nfproto ipv6 reject with icmpx admin-prohibited
     udp dport { 53, 853 } drop
     tcp dport { 53, 853 } drop
   }

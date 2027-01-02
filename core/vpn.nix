@@ -52,7 +52,8 @@ let
         type filter hook output priority filter; policy drop;
 
         oifname "lo" accept
-        meta nfproto ipv6 drop
+        # Refused, not dropped, so a program moves on to IPv4 at once.
+        meta nfproto ipv6 reject with icmpx admin-prohibited
         # A lease server may sit in the tailnet's address range.
         udp sport 68 udp dport 67 accept
         ${tailnetRule}
