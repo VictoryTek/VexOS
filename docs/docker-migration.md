@@ -82,11 +82,13 @@ done < volumes
 
 Then archive, one each: every application's whole data directory, such as `/var/lib/joplin-server`, which also holds its database dumps and generated passwords; every other directory or single file in `mounts` that holds data or secrets; and `/etc/nixos`.
 
-A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have Jellyfin, stop it and archive its directory:
+A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have Jellyfin or ntfy, stop them and archive their directories:
 
 ```bash
 systemctl stop jellyfin
 archive jellyfin /var/lib/jellyfin
+systemctl stop ntfy-sh
+archive ntfy /var/lib/private/ntfy-sh
 ```
 
 ```bash
