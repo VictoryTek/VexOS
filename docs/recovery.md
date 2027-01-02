@@ -8,6 +8,7 @@ The data of the services is backed up with [restic](https://restic.net). This pa
 | Dockhand | `/var/lib/dockhand` | The containers' volumes elsewhere |
 | Jellyfin | `/var/lib/jellyfin`: accounts, libraries, watch state, metadata | Media, the cache |
 | Nginx Proxy Manager | `/var/lib/nginx-proxy-manager`: hosts and certificates | |
+| Unbound | Only its DNSSEC root key | |
 | Uptime Kuma | Its database and settings | |
 
 ## Turn backups on
@@ -49,7 +50,7 @@ On the new install:
 1. Enable the services (`vex service-enable jellyfin` and so on). This creates their users and empty data. Until the restore is done, anyone on the LAN who opens one can create its administrator, so restore straight away.
 2. Put media back where it was, or mount its share there: Jellyfin keeps each library's path. For Cockpit, make the shared folders again: the NFS server refuses an export of a missing one.
 3. Mount the backup disk and put the password back in its file. Turn the timer off first, so that no backup of the new, empty data displaces the old ones: `sudo vexctl set backup.schedule null`. Then set `backup.passwordFile` and `backup.repository` as above. Do not create the repository again, and do not run a backup yet.
-4. Restore each service you enabled. The block names two; the others are `cockpit`, `dockhand` and `nginx-proxy-manager`.
+4. Restore each service you enabled. The block names two; the others are `cockpit`, `dockhand`, `nginx-proxy-manager` and `unbound`.
 
 ```bash
 vex restore-service jellyfin

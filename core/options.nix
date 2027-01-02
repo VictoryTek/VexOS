@@ -599,6 +599,12 @@ in
         description = "Run Nginx Proxy Manager, a reverse proxy with a web interface, on ports 80 and 443, with the interface on port 81. It has no login at first: until you create the administrator on port 81, anyone on the network who opens the page can create it and take over the proxy. The proxy can forward to any service on the machine, including one that listens only on the machine itself. The port of a stream stays closed until you open it in the firewall. It also uses port 3000, which the firewall keeps closed.";
       };
 
+      unbound.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run Unbound, a caching DNS resolver that asks the name servers itself and checks DNSSEC, on port 5335. It answers this machine and private network addresses. Nothing on this machine uses it by itself (docs/dns.md).";
+      };
+
       uptime-kuma.enable = mkOption {
         type = types.bool;
         default = false;

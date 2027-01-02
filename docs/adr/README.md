@@ -46,6 +46,7 @@ A proposal can describe code that ships today. See the [parity inventory](../par
 - [0035. Virtualization as one setting](0035-virtualization.md) (accepted)
 - [0036. 3D printing as one setting](0036-print3d.md) (accepted)
 - [0037. PIA VPN and kill switch as one setting](0037-vpn.md) (accepted)
+- [0038. DNS resolver and ad blocking](0038-dns-and-ad-blocking.md) (accepted)
 
 ## Template
 

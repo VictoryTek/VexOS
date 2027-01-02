@@ -38,6 +38,7 @@
     ./services/dockhand.nix
     ./services/jellyfin.nix
     ./services/nginx-proxy-manager.nix
+    ./services/unbound.nix
     ./services/uptime-kuma.nix
     ./system.nix
     ./users.nix
