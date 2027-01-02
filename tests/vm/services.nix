@@ -749,11 +749,18 @@ pkgs.testers.runNixOSTest (
       with subtest("only the account made on the machine can publish and read"):
           ntfy_password = server.succeed("cat /var/lib/private/ntfy-sh/initial-password").strip()
           assert len(ntfy_password) >= 20, len(ntfy_password)
-          client.fail(f"curl -sf --max-time 30 -d anonymous {ntfy}/alerts")
-          client.fail(f"curl -sf --max-time 30 '{ntfy}/alerts/json?poll=1'")
-          client.fail(f"curl -sf --max-time 30 -u admin:wrong -d wrong {ntfy}/alerts")
+
+          def code(request):
+              return client.succeed(f"curl -s --max-time 30 -o /dev/null -w '%{{http_code}}' {request}")
+
+          assert code(f"-d anonymous {ntfy}/alerts") == "403"
+          assert code(f"'{ntfy}/alerts/json?poll=1'") == "403"
+          assert code(f"-u admin:wrong -d wrong {ntfy}/alerts") == "401"
           client.succeed(f"curl -sf --max-time 30 -u admin:{ntfy_password} -d disk-full {ntfy}/alerts")
           assert "disk-full" in messages(ntfy_password)
+          # A file would be answered with a link to a name the client may not resolve.
+          attached = code(f"-u admin:{ntfy_password} -H 'Filename: a.bin' -d x {ntfy}/alerts")
+          assert attached == "400", attached
 
       with subtest("disabled: no listener, closed port, data kept"):
           server.succeed(off)

@@ -608,7 +608,7 @@ in
       ntfy.enable = mkOption {
         type = types.bool;
         default = false;
-        description = "Run ntfy, a server for push notifications to phones and other programs, on port 2586. Publishing and subscribing need a login: admin with a password made at the first start, `sudo cat /var/lib/private/ntfy-sh/initial-password`. Add users and tokens with `sudo ntfy user` and `sudo ntfy token`. It speaks plain HTTP: put a reverse proxy with HTTPS in front of it before using it from outside your network. The iPhone app gets its messages late, as nothing is relayed through ntfy.sh.";
+        description = "Run ntfy, a server for push notifications to phones and other programs, on port 2586. Publishing and subscribing need a login: admin with a password made at the first start, `sudo cat /var/lib/private/ntfy-sh/initial-password`. Add users and tokens with `sudo ntfy user` and `sudo ntfy token`. A database carried over from another install keeps its accounts and gets no new password; `sudo ntfy user add --role=admin admin` adds an administrator to it. It takes no file attachments. It speaks plain HTTP: put a reverse proxy with HTTPS in front of it before using it from outside your network. The iPhone app gets its messages late, as nothing is relayed through ntfy.sh.";
       };
 
       pihole.enable = mkOption {

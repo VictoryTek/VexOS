@@ -41,9 +41,12 @@ in
     services.ntfy-sh = {
       enable = true;
       settings = {
-        # Links to attachments start with it.
+        # The module wants one. Links in messages would start with it, and a
+        # server without a display does not announce this name on the network,
+        # so no attachments are taken.
         base-url = lib.mkDefault "http://${config.networking.hostName}.local:${toString port}";
         listen-http = ":${toString port}";
+        attachment-cache-dir = "";
         auth-file = "/var/lib/ntfy-sh/auth.db";
         cache-file = "/var/lib/ntfy-sh/cache.db";
         auth-default-access = "deny-all";
