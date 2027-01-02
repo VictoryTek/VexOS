@@ -6,7 +6,8 @@
 #
 # A pin is `<name>`: { version, hash } with optional `owner` (default storytold)
 # and `appId` (default ai.storyteller.<name>). The repo name must match the asset
-# prefix `<name>-<version>-linux-x86_64.flatpak`.
+# prefix `<name>-<version>-linux-x86_64.flatpak`. A `cliHash` is the hash of the
+# command-line tarball in the same release (../craft-clis): bump it too.
 { lib, fetchurl }:
 let
   pins = builtins.fromJSON (builtins.readFile ./pins.json);

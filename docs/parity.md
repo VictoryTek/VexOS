@@ -297,7 +297,7 @@ The five direct inputs in [flake.nix](../flake.nix) are listed first. Adding any
 | `disko` | Change | Delivered | The installer uses the package from nixpkgs (ADR 0018). |
 | `home-manager` | Drop | Dropped | System dconf and NixOS modules cover user settings (ADRs 0023 and 0026). |
 | `noctalia`, `dms` | Drop | Dropped | GNOME is the sole desktop (ADR 0023). |
-| `nixpkgs-unstable` | Decide | Pending [#8](https://github.com/VictoryTek/VexOS/issues/8) | Absent. Reassess the need for a second package set (development does without it, [ADR 0034](adr/0034-development.md)) and with PaperMC ([#38](https://github.com/VictoryTek/VexOS/issues/38)). |
+| `nixpkgs-unstable` | Decide | Pending [#8](https://github.com/VictoryTek/VexOS/issues/8) | Absent. Reassess the need for a second package set with PaperMC ([#38](https://github.com/VictoryTek/VexOS/issues/38)); development does without one ([ADR 0034](adr/0034-development.md)). |
 | `impermanence` | Decide | Pending [#28](https://github.com/VictoryTek/VexOS/issues/28) | Ephemeral persistence. |
 | `up`, `vexportal` | Decide | Pending [#40](https://github.com/VictoryTek/VexOS/issues/40) | Compatible GUI releases. |
 | `vex-vpn` | Decide | Pending [#22](https://github.com/VictoryTek/VexOS/issues/22) | VPN integration. |
