@@ -28,6 +28,7 @@
     ./notify.nix
     ./nix.nix
     ./packages.nix
+    ./print3d.nix
     ./secrets.nix
     ./service-mounts.nix
     ./shell.nix

@@ -165,6 +165,8 @@ fn invalid_set_writes_nothing() {
 #[test]
 fn a_setting_nix_refuses_writes_nothing() {
     let (_d, f) = fixture();
+    let o = vexctl(&f, &["set", "print3d.enable", "true"]);
+    assert_eq!(o.status.code(), Some(0), "set print3d.enable");
     let before = fs::read(&f).unwrap();
     let shares = |second: &str| {
         format!(
@@ -175,6 +177,7 @@ fn a_setting_nix_refuses_writes_nothing() {
     let gids = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/y","gid":2}"#);
     for (key, value, says) in [
         ("display", "false", "need a display"),
+        ("flatpak.enable", "false", "turn print3d.enable off"),
         ("locale", "de_DE", "glibc supports"),
         ("locale", "en_US.utf8", "glibc supports"),
         ("user.name", "root", "NixOS account"),

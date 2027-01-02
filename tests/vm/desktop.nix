@@ -127,7 +127,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("vex lists the core and the module recipes"):
         recipes = machine.succeed("vex --list")
-        for name in ["status", "rebuild", "update", "update-all", "rollback", "rollforward", "clean", "set-hostname", "ssh", "reboot", "shutdown", "fragment-recipe"]:
+        for name in ["status", "rebuild", "update", "update-all", "rollback", "rollforward", "clean", "set-hostname", "ssh", "reboot", "shutdown", "fragment-recipe", "print3d-enable", "print3d-disable"]:
             assert name in recipes, f"vex --list lacks {name!r}: {recipes}"
 
     with subtest("vexctl reports the role and refuses to change the system as a plain user"):

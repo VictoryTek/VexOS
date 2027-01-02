@@ -55,6 +55,41 @@
     {
       "if": {
         "properties": {
+          "print3d": {
+            "properties": {
+              "enable": {
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "enable"
+            ]
+          }
+        },
+        "required": [
+          "print3d"
+        ]
+      },
+      "then": {
+        "properties": {
+          "display": {
+            "const": true
+          },
+          "flatpak": {
+            "properties": {
+              "enable": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
           "platform": {
             "enum": [
               "qemu"
@@ -866,6 +901,17 @@
         "metal",
         "qemu"
       ]
+    },
+    "print3d": {
+      "additionalProperties": false,
+      "properties": {
+        "enable": {
+          "description": "3D printing: Blender and OrcaSlicer from Flathub, and SolidCraft parametric CAD. All are Flatpaks, so it needs `display` and `flatpak.enable` on. Turning it off uninstalls them while `flatpak.enable` stays on, also a system-wide copy you installed yourself before.",
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
     },
     "role": {
       "description": "What the machine is for. Changing it means a reinstall.",

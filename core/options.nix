@@ -209,6 +209,12 @@ in
       description = "Run virtual machines on this one: libvirt with QEMU/KVM and an emulated TPM, on any role. The primary user joins the `libvirtd` group and manages the system's machines with no password, which amounts to root: a machine definition can hand a guest any disk or file of the host. Shut your guests down before turning it off; /var/lib/libvirt is kept.";
     };
 
+    print3d.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = "3D printing: Blender and OrcaSlicer from Flathub, and SolidCraft parametric CAD. All are Flatpaks, so it needs `display` and `flatpak.enable` on. Turning it off uninstalls them while `flatpak.enable` stays on, also a system-wide copy you installed yourself before.";
+    };
+
     gliff.enable = mkOption {
       type = types.bool;
       default = true;

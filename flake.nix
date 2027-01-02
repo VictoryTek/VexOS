@@ -113,6 +113,7 @@
         // vexos.gamingChecks
         // vexos.developmentChecks
         // vexos.virtualizationChecks
+        // vexos.print3dChecks
         // vexos.shareGidChecks
         // vexos.secretPathChecks
         // vexos.serviceMountChecks

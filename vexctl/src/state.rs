@@ -94,7 +94,10 @@ pub fn validate(state: &Value) -> Result<Vec<Problem>> {
 fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
     match (path, value) {
         ("/display", Value::Bool(false)) => {
-            Some("the desktop and htpc roles, and gaming, need a display")
+            Some("the desktop and htpc roles, gaming and 3D printing need a display")
+        }
+        ("/flatpak/enable", Value::Bool(false)) => {
+            Some("3D printing installs Flatpak applications; turn print3d.enable off first")
         }
         ("/locale", _) => {
             Some("not a locale glibc supports in UTF-8; give its full name, such as de_DE.UTF-8")

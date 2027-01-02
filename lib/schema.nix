@@ -134,6 +134,10 @@ body
   allOf = [
     (whenSet [ "role" ] [ "desktop" "htpc" ] { properties.display.const = true; })
     (whenSet [ "gaming" "enable" ] [ true ] { properties.display.const = true; })
+    (whenSet [ "print3d" "enable" ] [ true ] {
+      properties.display.const = true;
+      properties.flatpak.properties.enable.const = true;
+    })
     (whenSet [ "platform" ] [ "qemu" ] {
       properties.hardware.properties.asus.properties.enable.const = false;
     })
