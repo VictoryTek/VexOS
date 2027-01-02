@@ -228,6 +228,8 @@ pkgs.testers.runNixOSTest {
           machine.fail(public)
           machine.fail(f"ip netns exec box {public}")
           outside()
+          # A reply to a tailnet address never leaves by the network card.
+          machine.succeed("nft list chain inet vexos_killswitch output | grep -F 100.64.0.0/10")
           machine.succeed("ip link del pia0; sleep 3")
           machine.fail(public)
           outside()

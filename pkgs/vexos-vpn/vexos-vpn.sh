@@ -257,11 +257,11 @@ wg_connect() {  # $1 = region json
   server_key=$(jq -r '.server_key' <<<"$resp"); server_port=$(jq -r '.server_port' <<<"$resp")
 
   ip link del "$WG_IF" 2>/dev/null || true
-  ip link add "$WG_IF" type wireguard
+  ip link add "$WG_IF" type wireguard || return 1
   wg set "$WG_IF" private-key <(printf '%s' "$priv") fwmark "$FWMARK" \
-     peer "$server_key" endpoint "$ip:$server_port" allowed-ips 0.0.0.0/0 persistent-keepalive 25
-  ip -4 address add "$peer_ip/32" dev "$WG_IF"
-  ip link set mtu 1420 up dev "$WG_IF"
+     peer "$server_key" endpoint "$ip:$server_port" allowed-ips 0.0.0.0/0 persistent-keepalive 25 || return 1
+  ip -4 address add "$peer_ip/32" dev "$WG_IF" || return 1
+  ip link set mtu 1420 up dev "$WG_IF" || return 1
   routing_up "$WG_IF" || return 1
   # Send one packet into the tunnel so WireGuard initiates the handshake now.
   dig +time=2 +tries=1 @"$PIA_DNS" privateinternetaccess.com >/dev/null 2>&1 || true
@@ -380,6 +380,7 @@ cmd_daemon() {
     candidates=$(regions_by_latency "$proto_key" | head -n 5)
     [ -n "$candidates" ] || { serverlist_renew; die "no PIA region reachable"; }
   else
+    [ -n "$(region_json "$region")" ] || serverlist_renew   # it may be newer than the cache
     [ -n "$(region_json "$region")" ] || die "unknown region '$region' (see: vexos-vpn regions)"
     candidates=$region   # an explicit choice is never silently swapped for another region
   fi

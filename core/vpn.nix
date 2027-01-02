@@ -27,6 +27,10 @@ let
     ip daddr @lan accept
   '';
 
+  # Tailnet addresses leave through Tailscale or not at all: while it shuts down,
+  # its routes go before its address does, and a reply would take the network card.
+  tailnetRule = ''oifname != "tailscale0" ip daddr 100.64.0.0/10 drop'';
+
   # One transaction, so a reload has no moment without rules. Only `ct direction
   # reply` passes on connection state: this machine answers who connected to it,
   # while its own connections stay in the tunnel even once established.
@@ -49,6 +53,7 @@ let
 
         oifname "lo" accept
         meta nfproto ipv6 drop
+        ${tailnetRule}
         ct direction reply accept
         oifname ${tunnels} accept
 
@@ -66,6 +71,7 @@ let
         type filter hook forward priority filter; policy drop;
 
         meta nfproto ipv6 drop
+        ${tailnetRule}
         ct direction reply accept
         oifname ${tunnels} accept
         oifname "podman*" accept
