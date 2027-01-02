@@ -686,6 +686,13 @@ pkgs.testers.runNixOSTest (
           assert new == {53, 8053, 5335}, new
           server.fail("ss -lunH | grep -q ':123 '")
 
+      with subtest("the list refresh does not run while Pi-hole is stopped, as in a backup"):
+          server.wait_until_succeeds("systemctl show -p Result pihole-ftl-setup | grep success")
+          server.succeed("systemctl stop pihole-ftl.service")
+          server.fail("systemctl start pihole-ftl-setup.service")
+          server.succeed("systemctl start pihole-ftl.service")
+          blocked()
+
       with subtest("the login is the password made on the machine"):
           password = server.succeed("cut -d= -f2- /var/lib/pihole/web-password.env").strip()
           assert len(password) >= 20, len(password)

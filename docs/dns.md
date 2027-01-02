@@ -13,7 +13,7 @@ vex service-enable adguard   # or pihole
 |---|---|---|---|
 | Unbound | 5335 TCP and UDP | none | every IPv4 and IPv6 address |
 | AdGuard Home (`adguard`) | 53 TCP and UDP | 3080 | every address |
-| Pi-hole (`pihole`) | 53 TCP and UDP | 8053 | every address |
+| Pi-hole (`pihole`) | 53 TCP and UDP | 8053 | DNS on every address, the web interface on IPv4 only |
 
 Each answers this machine, private and link-local addresses (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10) and Tailscale's 100.64/10, and refuses the rest. While the [VPN](adr/0037-vpn.md) is connected or its kill switch is on, answers over IPv6 are blocked: give clients the machine's IPv4 address.
 
@@ -51,7 +51,7 @@ To set another, change it in that file and run `sudo systemctl restart pihole-ft
 
 ## Port conflicts
 
-A service whose port another program holds does not start. `systemctl status <unit>` and `journalctl -u <unit>` show "Address already in use", and `sudo ss -lntup` shows who holds the port. The units are `unbound`, `adguardhome` and `pihole-ftl`.
+A service whose port another program holds does not start. `systemctl status <unit>` and `journalctl -u <unit>` show "Address already in use", and `sudo ss -lntup` shows who holds the port. Pi-hole is the exception: it keeps running with only its web interface, or only DNS, so check `ss` and `journalctl -u pihole-ftl` when one of them does not answer. The units are `unbound`, `adguardhome` and `pihole-ftl`.
 
 While AdGuard Home or Pi-hole is enabled:
 

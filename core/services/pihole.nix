@@ -92,6 +92,14 @@ in
     # systemd refuses to start a unit whose environment file is not there.
     systemd.tmpfiles.rules = [ "f ${passwordEnv} 0600 pihole pihole -" ];
 
+    # The refresh replaces gravity.db, so it stops with Pi-hole and does not
+    # start without it, as while a backup reads or restores the data.
+    systemd.services.pihole-ftl-setup = {
+      partOf = [ "pihole-ftl.service" ];
+      requisite = [ "pihole-ftl.service" ];
+      after = [ "pihole-ftl.service" ];
+    };
+
     # Pi-hole fetches its lists when it starts; a server runs for months.
     systemd.timers.pihole-ftl-setup = {
       wantedBy = [ "timers.target" ];
