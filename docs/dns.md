@@ -47,7 +47,7 @@ Open `http://<address>:8053` and log in with the password from:
 sudo cat /var/lib/pihole/web-password.env
 ```
 
-To set another, change it in that file and run `sudo systemctl restart pihole-ftl`. Lists and domains are managed in the interface; other settings are read-only there. Pi-hole does not forward names ending in `.lan`. The lists are fetched when Pi-hole starts and every week, so the first start needs the internet.
+To set another, change it in that file and run `sudo systemctl restart pihole-ftl`. Lists and domains are managed in the interface; other settings are read-only there. Pi-hole does not forward names ending in `.lan`. The lists are fetched when Pi-hole starts and every week, so the first start needs the internet. To stop using the list VexOS adds, disable it in the interface: a deleted one is added again.
 
 ## Port conflicts
 
