@@ -90,7 +90,7 @@ development-disable:
 virtualization-enable:
     sudo vexctl set virtualization.enable true --rebuild
 
-# Turn virtual machines off and apply it.
+# Turn virtual machines off and apply it. Shut your guests down first.
 [group('Virtualization')]
 virtualization-disable:
     sudo vexctl set virtualization.enable false --rebuild

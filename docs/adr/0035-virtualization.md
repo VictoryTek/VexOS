@@ -26,4 +26,4 @@ vexos-nix had a virtualization feature toggle: libvirt with QEMU/KVM and the use
 
 ## Enforced by
 
-The `virtualization-*` checks evaluate it on a desktop and a headless server, and check that a desktop and a QEMU guest without it run no libvirt. `vm-virtualization` starts a UEFI guest with a TPM as the primary user, on the system and the session daemon, and switches the setting off and on. The `desktop-virtualization` fixture is a desktop with it. No test runs a guest operating system.
+The `virtualization-*` checks evaluate it on a desktop and a headless server, and check that a desktop and a QEMU guest without it run no libvirt. `vm-virtualization` starts a UEFI guest with a TPM as the primary user, on the system and the session daemon, and switches the setting off and on. The `desktop-virtualization` fixture is a desktop with it. No test runs a guest operating system or uses KVM acceleration: the guests are emulated.
