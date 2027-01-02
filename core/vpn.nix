@@ -53,6 +53,8 @@ let
 
         oifname "lo" accept
         meta nfproto ipv6 drop
+        # A lease server may sit in the tailnet's address range.
+        udp sport 68 udp dport 67 accept
         ${tailnetRule}
         ct direction reply accept
         oifname ${tunnels} accept
@@ -61,8 +63,6 @@ let
         meta skuid 0 ip daddr @pia_servers tcp dport { 443, 1337 } accept
         meta skuid 0 ip daddr @bootstrap udp dport 53 accept
         meta skuid 0 ip daddr @bootstrap tcp dport { 53, 443 } accept
-
-        udp sport 68 udp dport 67 accept
         ${lanRules}
       }
 

@@ -380,7 +380,7 @@ cmd_daemon() {
     candidates=$(regions_by_latency "$proto_key" | head -n 5)
     [ -n "$candidates" ] || { serverlist_renew; die "no PIA region reachable"; }
   else
-    [ -n "$(region_json "$region")" ] || serverlist_renew   # it may be newer than the cache
+    [ -n "$(region_json "$region")" ] || serverlist_renew   # newer than the cache
     [ -n "$(region_json "$region")" ] || die "unknown region '$region' (see: vexos-vpn regions)"
     candidates=$region   # an explicit choice is never silently swapped for another region
   fi
@@ -462,6 +462,7 @@ cmd_region() {
   if [ "$(id -u)" -ne 0 ]; then exec systemctl start "vexos-vpn-region@$id.service"; fi
   if [ "$id" != auto ]; then
     serverlist_ensure
+    [ -n "$(region_json "$id")" ] || serverlist_renew
     [ -n "$(region_json "$id")" ] || die "unknown region '$id' (see: vexos-vpn regions)"
   fi
   state_set region "$id"
