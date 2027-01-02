@@ -94,6 +94,7 @@ pkgs.testers.runNixOSTest (
         ];
       };
       specialisation.ntfy.configuration.vexos.services.ntfy.enable = true;
+      specialisation.scrutiny.configuration.vexos.services.scrutiny.enable = true;
       # A data disk that is not there.
       specialisation.kuma-no-disk.configuration = {
         vexos.services.uptime-kuma.enable = true;
@@ -773,6 +774,97 @@ pkgs.testers.runNixOSTest (
           server.succeed(ntfy_on)
           client.wait_until_succeeds(f"curl -sf --max-time 10 {ntfy}/v1/health", timeout=120)
           assert "disk-full" in messages(ntfy_password)
+
+      scrutiny_on = "/run/booted-system/specialisation/scrutiny/bin/switch-to-configuration test"
+      scrutiny = f"http://{address}:8078/api"
+      disk = "9a4d34b5-b2ee-51ef-8506-90eea09be417"
+
+      def send(path, body):
+          client.succeed(f"curl -sf --max-time 60 -H 'content-type: application/json' --data-binary {body} {scrutiny}/{path}")
+
+      def summary():
+          return json.loads(client.succeed(f"curl -sf --max-time 60 {scrutiny}/summary"))["data"]["summary"]
+
+      with subtest("Scrutiny is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat scrutiny.service influxdb2.service smartd.service")
+          server.fail("test -e /var/lib/private/scrutiny")
+          check_port_closed(8078)
+
+      with subtest("enabled: the web interface answers on the LAN, and InfluxDB only the machine"):
+          before = listeners()
+          server.succeed(scrutiny_on)
+          server.wait_for_unit("scrutiny.service")
+          client.wait_until_succeeds(f"curl -sf --max-time 10 {scrutiny}/health", timeout=300)
+          new = public_ports(listeners() - before)
+          assert new == {8078}, new
+          server.wait_for_unit("smartd.service")
+
+      with subtest("InfluxDB takes no password or token that every install has"):
+          def code(request):
+              return server.succeed(f"curl -s --max-time 30 -o /dev/null -w '%{{http_code}}' {request}")
+
+          assert code("-X POST -u admin:password12345 http://127.0.0.1:8086/api/v2/signin") == "401"
+          assert code("-H 'Authorization: Token scrutiny-default-admin-token' http://127.0.0.1:8086/api/v2/buckets") == "401"
+
+      with subtest("the collector runs, and a disk it reports is listed"):
+          # The first run comes by itself.
+          server.wait_until_succeeds("journalctl -u scrutiny-collector | grep 'Finished Scrutiny Collector'", timeout=300)
+          # The VM has no disk with SMART data: one is made up, as a collector sends it.
+          client.succeed(
+              "echo '" + json.dumps({"data": [{"scrutiny_uuid": disk, "wwn": "0x5000cca264eb01d7", "device_name": "sdz", "model_name": "Made up", "serial_number": "TEST1", "device_protocol": "ATA", "capacity": 1000}]}) + "' > register.json"
+          )
+          send("devices/register", "@register.json")
+          # Read a minute ago, by the server's clock: a result from its future is
+          # left out of the summary.
+          read_at = int(server.succeed("date +%s")) - 60
+          client.succeed(
+              f"${pkgs.jq}/bin/jq --argjson now {read_at} '.local_time.time_t = $now'"
+              " ${pkgs.scrutiny.src}/webapp/backend/pkg/models/testdata/smart-ata.json > smart.json"
+          )
+          send(f"device/{disk}/smart", "@smart.json")
+          listed = summary()[disk]
+          assert "smart" in listed, (listed, server.succeed("journalctl -u scrutiny --no-pager | grep -iE 'error|warn' | tail -20"))
+          assert listed["smart"]["temp"] > 0, listed
+
+      with subtest("the collector waits while a backup runs"):
+          # It stops Scrutiny, and starts it again only once it is ending, as a
+          # backup that was killed does.
+          sw = "/run/current-system/sw/bin"
+          server.succeed(
+              "systemd-run --collect --unit=vexos-backup --service-type=oneshot --no-block"
+              f" -p 'ExecStopPost={sw}/bash -c \"{sw}/sleep 45 && {sw}/systemctl start scrutiny.service\"'"
+              f" {sw}/bash -c '{sw}/systemctl stop scrutiny.service; exec {sw}/sleep 900'"
+          )
+          server.wait_until_fails("systemctl is-active scrutiny.service", timeout=60)
+          server.succeed("systemctl start --no-block scrutiny-collector.service && sleep 20")
+          state = server.succeed("systemctl show -p SubState --value scrutiny-collector.service").strip()
+          assert state == "start-pre", state
+          server.succeed("systemctl stop --no-block vexos-backup.service && sleep 35")
+          state = server.succeed("systemctl show -p SubState --value scrutiny-collector.service").strip()
+          assert state == "start-pre", state
+          server.wait_until_succeeds("systemctl show -p ActiveState --value scrutiny-collector.service | grep -x inactive", timeout=120)
+          server.succeed("systemctl show -p Result --value scrutiny-collector.service | grep -x success")
+
+      with subtest("the collector does not start Scrutiny while it is stopped, as in a backup"):
+          server.succeed("systemctl stop scrutiny.service influxdb2.service")
+          server.fail("timeout 120 systemctl start scrutiny-collector.service")
+          server.fail("systemctl is-active scrutiny.service")
+          server.fail("systemctl is-active influxdb2.service")
+          server.succeed("systemctl start scrutiny.service")
+
+      with subtest("disabled: no listener, closed port, data kept"):
+          server.succeed(off)
+          server.fail("systemctl cat scrutiny.service influxdb2.service smartd.service")
+          server.fail("ss -ltnH | grep -qE ':(8078|8086) '")
+          server.succeed("test -s /var/lib/private/scrutiny/scrutiny.db")
+          server.succeed("test -s /var/lib/influxdb2/influxd.bolt")
+          check_port_closed(8078)
+
+      with subtest("enabled again: the disk and its results are still there"):
+          server.succeed(scrutiny_on)
+          client.wait_until_succeeds(f"curl -sf --max-time 10 {scrutiny}/health", timeout=300)
+          assert summary()[disk]["smart"]["temp"] > 0, summary()
     '';
   }
 )

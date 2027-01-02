@@ -1052,6 +1052,17 @@
           "required": [],
           "type": "object"
         },
+        "scrutiny": {
+          "additionalProperties": false,
+          "properties": {
+            "enable": {
+              "description": "Run Scrutiny, a web interface for the health of the disks, on port 8078. It has no login: anyone on the network who opens the page sees the disks and their serial numbers, and can change the settings or remove a disk's history. It reads the disks daily as root, and turns smartd on.",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
         "unbound": {
           "additionalProperties": false,
           "properties": {
@@ -1423,6 +1434,7 @@
               "gdm-greeter-4",
               "gdm-greeter-5",
               "geoclue",
+              "influxdb2",
               "jellyfin",
               "messagebus",
               "nixbld1",

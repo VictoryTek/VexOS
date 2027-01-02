@@ -82,13 +82,17 @@ done < volumes
 
 Then archive, one each: every application's whole data directory, such as `/var/lib/joplin-server`, which also holds its database dumps and generated passwords; every other directory or single file in `mounts` that holds data or secrets; and `/etc/nixos`.
 
-A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have Jellyfin or ntfy, stop them and archive their directories:
+A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have Jellyfin, ntfy or Scrutiny, stop them and archive their directories:
 
 ```bash
 systemctl stop jellyfin
 archive jellyfin /var/lib/jellyfin
 systemctl stop ntfy-sh
 archive ntfy /var/lib/private/ntfy-sh
+# The collector's timer would start Scrutiny again.
+systemctl stop scrutiny-collector.timer scrutiny-collector scrutiny influxdb2
+archive scrutiny /var/lib/private/scrutiny
+archive influxdb2 /var/lib/influxdb2
 ```
 
 ```bash
@@ -118,6 +122,7 @@ Move the machine to VexOS. Before you enable a service or start a container, run
 | `/var/lib/dockhand` | The same path, nothing to copy. If you had set another directory, copy it there. |
 | Volume `uptime-kuma-data` | `/var/lib/uptime-kuma`, [below](#uptime-kuma) |
 | `/var/lib/private/ntfy-sh` | The same path, nothing to copy: users and messages are taken over. |
+| `/var/lib/private/scrutiny` and `/var/lib/influxdb2` | The same paths, nothing to copy: disks and results are taken over. |
 | Volume `mealie-data` | No service yet ([#38](https://github.com/VictoryTek/VexOS/issues/38)). Keep the volume and its archive until the service arrives. |
 | Volume `maintainerr-data` | Undecided ([#8](https://github.com/VictoryTek/VexOS/issues/8)). Keep the volume and its archive. |
 | Volumes `portainer-data`, `arcane-data` and `homepage-config` | Services VexOS drops. Keep the archive if you want the settings. |
@@ -196,9 +201,9 @@ For each service: log in, open something you know is there, write something, reb
 
 **Go back to vexos-nix.** The old containers start by themselves when the old system boots, so put the data right first, on VexOS. Docker's volumes are as you left them. Bind mounts are shared by both systems, and a database or an application that a newer version has upgraded may not start on the old one.
 
-1. In a root shell, stop every container and service: `systemctl stop 'podman-*.service' uptime-kuma.service jellyfin.service`, then `podman stop --all`. `podman ps -q` must print nothing.
+1. In a root shell, stop every container and service: `systemctl stop 'podman-*.service' uptime-kuma.service jellyfin.service ntfy-sh.service scrutiny-collector.timer scrutiny-collector.service scrutiny.service influxdb2.service`, then `podman stop --all`. `podman ps -q` must print nothing.
 2. Keep what was made on VexOS, which the Docker volumes do not have. In a new directory, define `archive` as in [section 2](#2-stop-and-back-up) and use it on each `/var/lib/<service>`, on each bind-mounted directory or file that ran on VexOS, and on each Podman volume (`podman volume inspect --format '{{.Mountpoint}} {{.Options}}' NAME`). Where the options name a share or another disk, archive the data there instead: the mountpoint may be empty while nothing uses it. Go on only when nothing says `FAILED`.
-3. Put the old data back into each of those bind mounts, and into `/var/lib/jellyfin` if you archived it, from the archives made on vexos-nix. Leave alone a library you did not archive. A directory is emptied but kept, because it may be a mount point:
+3. Put the old data back into each of those bind mounts, and into `/var/lib/jellyfin`, `/var/lib/private/ntfy-sh`, `/var/lib/private/scrutiny` and `/var/lib/influxdb2` if you archived them, from the archives made on vexos-nix. Leave alone a library you did not archive. A directory is emptied but kept, because it may be a mount point:
 
    ```bash
    cd /root/docker-migration
