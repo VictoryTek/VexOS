@@ -617,6 +617,12 @@ in
         description = "Run Pi-hole, a DNS server that blocks ads and trackers, on port 53, with a web interface on port 8053. Not together with AdGuard Home. The password is made at the first start: `sudo cat /var/lib/pihole/web-password.env`. It answers this machine and private network addresses. It asks Unbound when that is enabled, and Quad9 otherwise. Its settings come from VexOS and cannot be changed in the interface; lists and domains can. This machine and the others keep their DNS settings until you point them here (docs/dns.md).";
       };
 
+      scrutiny.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run Scrutiny, a web interface for the health of the disks, on port 8078. It has no login: anyone on the network who opens the page sees the disks and their serial numbers, and can change the settings or remove a disk's history. It reads the disks daily as root, and turns smartd on.";
+      };
+
       unbound.enable = mkOption {
         type = types.bool;
         default = false;

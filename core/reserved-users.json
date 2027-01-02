@@ -10,6 +10,7 @@
   "gdm-greeter-4",
   "gdm-greeter-5",
   "geoclue",
+  "influxdb2",
   "jellyfin",
   "messagebus",
   "nixbld1",

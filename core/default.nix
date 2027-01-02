@@ -42,6 +42,7 @@
     ./services/nginx-proxy-manager.nix
     ./services/ntfy.nix
     ./services/pihole.nix
+    ./services/scrutiny.nix
     ./services/unbound.nix
     ./services/uptime-kuma.nix
     ./system.nix

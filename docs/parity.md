@@ -190,7 +190,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Netdata | `server/netdata.nix` | Drop | Dropped | Same. |
 | Beszel | `server/beszel.nix`, `just beszel` | Keep | Pending [#34](https://github.com/VictoryTek/VexOS/issues/34) | |
 | Uptime Kuma | `server/uptime-kuma.nix` | Keep | Delivered | [`vexos.services.uptime-kuma.enable`](../core/services/uptime-kuma.nix): port 3001, run by the NixOS module; the first visitor creates the administrator. `vm-services` tests it. |
-| Scrutiny (disk health) | `server/scrutiny.nix` | Keep | Pending [#34](https://github.com/VictoryTek/VexOS/issues/34) | |
+| Scrutiny (disk health) | `server/scrutiny.nix` | Keep | Delivered | [`vexos.services.scrutiny.enable`](../core/services/scrutiny.nix): port 8078, no login, run by the NixOS module; InfluxDB answers only the machine, with secrets made on it, and smartd is always on with it. `vm-services` tests it with a made-up disk; [real disks need hardware](https://github.com/VictoryTek/VexOS/issues/42). |
 | Fluent Bit | `server/fluent-bit.nix` | Drop | Dropped | Depends on a missing Loki module. |
 
 ### Binary cache
