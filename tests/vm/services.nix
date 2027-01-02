@@ -814,12 +814,17 @@ pkgs.testers.runNixOSTest (
               "echo '" + json.dumps({"data": [{"scrutiny_uuid": disk, "wwn": "0x5000cca264eb01d7", "device_name": "sdz", "model_name": "Made up", "serial_number": "TEST1", "device_protocol": "ATA", "capacity": 1000}]}) + "' > register.json"
           )
           send("devices/register", "@register.json")
+          # Read a minute ago, by the server's clock: a result from its future is
+          # left out of the summary.
+          read_at = int(server.succeed("date +%s")) - 60
           client.succeed(
-              "${pkgs.jq}/bin/jq --argjson now $(date +%s) '.local_time.time_t = $now'"
+              f"${pkgs.jq}/bin/jq --argjson now {read_at} '.local_time.time_t = $now'"
               " ${pkgs.scrutiny.src}/webapp/backend/pkg/models/testdata/smart-ata.json > smart.json"
           )
           send(f"device/{disk}/smart", "@smart.json")
-          assert summary()[disk]["smart"]["temp"] > 0, summary()
+          listed = summary()[disk]
+          assert "smart" in listed, (listed, server.succeed("journalctl -u scrutiny --no-pager | grep -iE 'error|warn' | tail -20"))
+          assert listed["smart"]["temp"] > 0, listed
 
       with subtest("the collector does not start Scrutiny while it is stopped, as in a backup"):
           server.succeed("systemctl stop scrutiny.service influxdb2.service")
