@@ -25,6 +25,9 @@ let
     ${lib.getExe pkgs.jq} -n --arg hash "$hash" '{
       schema_version: ${toString config.services.adguardhome.package.schema_version},
       users: [{ name: "admin", password: $hash }],
+      # The default, 20 queries a second for a whole LAN, drops the rest. Only
+      # private addresses are answered.
+      dns: { ratelimit: 0 },
       filters: [{
         enabled: true,
         id: 1,

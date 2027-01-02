@@ -632,6 +632,7 @@ pkgs.testers.runNixOSTest (
           assert json.loads(control(password, "status"))["running"]
           upstreams = json.loads(control(password, "dns_info"))["upstream_dns"]
           assert upstreams == ["https://dns10.quad9.net/dns-query"], upstreams
+          assert json.loads(control(password, "dns_info"))["ratelimit"] == 0
           server.succeed(off)
 
       with subtest("port 53 is taken: AdGuard Home does not serve, and says why"):
