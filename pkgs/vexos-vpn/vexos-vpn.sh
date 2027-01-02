@@ -74,7 +74,7 @@ ks_sync() {
   ks_active || return 0
   [ -s "$STATE_DIR/serverlist.json" ] || { log "kill switch: no cached server list yet"; return 0; }
   local ips
-  ips=$(jq -r '[.regions[].servers | (.meta, .wg, .ovpnudp, .ovpntcp) // [] | .[].ip] | unique | join(", ")' \
+  ips=$(jq -r '[.regions[].servers | (.meta, .wg, .ovpnudp) // [] | .[].ip] | unique | join(", ")' \
         "$STATE_DIR/serverlist.json")
   [ -n "$ips" ] || return 0
   nft -f - <<EOF
@@ -129,6 +129,10 @@ serverlist_ensure() {
   serverlist_fetch || die "could not fetch the PIA server list"
 }
 
+# After a failed connect: PIA may have moved its servers, and the next attempt
+# should not dial the cached addresses again.
+serverlist_renew() { serverlist_fetch || log "server list refresh failed (keeping cached copy)"; }
+
 region_json() { jq -c --arg id "$1" '.regions[] | select(.id == $id)' "$STATE_DIR/serverlist.json"; }
 
 # Print usable region ids ordered by TCP connect time to their meta server.
@@ -141,7 +145,7 @@ regions_by_latency() {
   # (TLS port, plain HTTP request) — only time_connect matters.
   while read -r id ip; do
     (
-      t=$(curl -s -o /dev/null --connect-timeout "$LATENCY_TIMEOUT" -w '%{time_connect}' "http://$ip:443" 2>/dev/null || true)
+      t=$(curl -s -o /dev/null --connect-timeout "$LATENCY_TIMEOUT" --max-time "$LATENCY_TIMEOUT" -w '%{time_connect}' "http://$ip:443" 2>/dev/null || true)
       if [ -n "$t" ] && [ "$t" != "0.000000" ]; then echo "$t $id"; fi
     ) &
   done < <(jq -r --arg p "$proto_key" '.regions[]
@@ -185,18 +189,20 @@ token_get() {  # $1 = meta cn, $2 = meta ip
 }
 
 # ── Routing / DNS (identical for both protocols) ─────────────────────────────
+# Called where `set -e` is off (a connect on the left of `&&`), so each step
+# returns its own failure: a tunnel without its routes or DNS is not connected.
 routing_up() {  # $1 = interface
-  ip -4 route replace default dev "$1" table "$TABLE"
+  ip -4 route replace default dev "$1" table "$TABLE" || return 1
   ip -4 rule del pref 5280 2>/dev/null || true
   ip -4 rule del pref 5290 2>/dev/null || true
   # LAN / directly-connected routes in main win (NAS, router, DHCP).
-  ip -4 rule add pref 5280 table main suppress_prefixlength 0
+  ip -4 rule add pref 5280 table main suppress_prefixlength 0 || return 1
   # Everything else that is not the tunnel's own encrypted traffic → tunnel.
   # Prefs sit after Tailscale's 5210–5270 so tailnet routes (table 52) still win.
-  ip -4 rule add pref 5290 not fwmark "$FWMARK" table "$TABLE"
-  resolvectl dns "$1" "$PIA_DNS"
-  resolvectl domain "$1" '~.'
-  resolvectl default-route "$1" yes
+  ip -4 rule add pref 5290 not fwmark "$FWMARK" table "$TABLE" || return 1
+  resolvectl dns "$1" "$PIA_DNS" || return 1
+  resolvectl domain "$1" '~.' || return 1
+  resolvectl default-route "$1" yes || return 1
   # While the tunnel is up, no DNS may leave by any other interface — even
   # with the kill switch off (otherwise resolved would also query the
   # router's resolver in parallel).
@@ -256,7 +262,7 @@ wg_connect() {  # $1 = region json
      peer "$server_key" endpoint "$ip:$server_port" allowed-ips 0.0.0.0/0 persistent-keepalive 25
   ip -4 address add "$peer_ip/32" dev "$WG_IF"
   ip link set mtu 1420 up dev "$WG_IF"
-  routing_up "$WG_IF"
+  routing_up "$WG_IF" || return 1
   # Send one packet into the tunnel so WireGuard initiates the handshake now.
   dig +time=2 +tries=1 @"$PIA_DNS" privateinternetaccess.com >/dev/null 2>&1 || true
 
@@ -332,7 +338,7 @@ EOF
   # because a reconnect re-creates its socket and must set SO_MARK again, which
   # needs CAP_NET_ADMIN; unmarked packets would be dropped by the kill switch.)
   rm -f "$RUN_DIR/ovpn-auth"
-  routing_up "$OVPN_IF"
+  routing_up "$OVPN_IF" || return 1
   status_write server_cn="$cn" endpoint_ip="$ip" interface="$OVPN_IF"
 }
 
@@ -372,7 +378,7 @@ cmd_daemon() {
   serverlist_ensure
   if [ "$region" = auto ]; then
     candidates=$(regions_by_latency "$proto_key" | head -n 5)
-    [ -n "$candidates" ] || die "no PIA region reachable"
+    [ -n "$candidates" ] || { serverlist_renew; die "no PIA region reachable"; }
   else
     [ -n "$(region_json "$region")" ] || die "unknown region '$region' (see: vexos-vpn regions)"
     candidates=$region   # an explicit choice is never silently swapped for another region
@@ -386,7 +392,7 @@ cmd_daemon() {
     [ -n "$connected" ] && break
     teardown
   done
-  [ -n "$connected" ] || die "could not connect to any candidate region (see: journalctl -u vexos-vpn)"
+  [ -n "$connected" ] || { serverlist_renew; die "could not connect to any candidate region (see: journalctl -u vexos-vpn)"; }
   status_write state=connected since="$(date -Iseconds)" last_error=""
   log "connected"
 

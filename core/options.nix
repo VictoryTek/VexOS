@@ -257,7 +257,7 @@ in
             "always"
           ];
           default = "manual";
-          description = "Kill switch, which blocks internet traffic outside the tunnel. `manual` starts off at boot and the primary user turns it on and off. `always` is on before the network comes up, and turning it off asks for a password and lasts until the next boot. `off` installs none. A rebuild that must download something fails while it blocks and the VPN is down.";
+          description = "Kill switch, which blocks internet traffic outside the tunnel. `manual` starts off at boot and the primary user turns it on and off. `always` is on before the network comes up, and turning it off asks for a password and lasts until the next boot, rebuild or NetworkManager restart. `off` installs none. A rebuild that must download something fails while it blocks and the VPN is down.";
         };
 
         allowLan = mkOption {

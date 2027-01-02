@@ -176,6 +176,23 @@ pkgs.testers.runNixOSTest {
           user("vexos-vpn region test")
           connected()
 
+      with subtest("a tunnel whose routes cannot be set up is not connected"):
+          user("vexos-vpn down")
+          # Adding a rule that exists fails. The daemon deletes one rule of the
+          # priority twice before it adds its own, which these two absorb.
+          machine.succeed(
+              "ip rule add pref 5290 from 192.0.2.1 table main",
+              "ip rule add pref 5290 from 192.0.2.2 table main",
+              "ip rule add pref 5290 not fwmark 0x5650 table 22096",
+          )
+          user("vexos-vpn up")
+          machine.wait_until_succeeds(
+              "journalctl -u vexos-vpn | grep 'could not connect'", timeout=60
+          )
+          machine.fail("vexos-vpn status --json | jq -e '.state == \"connected\"'")
+          # The failed attempt cleared the rules, so the retry succeeds.
+          connected()
+
       with subtest("containers go through the tunnel too"):
           machine.succeed(
               "ip netns add box",

@@ -134,6 +134,8 @@ in
           # Retries for as long as it is meant to be up: no network joined yet,
           # or PIA unreachable.
           unitConfig.StartLimitIntervalSec = 0;
+          # The daemon reads its settings once.
+          restartTriggers = [ config.environment.etc."vexos-vpn/config".source ];
           serviceConfig = {
             ExecStart = "${vpn}/bin/vexos-vpn daemon";
             ExecStopPost = "${vpn}/bin/vexos-vpn teardown";
@@ -174,7 +176,7 @@ in
             }
             if (unit === "vexos-killswitch.service") {
               if (verb === "start") { return polkit.Result.YES; }
-              if (verb === "stop") { return polkit.Result.${if always then "AUTH_ADMIN_KEEP" else "YES"}; }
+              if (verb === "stop") { return polkit.Result.${if always then "AUTH_ADMIN" else "YES"}; }
             }
             return polkit.Result.NOT_HANDLED;
           });
