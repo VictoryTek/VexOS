@@ -85,6 +85,16 @@ development-enable:
 development-disable:
     sudo vexctl set development.enable false --rebuild
 
+# Turn virtual machines on (libvirt, QEMU/KVM) and apply it.
+[group('Virtualization')]
+virtualization-enable:
+    sudo vexctl set virtualization.enable true --rebuild
+
+# Turn virtual machines off and apply it.
+[group('Virtualization')]
+virtualization-disable:
+    sudo vexctl set virtualization.enable false --rebuild
+
 # Make this machine's secrets key and print the public part to encrypt secrets for.
 [group('Services')]
 secrets-init:

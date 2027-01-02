@@ -40,6 +40,7 @@
     ./services/uptime-kuma.nix
     ./system.nix
     ./users.nix
+    ./virtualization.nix
     ./vex.nix
     ./zfs.nix
     ./gpu/base.nix

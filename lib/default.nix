@@ -531,6 +531,79 @@ let
       ))
     ];
 
+  # The virtualization feature: a libvirt host only where asked for, and never
+  # on a plain desktop or a QEMU guest (docs/adr/0035-virtualization.md).
+  virtualizationChecks =
+    let
+      system =
+        state:
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState (state.role or "desktop") // state;
+        }).config;
+      failed =
+        { state, on }:
+        let
+          c = system (lib.recursiveUpdate (lib.optionalAttrs on { virtualization.enable = true; }) state);
+          groups = c.users.users.${c.vexos.user.name}.extraGroups;
+          wanted = [
+            {
+              ok = c.virtualisation.libvirtd.enable == on;
+              what = "libvirtd is ${if on then "off" else "on"}";
+            }
+            {
+              ok = lib.elem "libvirtd" groups == on;
+              what = "the primary user is ${if on then "not " else ""}in the libvirtd group";
+            }
+            {
+              ok = !on || !c.systemd.services.virtchd.enable;
+              what = "the Cloud Hypervisor daemon is not masked";
+            }
+            {
+              ok = !c.virtualisation.virtualbox.host.enable && !c.virtualisation.xen.enable;
+              what = "another hypervisor is enabled";
+            }
+          ];
+          wrong = map (w: w.what) (lib.filter (w: !w.ok) wanted);
+        in
+        # Fails on a system that does not build.
+        builtins.seq c.system.build.toplevel.drvPath wrong;
+      check =
+        name: case:
+        let
+          wrong = failed case;
+        in
+        lib.nameValuePair "virtualization-${name}" (
+          if wrong == [ ] then
+            nixpkgs.legacyPackages.x86_64-linux.runCommand "virtualization-${name}" { } "touch $out"
+          else
+            throw "virtualization, ${name}: ${lib.concatStringsSep ", " wrong}"
+        );
+    in
+    lib.listToAttrs (
+      lib.mapAttrsToList check {
+        desktop = {
+          state = { };
+          on = true;
+        };
+        headless = {
+          state = {
+            role = "server";
+            display = false;
+          };
+          on = true;
+        };
+        off-desktop = {
+          state = { };
+          on = false;
+        };
+        off-qemu-guest = {
+          state.platform = "qemu";
+          on = false;
+        };
+      }
+    );
+
   # Every service builds next to a desktop session, which configures some of the
   # same daemons, such as Samba for the file manager.
   serviceDisplayChecks =
@@ -856,6 +929,7 @@ in
     gliffUnlockChecks
     gamingChecks
     developmentChecks
+    virtualizationChecks
     shareGidChecks
     secretPathChecks
     serviceMountChecks
