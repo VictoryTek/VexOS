@@ -76,9 +76,12 @@ in
     # for the other. The module's `wants` would also start the stopped Scrutiny.
     systemd.services.scrutiny-collector = {
       wants = lib.mkForce [ ];
+      # A disk that never answers would otherwise hold the backup back for good.
+      serviceConfig.TimeoutStartSec = "12h";
       before = [ "vexos-backup.service" ];
       preStart = lib.mkBefore ''
-        while [ "$(${config.systemd.package}/bin/systemctl is-active vexos-backup.service)" = activating ]; do
+        # A backup that was killed starts Scrutiny again while it is deactivating.
+        while [[ "$(${config.systemd.package}/bin/systemctl is-active vexos-backup.service)" =~ ^(de)?activating$ ]]; do
           ${pkgs.coreutils}/bin/sleep 30
         done
       '';

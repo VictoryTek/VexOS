@@ -828,11 +828,21 @@ pkgs.testers.runNixOSTest (
           assert listed["smart"]["temp"] > 0, listed
 
       with subtest("the collector waits while a backup runs"):
-          server.succeed("systemd-run --collect --unit=vexos-backup --service-type=oneshot --no-block sleep 900")
+          # It stops Scrutiny, and starts it again only once it is ending, as a
+          # backup that was killed does.
+          sw = "/run/current-system/sw/bin"
+          server.succeed(
+              "systemd-run --collect --unit=vexos-backup --service-type=oneshot --no-block"
+              f" -p 'ExecStopPost={sw}/bash -c \"{sw}/sleep 45 && {sw}/systemctl start scrutiny.service\"'"
+              f" {sw}/bash -c '{sw}/systemctl stop scrutiny.service; exec {sw}/sleep 900'"
+          )
+          server.wait_until_fails("systemctl is-active scrutiny.service", timeout=60)
           server.succeed("systemctl start --no-block scrutiny-collector.service && sleep 20")
           state = server.succeed("systemctl show -p SubState --value scrutiny-collector.service").strip()
           assert state == "start-pre", state
-          server.succeed("systemctl stop vexos-backup.service")
+          server.succeed("systemctl stop --no-block vexos-backup.service && sleep 35")
+          state = server.succeed("systemctl show -p SubState --value scrutiny-collector.service").strip()
+          assert state == "start-pre", state
           server.wait_until_succeeds("systemctl show -p ActiveState --value scrutiny-collector.service | grep -x inactive", timeout=120)
           server.succeed("systemctl show -p Result --value scrutiny-collector.service | grep -x success")
 
