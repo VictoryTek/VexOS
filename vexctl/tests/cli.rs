@@ -177,7 +177,7 @@ fn a_setting_nix_refuses_writes_nothing() {
     let gids = shares(r#"{"type":"nfs","server":"b","export":"/y","mountPoint":"/mnt/y","gid":2}"#);
     for (key, value, says) in [
         ("display", "false", "need a display"),
-        ("flatpak.enable", "false", "turn print3d.enable off"),
+        ("flatpak.enable", "false", "needs flatpak.enable on"),
         ("locale", "de_DE", "glibc supports"),
         ("locale", "en_US.utf8", "glibc supports"),
         ("user.name", "root", "NixOS account"),
@@ -2377,4 +2377,17 @@ fn mergerfs_parity_work_needs_every_disk_mounted() {
     assert!(!m.path("recovering").exists());
     assert!(m.calls().contains("snapraid --force-full sync"));
     assert!(m.calls().contains("snapraid fix -d d1"));
+}
+
+#[test]
+fn printing_is_refused_while_flatpak_is_off() {
+    let (_d, f) = fixture();
+    let o = vexctl(&f, &["set", "flatpak.enable", "false"]);
+    assert_eq!(o.status.code(), Some(0), "set flatpak.enable");
+    let before = fs::read(&f).unwrap();
+    let o = vexctl(&f, &["set", "print3d.enable", "true", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    let errors = json_out(&o)["errors"].to_string();
+    assert!(errors.contains("needs flatpak.enable on"), "{errors}");
+    assert_eq!(fs::read(&f).unwrap(), before);
 }

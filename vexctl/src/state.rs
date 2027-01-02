@@ -97,7 +97,7 @@ fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
             Some("the desktop and htpc roles, gaming and 3D printing need a display")
         }
         ("/flatpak/enable", Value::Bool(false)) => {
-            Some("3D printing installs Flatpak applications; turn print3d.enable off first")
+            Some("3D printing installs Flatpak applications and needs flatpak.enable on")
         }
         ("/locale", _) => {
             Some("not a locale glibc supports in UTF-8; give its full name, such as de_DE.UTF-8")
