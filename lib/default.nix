@@ -750,25 +750,43 @@ let
       }
     );
 
+  # Every service at once, as far as they allow it: the two ad blockers both
+  # serve DNS on port 53, so there is a set with each.
+  serviceSets =
+    let
+      catalog =
+        lib.attrNames
+          (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos.services;
+    in
+    map
+      (
+        without:
+        lib.genAttrs (lib.remove without catalog) (_: {
+          enable = true;
+        })
+      )
+      [
+        "pihole"
+        "adguard"
+      ];
+
   # Every service builds next to a desktop session, which configures some of the
   # same daemons, such as Samba for the file manager.
   serviceDisplayChecks =
     let
-      options = (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos;
-      system = mkVexosSystem {
-        hardware = ../tests/stub-hardware.nix;
-        state = minimalState "server" // {
-          services = lib.mapAttrs (_: _: { enable = true; }) options.services;
-        };
-      };
+      build =
+        services:
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState "server" // {
+            inherit services;
+          };
+        }).config.system.build.toplevel.drvPath;
     in
     {
-      services-display =
-        builtins.seq system.config.system.build.toplevel.drvPath
-          nixpkgs.legacyPackages.x86_64-linux.runCommand
-          "services-display"
-          { }
-          "touch $out";
+      services-display = builtins.deepSeq (map build serviceSets) (
+        nixpkgs.legacyPackages.x86_64-linux.runCommand "services-display" { } "touch $out"
+      );
     };
 
   # A share gid NixOS already uses goes to the group that owns it, and only a
@@ -837,37 +855,36 @@ let
   # (core/service-mounts.nix).
   serviceMountChecks =
     let
-      catalog =
-        lib.attrNames
-          (lib.evalModules { modules = [ ../core/options.nix ]; }).options.vexos.services;
-      system =
-        extraModules:
+      systemWith =
+        services: extraModules:
         (mkVexosSystem {
           hardware = ../tests/stub-hardware.nix;
           state = minimalState "server" // {
-            services = lib.genAttrs catalog (_: {
-              enable = true;
-            });
+            inherit services;
           };
           inherit extraModules;
         }).config;
-      data = lib.attrValues (system [ ]).programs.vexosBackup.services;
+      system = systemWith (lib.head serviceSets);
       # A disk below each data directory.
       below = path: "${path}/disk";
-      c = system [
-        {
-          fileSystems = lib.listToAttrs (
-            map (path: {
-              name = below path;
-              value = {
-                device = "none";
-                fsType = "tmpfs";
-              };
-            }) (lib.concatMap (s: s.paths) data)
-          );
-        }
-      ];
-      unordered =
+      unorderedIn =
+        services:
+        let
+          data = lib.attrValues (systemWith services [ ]).programs.vexosBackup.services;
+          c = systemWith services [
+            {
+              fileSystems = lib.listToAttrs (
+                map (path: {
+                  name = below path;
+                  value = {
+                    device = "none";
+                    fsType = "tmpfs";
+                  };
+                }) (lib.concatMap (s: s.paths) data)
+              );
+            }
+          ];
+        in
         lib.filter
           (
             { unit, path }:
@@ -886,6 +903,7 @@ let
               }
             ) data
           );
+      unordered = lib.concatMap unorderedIn serviceSets;
       # A media mount is refused unless it is on a declared mount other than `/`.
       refuses =
         path:

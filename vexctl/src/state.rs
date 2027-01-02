@@ -99,6 +99,9 @@ fn rule(path: &str, value: &Value, negated: bool) -> Option<&'static str> {
         ("/flatpak/enable", Value::Bool(false)) => {
             Some("3D printing installs Flatpak applications and needs flatpak.enable on")
         }
+        ("/services/pihole/enable", Value::Bool(true)) => {
+            Some("Pi-hole and AdGuard Home both serve DNS on port 53; enable one")
+        }
         ("/locale", _) => {
             Some("not a locale glibc supports in UTF-8; give its full name, such as de_DE.UTF-8")
         }

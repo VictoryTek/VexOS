@@ -168,7 +168,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Item | Predecessor source | Decision | Status | VexOS behaviour or remaining work |
 |---|---|---|---|---|
 | AdGuard Home | `server/adguard.nix` | Keep | Delivered | [`vexos.services.adguard.enable`](../core/services/adguard.nix): DNS on 53 for the LAN (vexos-nix listened on loopback until told otherwise), web interface on 3080 with a generated password ([DNS](dns.md)). `vm-services` tests it. |
-| Pi-hole | `server/pihole.nix` | Keep | Pending [#33](https://github.com/VictoryTek/VexOS/issues/33) | One of two planned ad blockers. |
+| Pi-hole | `server/pihole.nix` | Keep | Delivered | [`vexos.services.pihole.enable`](../core/services/pihole.nix): DNS on 53 for private networks, web interface on 8053 with a generated password, run by the NixOS modules; no container backend ([DNS](dns.md)). `vm-services` tests it. |
 | Unbound | `server/unbound.nix` | Keep | Delivered | [`vexos.services.unbound.enable`](../core/services/unbound.nix): port 5335, upstream resolver for either, answers private networks only ([DNS](dns.md)). `vm-services` tests it. |
 
 ### Container runtime and UI

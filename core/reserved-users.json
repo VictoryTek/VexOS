@@ -48,6 +48,7 @@
   "nm-openvpn",
   "nobody",
   "nscd",
+  "pihole",
   "polkituser",
   "qemu-libvirtd",
   "root",
