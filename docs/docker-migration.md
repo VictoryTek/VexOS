@@ -115,6 +115,7 @@ Move the machine to VexOS. Before you enable a service or start a container, run
 | Volumes `npm-data` and `npm-letsencrypt` | `/var/lib/nginx-proxy-manager/data` and `letsencrypt`, below |
 | `/var/lib/dockhand` | The same path, nothing to copy. If you had set another directory, copy it there. |
 | Volume `uptime-kuma-data` | `/var/lib/uptime-kuma`, [below](#uptime-kuma) |
+| `/var/lib/private/ntfy-sh` | The same path, nothing to copy: users and messages are taken over. |
 | Volume `mealie-data` | No service yet ([#38](https://github.com/VictoryTek/VexOS/issues/38)). Keep the volume and its archive until the service arrives. |
 | Volume `maintainerr-data` | Undecided ([#8](https://github.com/VictoryTek/VexOS/issues/8)). Keep the volume and its archive. |
 | Volumes `portainer-data`, `arcane-data` and `homepage-config` | Services VexOS drops. Keep the archive if you want the settings. |

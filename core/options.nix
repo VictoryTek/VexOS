@@ -605,6 +605,12 @@ in
         description = "Run Nginx Proxy Manager, a reverse proxy with a web interface, on ports 80 and 443, with the interface on port 81. It has no login at first: until you create the administrator on port 81, anyone on the network who opens the page can create it and take over the proxy. The proxy can forward to any service on the machine, including one that listens only on the machine itself. The port of a stream stays closed until you open it in the firewall. It also uses port 3000, which the firewall keeps closed.";
       };
 
+      ntfy.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run ntfy, a server for push notifications to phones and other programs, on port 2586. Publishing and subscribing need a login: admin with a password made at the first start, `sudo cat /var/lib/private/ntfy-sh/initial-password`. Add users and tokens with `sudo ntfy user` and `sudo ntfy token`. It speaks plain HTTP: put a reverse proxy with HTTPS in front of it before using it from outside your network. The iPhone app gets its messages late, as nothing is relayed through ntfy.sh.";
+      };
+
       pihole.enable = mkOption {
         type = types.bool;
         default = false;
