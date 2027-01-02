@@ -49,6 +49,7 @@
   "nobody",
   "nscd",
   "polkituser",
+  "qemu-libvirtd",
   "root",
   "rpc",
   "rtkit",

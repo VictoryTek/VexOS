@@ -203,6 +203,12 @@ in
       description = "Development tools: Python with uv and ruff, Node, Bun, pnpm, TypeScript, Go, Rust through rustup, gcc, make, gh, nil, Docker Compose on Podman, and the Claude Code, Codex, opencode, PhotoCraft and SolidCraft command-line tools. A machine with a display also gets VSCodium, T3 Code, ChatGPT and opencode desktop, and from Flatpak GitHub Desktop Plus and Craft Anything (neither while `flatpak.enable` is off). Claude Code and ChatGPT are unfree. Turning it off, with `flatpak.enable` still on, uninstalls those two Flatpak apps.";
     };
 
+    virtualization.enable = mkOption {
+      type = types.bool;
+      default = false;
+      description = "Run virtual machines on this one: libvirt with QEMU/KVM and an emulated TPM, on any role. The primary user joins the `libvirtd` group and manages the system's machines with no password, which amounts to root: a machine definition can hand a guest any disk or file of the host. Shut your guests down before turning it off; /var/lib/libvirt is kept.";
+    };
+
     gliff.enable = mkOption {
       type = types.bool;
       default = true;

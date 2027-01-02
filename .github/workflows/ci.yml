@@ -124,6 +124,7 @@ jobs:
           - checks.x86_64-linux.vm-htpc
           - checks.x86_64-linux.vm-gaming
           - checks.x86_64-linux.vm-development
+          - checks.x86_64-linux.vm-virtualization
           - checks.x86_64-linux.vm-server
           - checks.x86_64-linux.vm-services
           - checks.x86_64-linux.vm-recovery

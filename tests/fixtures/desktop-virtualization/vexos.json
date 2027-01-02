@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-virtualization",
+  "role": "desktop",
+  "gpu": "amd",
+  "platform": "metal",
+  "virtualization": { "enable": true },
+  "user": { "name": "vex" }
+}

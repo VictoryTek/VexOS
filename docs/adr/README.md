@@ -43,6 +43,7 @@ A proposal can describe code that ships today. See the [parity inventory](../par
 - [0032. NAS sync jobs](0032-nas-sync-jobs.md) (accepted)
 - [0033. Gaming as one setting](0033-gaming.md) (accepted)
 - [0034. Development as one setting](0034-development.md) (accepted)
+- [0035. Virtualization as one setting](0035-virtualization.md) (accepted)
 
 ## Template
 

@@ -146,7 +146,7 @@ The [GNOME baseline](adr/0023-gnome-desktop-baseline.md) and [package policies](
 | AI assistant (Claude Code taught VexOS, deny policy, diagnose) | `ai.nix`, `vexos-ai` input, `just agent`, `just diagnose`, `just ai-pick`, `just ai-crash-mute` | Keep | Pending [#93](https://github.com/VictoryTek/VexOS/issues/93) | |
 | Agent skills install | `agent-skills.nix`, `skills` input | Keep | Pending [#94](https://github.com/VictoryTek/VexOS/issues/94) | Installation from the separate skills project needs a source decision. |
 | 3D printing (Blender, OrcaSlicer, SolidCraft) | `3d-print.nix` | Keep | Pending [#95](https://github.com/VictoryTek/VexOS/issues/95) | |
-| Virtualization (libvirtd, QEMU/KVM) | `virtualization.nix` | Keep | Pending [#96](https://github.com/VictoryTek/VexOS/issues/96) | |
+| Virtualization (libvirtd, QEMU/KVM) | `virtualization.nix` | Keep | Delivered | [`vexos.virtualization.enable`](../core/virtualization.nix) and `vex virtualization-enable` ([ADR 0035](adr/0035-virtualization.md)). The workarounds for the libvirtd sockets and the insecure Cloud Hypervisor are not carried over. `vm-virtualization` tests it. |
 | Kiji privacy proxy | `pkgs/kiji-proxy`, `server/kiji-proxy.nix` | Keep | Pending [#97](https://github.com/VictoryTek/VexOS/issues/97) | |
 | yt-dlp with Node JS runtime | `pkgs/default.nix` overlay | Keep | Pending [#98](https://github.com/VictoryTek/VexOS/issues/98) | |
 
