@@ -1396,6 +1396,7 @@
               "systemd-oom",
               "systemd-resolve",
               "systemd-timesync",
+              "unbound",
               "wpa_supplicant"
             ]
           },
