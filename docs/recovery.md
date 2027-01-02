@@ -8,6 +8,7 @@ The data of the services is backed up with [restic](https://restic.net). This pa
 | Dockhand | `/var/lib/dockhand` | The containers' volumes elsewhere |
 | Jellyfin | `/var/lib/jellyfin`: accounts, libraries, watch state, metadata | Media, the cache |
 | Nginx Proxy Manager | `/var/lib/nginx-proxy-manager`: hosts and certificates | |
+| Unbound | Only its DNSSEC root key | |
 | Uptime Kuma | Its database and settings | |
 
 ## Turn backups on

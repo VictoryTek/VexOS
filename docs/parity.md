@@ -169,7 +169,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 |---|---|---|---|---|
 | AdGuard Home | `server/adguard.nix` | Keep | Pending [#33](https://github.com/VictoryTek/VexOS/issues/33) | One of two planned ad blockers. |
 | Pi-hole | `server/pihole.nix` | Keep | Pending [#33](https://github.com/VictoryTek/VexOS/issues/33) | One of two planned ad blockers. |
-| Unbound | `server/unbound.nix` | Keep | Pending [#33](https://github.com/VictoryTek/VexOS/issues/33) | Upstream resolver for either. |
+| Unbound | `server/unbound.nix` | Keep | Delivered | [`vexos.services.unbound.enable`](../core/services/unbound.nix): port 5335, upstream resolver for either, answers private networks only ([DNS](dns.md)). `vm-services` tests it. |
 
 ### Container runtime and UI
 

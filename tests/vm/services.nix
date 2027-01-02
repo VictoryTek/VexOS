@@ -62,6 +62,11 @@ pkgs.testers.runNixOSTest (
       specialisation.jellyfin-mounts.configuration = lib.recursiveUpdate jellyfin {
         vexos.services.jellyfin.mediaMounts = [ "/mnt/media" ];
       };
+      # The VM has no internet: a name of its own stands in for recursion.
+      specialisation.unbound.configuration = {
+        vexos.services.unbound.enable = true;
+        services.unbound.settings.server.local-data = [ ''"app.lan. A 10.1.2.3"'' ];
+      };
       # A data disk that is not there.
       specialisation.kuma-no-disk.configuration = {
         vexos.services.uptime-kuma.enable = true;
@@ -85,6 +90,7 @@ pkgs.testers.runNixOSTest (
         services.nfs.server.enable = true;
         networking.firewall.allowedTCPPorts = [ 2049 ];
         environment.systemPackages = [
+          pkgs.dig
           pkgs.samba
           (import ./kuma-client.nix pkgs)
         ];
@@ -491,6 +497,51 @@ pkgs.testers.runNixOSTest (
           server.succeed(jellyfin_on)
           client.wait_until_succeeds(health, timeout=600)
           assert "Disposable" in films(login())
+
+      unbound_on = "/run/booted-system/specialisation/unbound/bin/switch-to-configuration test"
+
+      def dig(port, options=""):
+          return client.succeed(f"dig +time=5 +tries=1 -p {port} {options} @{address} app.lan A")
+
+      with subtest("Unbound is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat unbound.service")
+          client.fail(f"dig +time=3 +tries=1 -p 5335 @{address} app.lan A")
+
+      with subtest("enabled: Unbound answers another machine on port 5335 and opens nothing else"):
+          before = listeners()
+          server.succeed(unbound_on)
+          server.wait_for_unit("unbound.service")
+          assert "10.1.2.3" in dig(5335), dig(5335)
+          assert "10.1.2.3" in dig(5335, "+tcp"), dig(5335, "+tcp")
+          new = public_ports(listeners() - before)
+          assert new == {5335}, new
+          # The machine's own resolver is unchanged.
+          server.fail("grep -q '^nameserver 127.0.0.1$' /etc/resolv.conf")
+
+      with subtest("a public address is refused"):
+          server.succeed("ip addr add 203.0.113.1/24 dev eth1")
+          client.succeed("ip addr add 203.0.113.2/24 dev eth1")
+          answer = client.succeed("dig +time=5 +tries=1 -b 203.0.113.2 -p 5335 @203.0.113.1 app.lan A")
+          assert "status: REFUSED" in answer and "10.1.2.3" not in answer, answer
+          server.succeed("ip addr del 203.0.113.1/24 dev eth1")
+          client.succeed("ip addr del 203.0.113.2/24 dev eth1")
+
+      with subtest("disabled: no listener, closed port"):
+          server.succeed(off)
+          server.fail("systemctl cat unbound.service")
+          server.fail("ss -lntuH | grep -q ':5335 '")
+          check_port_closed(5335)
+
+      with subtest("port 5335 is taken: Unbound does not start, and says why"):
+          server.succeed("systemd-run --collect --unit=holder ${pkgs.python3}/bin/python3 -m http.server 5335 -d /var/empty")
+          server.wait_until_succeeds("curl -sf --max-time 5 http://localhost:5335/", timeout=60)
+          # The switch reports the unit that failed.
+          server.execute(unbound_on)
+          server.wait_until_succeeds("journalctl -u unbound | grep 'Address already in use'", timeout=60)
+          server.fail("systemctl is-active unbound.service")
+          server.succeed(off)
+          server.succeed("systemctl stop holder")
     '';
   }
 )
