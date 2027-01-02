@@ -17,7 +17,7 @@ vexos-nix had a 3D printing feature toggle that added Blender, OrcaSlicer and So
 
 - A machine downloads the applications on the first activation, not at build time, except the SolidCraft bundle.
 - Blender and OrcaSlicer follow Flathub, not the nixpkgs pin.
-- Turning the setting off uninstalls the three applications.
+- Turning the setting off uninstalls the three applications while `flatpak.enable` stays on; turning both off in one rebuild leaves them installed.
 
 ## Enforced by
 
