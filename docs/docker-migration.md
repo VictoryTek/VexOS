@@ -82,11 +82,13 @@ done < volumes
 
 Then archive, one each: every application's whole data directory, such as `/var/lib/joplin-server`, which also holds its database dumps and generated passwords; every other directory or single file in `mounts` that holds data or secrets; and `/etc/nixos`.
 
-A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have Jellyfin, stop it and archive its directory:
+A service vexos-nix ran without a container, such as Jellyfin, keeps its directory through the move, and a newer version may upgrade it so that the old system cannot read it. If you have Jellyfin or ntfy, stop them and archive their directories:
 
 ```bash
 systemctl stop jellyfin
 archive jellyfin /var/lib/jellyfin
+systemctl stop ntfy-sh
+archive ntfy /var/lib/private/ntfy-sh
 ```
 
 ```bash
@@ -115,6 +117,7 @@ Move the machine to VexOS. Before you enable a service or start a container, run
 | Volumes `npm-data` and `npm-letsencrypt` | `/var/lib/nginx-proxy-manager/data` and `letsencrypt`, below |
 | `/var/lib/dockhand` | The same path, nothing to copy. If you had set another directory, copy it there. |
 | Volume `uptime-kuma-data` | `/var/lib/uptime-kuma`, [below](#uptime-kuma) |
+| `/var/lib/private/ntfy-sh` | The same path, nothing to copy: users and messages are taken over. |
 | Volume `mealie-data` | No service yet ([#38](https://github.com/VictoryTek/VexOS/issues/38)). Keep the volume and its archive until the service arrives. |
 | Volume `maintainerr-data` | Undecided ([#8](https://github.com/VictoryTek/VexOS/issues/8)). Keep the volume and its archive. |
 | Volumes `portainer-data`, `arcane-data` and `homepage-config` | Services VexOS drops. Keep the archive if you want the settings. |

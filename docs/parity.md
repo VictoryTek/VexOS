@@ -241,7 +241,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 | Authelia | `server/authelia.nix` | Keep | Pending [#37](https://github.com/VictoryTek/VexOS/issues/37) | |
 | Headscale | `server/headscale.nix` | Keep | Pending [#37](https://github.com/VictoryTek/VexOS/issues/37) | |
 | Cloudflare DDNS | `server/cloudflare-ddns.nix` | Keep | Pending [#37](https://github.com/VictoryTek/VexOS/issues/37) | |
-| ntfy server | `server/ntfy.nix` | Keep | Pending [#34](https://github.com/VictoryTek/VexOS/issues/34) | |
+| ntfy server | `server/ntfy.nix` | Keep | Delivered | [`vexos.services.ntfy.enable`](../core/services/ntfy.nix): port 2586, deny by default with an `admin` password made on the machine. Not set to run behind a proxy. `vm-services` tests it. |
 | SearXNG | `server/searxng.nix` | Keep | Pending [#37](https://github.com/VictoryTek/VexOS/issues/37) | |
 | UniFi Toolkit | `server/unifi-toolkit.nix` | Keep | Pending [#37](https://github.com/VictoryTek/VexOS/issues/37) | |
 | Zigbee2MQTT | `server/zigbee2mqtt.nix` | Keep | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | |

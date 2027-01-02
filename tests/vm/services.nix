@@ -93,6 +93,7 @@ pkgs.testers.runNixOSTest (
           "ftl.pi-hole.net"
         ];
       };
+      specialisation.ntfy.configuration.vexos.services.ntfy.enable = true;
       # A data disk that is not there.
       specialisation.kuma-no-disk.configuration = {
         vexos.services.uptime-kuma.enable = true;
@@ -724,6 +725,54 @@ pkgs.testers.runNixOSTest (
           client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} app.example A | grep -x 0.0.0.0", timeout=300)
           assert pihole_api("auth", body={"password": password})["session"]["valid"]
           server.succeed(off)
+
+      ntfy_on = "/run/booted-system/specialisation/ntfy/bin/switch-to-configuration test"
+      ntfy = f"http://{address}:2586"
+
+      def messages(password):
+          return client.succeed(f"curl -sf --max-time 30 -u admin:{password} '{ntfy}/alerts/json?poll=1'")
+
+      with subtest("ntfy is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat ntfy-sh.service")
+          server.fail("test -e /var/lib/private/ntfy-sh")
+          check_port_closed(2586)
+
+      with subtest("enabled: ntfy answers on the LAN and opens nothing else"):
+          before = listeners()
+          server.succeed(ntfy_on)
+          server.wait_for_unit("ntfy-sh.service")
+          client.wait_until_succeeds(f"curl -sf --max-time 10 {ntfy}/v1/health", timeout=120)
+          new = public_ports(listeners() - before)
+          assert new == {2586}, new
+
+      with subtest("only the account made on the machine can publish and read"):
+          ntfy_password = server.succeed("cat /var/lib/private/ntfy-sh/initial-password").strip()
+          assert len(ntfy_password) >= 20, len(ntfy_password)
+
+          def code(request):
+              return client.succeed(f"curl -s --max-time 30 -o /dev/null -w '%{{http_code}}' {request}")
+
+          assert code(f"-d anonymous {ntfy}/alerts") == "403"
+          assert code(f"'{ntfy}/alerts/json?poll=1'") == "403"
+          assert code(f"-u admin:wrong -d wrong {ntfy}/alerts") == "401"
+          client.succeed(f"curl -sf --max-time 30 -u admin:{ntfy_password} -d disk-full {ntfy}/alerts")
+          assert "disk-full" in messages(ntfy_password)
+          # A file would be answered with a link to a name the client may not resolve.
+          attached = code(f"-u admin:{ntfy_password} -H 'Filename: a.bin' -d x {ntfy}/alerts")
+          assert attached == "400", attached
+
+      with subtest("disabled: no listener, closed port, data kept"):
+          server.succeed(off)
+          server.fail("systemctl cat ntfy-sh.service")
+          server.fail("ss -ltnH | grep -q ':2586 '")
+          server.succeed("test -s /var/lib/private/ntfy-sh/auth.db")
+          check_port_closed(2586)
+
+      with subtest("enabled again: the password and the message are still there"):
+          server.succeed(ntfy_on)
+          client.wait_until_succeeds(f"curl -sf --max-time 10 {ntfy}/v1/health", timeout=120)
+          assert "disk-full" in messages(ntfy_password)
     '';
   }
 )
