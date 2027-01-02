@@ -12,7 +12,7 @@ Run one group with `scripts/ci/checks.sh <group>`. Outside CI a lock lets one ru
 
 ## When CI runs what
 
-A pull request, a manual run, a release tag and the nightly run on `main` run every job, except that a documentation-only pull request skips the VM tests and only a pull request has a blast radius. A push to `main` skips the fixture builds and VM tests. A nightly failure means `main` broke: fix it before a release.
+A pull request, a manual run, a release tag and the nightly run on `main` run every job, except that a documentation-only pull request skips the VM tests and only a pull request has a blast radius. On a pull request, a fixture build or VM test whose derivation is the same as on the base branch stops early: every input is the same, so the result is too (`scripts/ci/unchanged.sh`). A change to the CI workflow runs them all. The installer and updater tests read the whole repository, so they always run. A push to `main` skips the fixture builds and VM tests. A nightly failure means `main` broke: fix it before a release.
 
 ## CI only
 

@@ -34,10 +34,10 @@ for group in "${groups[@]}"; do
     fail "$preflight does not run group $group of scripts/ci/checks.sh"
 done
 
-# The two scripts that need the base of a pull request are CI's own.
+# The scripts that need the base of a pull request are CI's own.
 while read -r script; do
   case "$script" in
-    scripts/ci/checks.sh | scripts/ci/docs-only.sh | scripts/ci/blast-radius.sh) ;;
+    scripts/ci/checks.sh | scripts/ci/docs-only.sh | scripts/ci/blast-radius.sh | scripts/ci/unchanged.sh) ;;
     *) fail "$workflow runs $script itself; add it to scripts/ci/checks.sh so preflight runs it too" ;;
   esac
 done < <(active "$workflow" | grep -oE 'scripts/[A-Za-z0-9_./-]+\.sh' | sort -u)
