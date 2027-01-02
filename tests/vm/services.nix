@@ -827,6 +827,15 @@ pkgs.testers.runNixOSTest (
           assert "smart" in listed, (listed, server.succeed("journalctl -u scrutiny --no-pager | grep -iE 'error|warn' | tail -20"))
           assert listed["smart"]["temp"] > 0, listed
 
+      with subtest("the collector waits while a backup runs"):
+          server.succeed("systemd-run --collect --unit=vexos-backup --service-type=oneshot --no-block sleep 900")
+          server.succeed("systemctl start --no-block scrutiny-collector.service && sleep 20")
+          state = server.succeed("systemctl show -p SubState --value scrutiny-collector.service").strip()
+          assert state == "start-pre", state
+          server.succeed("systemctl stop vexos-backup.service")
+          server.wait_until_succeeds("systemctl show -p ActiveState --value scrutiny-collector.service | grep -x inactive", timeout=120)
+          server.succeed("systemctl show -p Result --value scrutiny-collector.service | grep -x success")
+
       with subtest("the collector does not start Scrutiny while it is stopped, as in a backup"):
           server.succeed("systemctl stop scrutiny.service influxdb2.service")
           server.fail("timeout 120 systemctl start scrutiny-collector.service")

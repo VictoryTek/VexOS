@@ -71,10 +71,17 @@ in
       };
     };
 
-    # The module's `wants` would start a Scrutiny that a backup has stopped.
+    # A backup stops Scrutiny, and the collector would then report a disk to
+    # nobody and still succeed. Both timers are daily by default, so each waits
+    # for the other. The module's `wants` would also start the stopped Scrutiny.
     systemd.services.scrutiny-collector = {
-      wants = lib.mkOverride 40 [ ];
-      requisite = [ "scrutiny.service" ];
+      wants = lib.mkForce [ ];
+      before = [ "vexos-backup.service" ];
+      preStart = lib.mkBefore ''
+        while [ "$(${config.systemd.package}/bin/systemctl is-active vexos-backup.service)" = activating ]; do
+          ${pkgs.coreutils}/bin/sleep 30
+        done
+      '';
     };
     # The first results, without waiting for the daily run.
     systemd.timers.scrutiny-collector.timerConfig.OnActiveSec = "1min";
