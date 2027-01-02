@@ -83,6 +83,8 @@ pkgs.testers.runNixOSTest {
     with subtest("media packages and the off-peak maintenance schedule"):
         for tool in ["mpv", "plex-htpc", "cec-client"]:
             machine.succeed(f"command -v {tool}")
+        # A second mpv would bring nixpkgs' yt-dlp, and Deno with it.
+        assert "deno" not in machine.succeed("nix-store -qR /run/current-system"), "deno is installed"
         machine.succeed("systemctl cat nix-gc.timer | grep -q 'Mon \\*-\\*-\\* 04:00:00'")
         machine.succeed("systemctl cat nix-gc.service | grep -q 'IOSchedulingClass=idle'")
         machine.succeed("systemctl cat fstrim.timer | grep -q 'RandomizedDelaySec=0'")

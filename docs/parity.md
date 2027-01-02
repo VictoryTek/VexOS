@@ -148,7 +148,7 @@ The [GNOME baseline](adr/0023-gnome-desktop-baseline.md) and [package policies](
 | 3D printing (Blender, OrcaSlicer, SolidCraft) | `3d-print.nix` | Keep | Pending [#95](https://github.com/VictoryTek/VexOS/issues/95) | |
 | Virtualization (libvirtd, QEMU/KVM) | `virtualization.nix` | Keep | Delivered | [`vexos.virtualization.enable`](../core/virtualization.nix) and `vex virtualization-enable` ([ADR 0035](adr/0035-virtualization.md)). The workarounds for the libvirtd sockets and the insecure Cloud Hypervisor are not carried over. `vm-virtualization` tests it. |
 | Kiji privacy proxy | `pkgs/kiji-proxy`, `server/kiji-proxy.nix` | Keep | Pending [#97](https://github.com/VictoryTek/VexOS/issues/97) | |
-| yt-dlp with Node JS runtime | `pkgs/default.nix` overlay | Keep | Delivered | [`core/packages.nix`](../core/packages.nix) installs `yt-dlp` on Node, and `mpv` uses it, on a machine with a display ([ADR 0026](adr/0026-desktop-packages-and-browsers.md)). No overlay: Deno stays out. `vm-desktop` checks it. |
+| yt-dlp with Node JS runtime | `pkgs/default.nix` overlay | Keep | Delivered | [`core/packages.nix`](../core/packages.nix) installs `yt-dlp` on Node, and `mpv` uses it, on a machine with a display ([ADR 0026](adr/0026-desktop-packages-and-browsers.md)). No overlay: Deno stays out. `vm-desktop` and `vm-htpc` check it. |
 
 ## 8. Server services
 
