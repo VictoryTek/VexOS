@@ -95,6 +95,16 @@ virtualization-enable:
 virtualization-disable:
     sudo vexctl set virtualization.enable false --rebuild
 
+# Turn the 3D printing tools on (Blender, OrcaSlicer, SolidCraft) and apply it.
+[group('3D printing')]
+print3d-enable:
+    sudo vexctl set print3d.enable true --rebuild
+
+# Turn the 3D printing tools off and apply it.
+[group('3D printing')]
+print3d-disable:
+    sudo vexctl set print3d.enable false --rebuild
+
 # Make this machine's secrets key and print the public part to encrypt secrets for.
 [group('Services')]
 secrets-init:

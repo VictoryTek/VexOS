@@ -44,6 +44,7 @@ A proposal can describe code that ships today. See the [parity inventory](../par
 - [0033. Gaming as one setting](0033-gaming.md) (accepted)
 - [0034. Development as one setting](0034-development.md) (accepted)
 - [0035. Virtualization as one setting](0035-virtualization.md) (accepted)
+- [0036. 3D printing as one setting](0036-print3d.md) (accepted)
 
 ## Template
 

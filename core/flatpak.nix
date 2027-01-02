@@ -90,7 +90,14 @@ in
           };
           "org/gnome/desktop/app-folders/folders/Graphics" = {
             name = "Graphics";
-            apps = [ "ai.storyteller.photocraft.desktop" ];
+            apps = [
+              "ai.storyteller.photocraft.desktop"
+            ]
+            ++ lib.optionals config.vexos.print3d.enable [
+              "org.blender.Blender.desktop"
+              "com.orcaslicer.OrcaSlicer.desktop"
+              "io.tangencylabs.solidcraft.desktop"
+            ];
           };
         }
         // lib.optionalAttrs config.vexos.development.enable {

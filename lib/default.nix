@@ -604,6 +604,68 @@ let
       }
     );
 
+  # The 3D printing feature: the three applications and their app-grid entries
+  # where asked for, and none of them otherwise (docs/adr/0036-print3d.md).
+  print3dChecks =
+    let
+      system =
+        state:
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState (state.role or "desktop") // state;
+        }).config;
+      apps = [
+        "org.blender.Blender"
+        "com.orcaslicer.OrcaSlicer"
+        "io.tangencylabs.solidcraft"
+      ];
+      failed =
+        { state, on }:
+        let
+          c = system (lib.recursiveUpdate (lib.optionalAttrs on { print3d.enable = true; }) state);
+          declared = map (p: p.appId) c.services.flatpak.packages;
+          folders = lib.concatMap (
+            db: db.settings."org/gnome/desktop/app-folders/folders/Graphics".apps or [ ]
+          ) c.programs.dconf.profiles.user.databases;
+          wrong = lib.concatMap (
+            app:
+            lib.optional (lib.elem app declared != on) "${app} is ${if on then "not " else ""}declared"
+            ++ lib.optional (
+              lib.elem "${app}.desktop" folders != on
+            ) "${app} is ${if on then "not " else ""}in the Graphics folder"
+          ) apps;
+        in
+        # Fails on a system that does not build.
+        builtins.seq c.system.build.toplevel.drvPath wrong;
+      check =
+        name: case:
+        let
+          wrong = failed case;
+        in
+        lib.nameValuePair "print3d-${name}" (
+          if wrong == [ ] then
+            nixpkgs.legacyPackages.x86_64-linux.runCommand "print3d-${name}" { } "touch $out"
+          else
+            throw "print3d, ${name}: ${lib.concatStringsSep ", " wrong}"
+        );
+    in
+    lib.listToAttrs (
+      lib.mapAttrsToList check {
+        desktop = {
+          state = { };
+          on = true;
+        };
+        server-gui = {
+          state.role = "server";
+          on = true;
+        };
+        off = {
+          state = { };
+          on = false;
+        };
+      }
+    );
+
   # Every service builds next to a desktop session, which configures some of the
   # same daemons, such as Samba for the file manager.
   serviceDisplayChecks =
@@ -930,6 +992,7 @@ in
     gamingChecks
     developmentChecks
     virtualizationChecks
+    print3dChecks
     shareGidChecks
     secretPathChecks
     serviceMountChecks
