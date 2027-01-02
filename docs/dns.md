@@ -12,7 +12,7 @@ vex service-enable unbound
 |---|---|---|---|
 | Unbound | 5335 TCP and UDP | none | every IPv4 and IPv6 address |
 
-Each answers this machine, private and link-local addresses (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10) and Tailscale's 100.64/10, and refuses the rest.
+Each answers this machine, private and link-local addresses (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10) and Tailscale's 100.64/10, and refuses the rest. While the [VPN](adr/0037-vpn.md) is connected or its kill switch is on, answers over IPv6 are blocked: give clients the machine's IPv4 address.
 
 ## Combinations
 

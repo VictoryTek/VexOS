@@ -531,6 +531,7 @@ pkgs.testers.runNixOSTest (
           server.succeed(off)
           server.fail("systemctl cat unbound.service")
           server.fail("ss -lntuH | grep -q ':5335 '")
+          server.succeed("test -s /var/lib/unbound/root.key")
           check_port_closed(5335)
 
       with subtest("port 5335 is taken: Unbound does not start, and says why"):
