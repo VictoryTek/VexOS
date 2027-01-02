@@ -41,8 +41,9 @@ in
           # Go, and Rust through rustup: toolchains live in ~/.rustup.
           go
           rustup
-          # The C compiler and linker native modules and Rust builds call.
+          # What native modules and Rust builds call.
           gcc
+          gnumake
 
           # `docker compose`, on Podman.
           docker-compose

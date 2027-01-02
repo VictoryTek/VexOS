@@ -48,7 +48,7 @@ jobs:
             exit 0
           fi
           url="https://github.com/pingdotgg/t3code/releases/download/v${latest}/T3-Code-x86_64.AppImage"
-          hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url --name t3code.AppImage "$url")")
+          hash=$(nix hash convert --hash-algo sha256 --to sri "$(nix-prefetch-url --name "T3-Code-${latest}-x86_64.AppImage" "$url")")
           sed -i \
             -e "s|^\(\s*version\s*=\s*\)\"${current}\"|\1\"${latest}\"|" \
             -e "s|^\(\s*hash\s*=\s*\)\"sha256-[^\"]*\"|\1\"${hash}\"|" \

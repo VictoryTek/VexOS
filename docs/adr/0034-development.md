@@ -9,7 +9,7 @@ vexos-nix had a development feature toggle with toolchains, an editor, coding ag
 ## Decision
 
 - `vexos.development.enable`, off by default, on any role, with or without a display. `vex development-enable` and `vex development-disable` set it.
-- Every machine with it gets Python with uv and ruff, Node, Bun, pnpm, TypeScript, Go, rustup, gcc, gh, jq, yq, sqlite, httpie, mkcert, pre-commit, git-lfs, nil, nixpkgs-fmt, nix-output-monitor, mcp-nixos, Docker Compose, and the Claude Code, Codex, opencode, PhotoCraft and SolidCraft command-line tools.
+- Every machine with it gets Python with uv and ruff, Node, Bun, pnpm, TypeScript, Go, rustup, gcc, make, gh, jq, yq, sqlite, httpie, mkcert, pre-commit, git-lfs, nil, nixpkgs-fmt, nix-output-monitor, mcp-nixos, Docker Compose, and the Claude Code, Codex, opencode, PhotoCraft and SolidCraft command-line tools.
 - A machine with a display also gets VSCodium, T3 Code, ChatGPT desktop and opencode desktop, and from Flatpak, while `flatpak.enable` is on, GitHub Desktop Plus, Craft Anything and flatpak-builder.
 - Docker is Podman's `docker` command. The user stays out of the `podman` group.
 - git asks `gh` for GitHub credentials, through the system git configuration. No name, email address or account is set ([ADR 0007](0007-no-personal-data-and-sops-secrets.md)).

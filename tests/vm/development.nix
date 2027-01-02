@@ -44,7 +44,7 @@ pkgs.testers.runNixOSTest {
         for command in [
             "python3 --version", "uv --version", "ruff --version", "node --version",
             "bun --version", "pnpm --version", "tsc --version", "go version",
-            "rustup --version", "gcc --version", "gh --version", "git lfs version",
+            "rustup --version", "gcc --version", "make --version", "gh --version", "git lfs version",
             "nil --version", "timeout 60 mcp-nixos < /dev/null", "claude --version", "codex --version",
             "opencode --version", "photocraft-cli --version", "solidcraft-cli --version",
             "jq --version", "yq --version", "sqlite3 --version", "http --version",
@@ -79,7 +79,7 @@ pkgs.testers.runNixOSTest {
         user(f"cd app && {env} docker compose down")
         machine.fail("id -nG vex | grep -qw podman")
 
-    with subtest("vex turns development on and off"):
+    with subtest("vex lists the development recipes"):
         recipes = machine.succeed("vex --list")
         assert "development-enable" in recipes and "development-disable" in recipes, recipes
   '';

@@ -312,7 +312,7 @@
       "additionalProperties": false,
       "properties": {
         "enable": {
-          "description": "Development tools: Python with uv and ruff, Node, Bun, pnpm, TypeScript, Go, Rust through rustup, gcc, gh, nil, Docker Compose on Podman, and the Claude Code, Codex, opencode, PhotoCraft and SolidCraft command-line tools. A machine with a display also gets VSCodium, T3 Code, ChatGPT and opencode desktop, and from Flatpak GitHub Desktop Plus and Craft Anything (neither while `flatpak.enable` is off). Claude Code and ChatGPT are unfree. Turning it off, with `flatpak.enable` still on, uninstalls those two Flatpak apps.",
+          "description": "Development tools: Python with uv and ruff, Node, Bun, pnpm, TypeScript, Go, Rust through rustup, gcc, make, gh, nil, Docker Compose on Podman, and the Claude Code, Codex, opencode, PhotoCraft and SolidCraft command-line tools. A machine with a display also gets VSCodium, T3 Code, ChatGPT and opencode desktop, and from Flatpak GitHub Desktop Plus and Craft Anything (neither while `flatpak.enable` is off). Claude Code and ChatGPT are unfree. Turning it off, with `flatpak.enable` still on, uninstalls those two Flatpak apps.",
           "type": "boolean"
         }
       },
