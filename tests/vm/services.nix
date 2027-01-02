@@ -67,6 +67,15 @@ pkgs.testers.runNixOSTest (
         vexos.services.unbound.enable = true;
         services.unbound.settings.server.local-data = [ ''"app.lan. A 10.1.2.3"'' ];
       };
+      specialisation.adguard.configuration.vexos.services.adguard.enable = true;
+      specialisation.adguard-unbound.configuration = {
+        vexos.services.adguard.enable = true;
+        vexos.services.unbound.enable = true;
+        services.unbound.settings.server.local-data = [
+          ''"app.lan. A 10.1.2.3"''
+          ''"ads.lan. A 10.1.2.4"''
+        ];
+      };
       # A data disk that is not there.
       specialisation.kuma-no-disk.configuration = {
         vexos.services.uptime-kuma.enable = true;
@@ -541,6 +550,97 @@ pkgs.testers.runNixOSTest (
           server.execute(unbound_on)
           server.wait_until_succeeds("journalctl -u unbound | grep 'Address already in use'", timeout=60)
           server.fail("systemctl is-active unbound.service")
+          server.succeed(off)
+          server.succeed("systemctl stop holder")
+
+      adguard_on = "/run/booted-system/specialisation/adguard-unbound/bin/switch-to-configuration test"
+      adguard_alone = "/run/booted-system/specialisation/adguard/bin/switch-to-configuration test"
+      adguard_yaml = "/var/lib/private/AdGuardHome/AdGuardHome.yaml"
+
+      def query(name, options=""):
+          return client.succeed(f"dig +time=5 +tries=1 +short {options} @{address} {name} A").strip()
+
+      def control(password, path, body=None):
+          post = f" -H 'content-type: application/json' -d '{json.dumps(body)}'" if body else ""
+          return client.succeed(f"curl -sf --max-time 30 -u admin:{password}{post} http://{address}:3080/control/{path}")
+
+      def blocked():
+          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} ads.lan A | grep -x 0.0.0.0", timeout=60)
+
+      with subtest("AdGuard Home is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat adguardhome.service")
+          server.fail("test -e /var/lib/private/AdGuardHome")
+          client.fail(f"dig +time=3 +tries=1 @{address} app.lan A")
+          server.succeed("grep -q '^nameserver 127.0.0.53$' /etc/resolv.conf")
+          check_port_closed(3080)
+
+      with subtest("enabled: DNS and the web interface answer on the LAN, through Unbound"):
+          # A container network's DNS that already holds port 53 keeps it until its
+          # containers stop (docs/dns.md).
+          server.succeed("docker rm -f web")
+          server.wait_until_fails("pgrep -x aardvark-dns", timeout=60)
+          before = listeners()
+          server.succeed(adguard_on)
+          server.wait_for_unit("adguardhome.service")
+          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} app.lan A | grep -x 10.1.2.3", timeout=300)
+          assert query("app.lan", "+tcp") == "10.1.2.3"
+          new = public_ports(listeners() - before)
+          assert new == {53, 3080, 5335}, new
+          # resolved has left port 53, and the machine still has a DNS server.
+          server.fail("ss -lntuH | grep -q '127.0.0.53'")
+          server.fail("grep -q '^nameserver 127.0.0.53$' /etc/resolv.conf")
+
+      with subtest("containers still find each other by name, beside AdGuard Home on port 53"):
+          server.succeed("docker run -d --name web2 vexos-test httpd -f -h /www")
+          server.wait_until_succeeds("docker exec web2 nslookup web2.dns.podman", timeout=60)
+          server.succeed("docker rm -f web2")
+
+      with subtest("the login is the password made on the machine, and a rule blocks a name"):
+          password = server.succeed("cat /var/lib/private/AdGuardHome/initial-password").strip()
+          assert len(password) >= 20, len(password)
+          client.fail(f"curl -sf --max-time 30 http://{address}:3080/control/status")
+          client.fail(f"curl -sf --max-time 30 -u admin:wrong http://{address}:3080/control/status")
+          assert json.loads(control(password, "status"))["running"]
+          filters = json.loads(control(password, "filtering/status"))["filters"]
+          assert [f["name"] for f in filters] == ["AdGuard DNS filter"], filters
+          assert query("ads.lan") == "10.1.2.4"
+          control(password, "filtering/set_rules", {"rules": ["||ads.lan^"]})
+          blocked()
+
+      with subtest("a public address gets no answer from AdGuard Home"):
+          server.succeed("ip addr add 203.0.113.1/24 dev eth1")
+          client.succeed("ip addr add 203.0.113.2/24 dev eth1")
+          answer = client.execute("dig +time=3 +tries=1 -b 203.0.113.2 @203.0.113.1 app.lan A")[1]
+          assert "10.1.2.3" not in answer, answer
+          server.succeed("ip addr del 203.0.113.1/24 dev eth1")
+          client.succeed("ip addr del 203.0.113.2/24 dev eth1")
+
+      with subtest("disabled: no listener, closed ports, resolved's stub back, data kept"):
+          server.succeed(off)
+          server.fail("systemctl cat adguardhome.service")
+          server.fail("ss -lntuH | awk '{print $5}' | grep -v '^127' | grep -qE ':(53|3080)$'")
+          server.succeed("grep -q '^nameserver 127.0.0.53$' /etc/resolv.conf")
+          server.wait_until_succeeds("ss -lntH | grep -q '127.0.0.53%lo:53 '", timeout=60)
+          server.succeed(f"test -s {adguard_yaml}")
+          check_port_closed(3080)
+
+      with subtest("enabled again without Unbound: password and rule are kept, the upstream is Quad9"):
+          server.succeed(adguard_alone)
+          server.wait_for_unit("adguardhome.service")
+          blocked()
+          assert json.loads(control(password, "status"))["running"]
+          upstreams = json.loads(control(password, "dns_info"))["upstream_dns"]
+          assert upstreams == ["https://dns10.quad9.net/dns-query"], upstreams
+          server.succeed(off)
+
+      with subtest("port 53 is taken: AdGuard Home does not serve, and says why"):
+          server.succeed(f"systemd-run --collect --unit=holder ${pkgs.python3}/bin/python3 -m http.server 53 --bind {address} -d /var/empty")
+          server.wait_until_succeeds(f"curl -sf --max-time 5 http://{address}:53/", timeout=60)
+          # The switch may report the unit that failed.
+          server.execute(adguard_alone)
+          server.wait_until_succeeds("journalctl -u adguardhome | grep 'address already in use'", timeout=120)
+          client.fail(f"dig +time=3 +tries=1 @{address} ads.lan A")
           server.succeed(off)
           server.succeed("systemctl stop holder")
     '';

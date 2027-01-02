@@ -4,6 +4,7 @@ The DNS services are off until enabled ([ADR 0038](adr/0038-dns-and-ad-blocking.
 
 ```
 vex service-enable unbound
+vex service-enable adguard
 ```
 
 ## Services and ports
@@ -11,6 +12,7 @@ vex service-enable unbound
 | Service | DNS | Web interface | Listens on |
 |---|---|---|---|
 | Unbound | 5335 TCP and UDP | none | every IPv4 and IPv6 address |
+| AdGuard Home (`adguard`) | 53 TCP and UDP | 3080 | every address |
 
 Each answers this machine, private and link-local addresses (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10) and Tailscale's 100.64/10, and refuses the rest. While the [VPN](adr/0037-vpn.md) is connected or its kill switch is on, answers over IPv6 are blocked: give clients the machine's IPv4 address.
 
@@ -18,6 +20,28 @@ Each answers this machine, private and link-local addresses (10/8, 172.16/12, 19
 
 - Unbound alone: for clients that can name a port, such as `dig @192.168.1.10 -p 5335 example.org`. Routers and phones ask port 53 only.
 
+- AdGuard Home alone: blocks, and asks Quad9 over HTTPS.
+- AdGuard Home and Unbound: blocks, and Unbound asks the name servers itself.
+
+Then give this machine's address as the DNS server in your router's DHCP settings, or on each client. Give the machine a fixed address first (`vexos.network.staticWired`, or a reservation in the router). This machine itself keeps the network's DNS servers; `vexos.network.staticWired.dns` changes them for a fixed address.
+
+## AdGuard Home login
+
+Open `http://<address>:3080` and log in as `admin` with the password from:
+
+```bash
+sudo cat /var/lib/private/AdGuardHome/initial-password
+```
+
+The web interface cannot change it. To set another, make a hash with `nix run nixpkgs#mkpasswd -- -m bcrypt`, put it in `users` in `/var/lib/private/AdGuardHome/AdGuardHome.yaml` while `adguardhome.service` is stopped, and delete `initial-password`.
+
 ## Port conflicts
 
-A service whose port another program holds does not start. `systemctl status <unit>` and `journalctl -u <unit>` show "Address already in use", and `sudo ss -lntup` shows who holds the port. The units are `unbound`.
+A service whose port another program holds does not start. `systemctl status <unit>` and `journalctl -u <unit>` show "Address already in use", and `sudo ss -lntup` shows who holds the port. The units are `unbound` and `adguardhome`.
+
+While AdGuard Home is enabled:
+
+- systemd-resolved does not listen on 127.0.0.53, and `/etc/resolv.conf` names the network's DNS servers.
+- The DNS of Podman's container networks listens on 5453, and containers are redirected to it. Containers that were running when AdGuard Home was enabled keep port 53: reboot once.
+- A program that wants port 53 on one address does not get it, such as libvirt's `default` network.
+- While the [VPN](adr/0037-vpn.md) is connected, clients on the LAN are still answered, and the queries to Quad9 or the name servers leave through the tunnel.

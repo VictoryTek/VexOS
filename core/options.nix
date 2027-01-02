@@ -568,6 +568,12 @@ in
     # declaration, next to any settings of its own. The names here are the
     # catalog `vexctl service` reads.
     services = {
+      adguard.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run AdGuard Home, a DNS server that blocks ads and trackers, on port 53, with a web interface on port 3080. The login is admin with a password made at the first start: `sudo cat /var/lib/private/AdGuardHome/initial-password`. It answers this machine and private network addresses. It asks Unbound when that is enabled, and Quad9 otherwise; that choice and the ports are set again at every start. This machine and the others keep their DNS settings until you point them here (docs/dns.md).";
+      };
+
       cockpit.enable = mkOption {
         type = types.bool;
         default = false;

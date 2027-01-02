@@ -34,7 +34,9 @@
     ./shell.nix
     ./storage-remote.nix
     ./security.nix
+    ./services/adguard.nix
     ./services/cockpit
+    ./services/dns-port.nix
     ./services/dockhand.nix
     ./services/jellyfin.nix
     ./services/nginx-proxy-manager.nix
