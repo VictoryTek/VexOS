@@ -1,4 +1,5 @@
-# HTPC media packages: mpv, the full GStreamer codec set, Plex HTPC and libcec.
+# HTPC media packages beyond core/packages.nix's, which has mpv: the full
+# GStreamer codec set, Plex HTPC and libcec.
 { pkgs, ... }:
 {
   # Plex HTPC is the one unfree package the role adds. The list merges with what
@@ -6,7 +7,6 @@
   nixpkgs.config.allowUnfreePackages = [ "plex-htpc" ];
 
   environment.systemPackages = with pkgs; [
-    mpv
     plex-htpc
     libcec
 

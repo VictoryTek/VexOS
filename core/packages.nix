@@ -6,6 +6,17 @@
   pkgs,
   ...
 }:
+let
+  # YouTube needs a JavaScript runtime. Node replaces nixpkgs' Deno: the package
+  # fixes its path, and only Deno is enabled without the flag. mpv gets the same
+  # build, so a machine holds one yt-dlp.
+  yt-dlp = (pkgs.yt-dlp.override { jsRuntime = pkgs.nodejs-slim; }).overrideAttrs (old: {
+    makeWrapperArgs = old.makeWrapperArgs ++ [
+      "--add-flags"
+      "--js-runtimes node"
+    ];
+  });
+in
 {
   config = lib.mkMerge [
     {
@@ -35,7 +46,8 @@
         localsend
         # The nixpkgs build, not Flathub's: that one's host-side helper cannot run on NixOS.
         mission-center
-        mpv
+        (mpv.override { inherit yt-dlp; })
+        yt-dlp
 
         gnome-boxes
         popsicle

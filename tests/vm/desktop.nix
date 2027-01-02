@@ -115,6 +115,16 @@ pkgs.testers.runNixOSTest {
         assert "tss" in machine.succeed("bash -ic 'alias'"), "tailscale aliases missing"
         network.fail("bash -ic 'alias tss'")
 
+    with subtest("yt-dlp finds its Node.js runtime without a development toolchain"):
+        # No network here, and env -i leaves no PATH to find a runtime on. Without
+        # a URL yt-dlp prints its debug header, then fails.
+        header = machine.succeed("env -i /run/current-system/sw/bin/yt-dlp -v 2>&1 || true")
+        assert "JS runtimes: node-${pkgs.nodejs-slim.version}" in header, header
+        for tool in ["node", "npm", "deno", "cargo", "go"]:
+            machine.fail(f"command -v {tool}")
+        # mpv falls back to its own yt-dlp; it is the same one.
+        assert "deno" not in machine.succeed("nix-store -qR /run/current-system"), "deno is still installed"
+
     with subtest("vex lists the core and the module recipes"):
         recipes = machine.succeed("vex --list")
         for name in ["status", "rebuild", "update", "update-all", "rollback", "rollforward", "clean", "set-hostname", "ssh", "reboot", "shutdown", "fragment-recipe"]:
