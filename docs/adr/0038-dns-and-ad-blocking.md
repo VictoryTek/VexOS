@@ -20,7 +20,8 @@ vexos-nix offers Unbound, AdGuard Home and Pi-hole (`docs/parity.md` §8). [ADR 
 ## Consequences
 
 - Unbound asks the name servers directly, so nothing forwards through a provider, and it needs outbound port 53. While the VPN ([ADR 0037](0037-vpn.md)) is connected those queries leave through the tunnel.
-- Programs that listen on port 53 of one address, such as the DNS of libvirt's default network, cannot start beside an ad blocker, which holds it on every address. Containers running when the blocker is enabled keep the old DNS port until a reboot.
+- Programs that listen on port 53 of one address, such as the DNS of libvirt's default network, cannot start beside an ad blocker, which holds it on every address. Containers running when the blocker is enabled or disabled keep the old DNS port until a reboot.
+- Programs that read `/etc/resolv.conf` instead of asking resolved lose its per-connection routing while a blocker is enabled.
 - The web interface cannot change the password; `docs/dns.md` says how.
 - Backups hold `/var/lib/unbound`, which is only the DNSSEC root key: every service registers its data ([ADR 0029](0029-restic-backups.md)).
 

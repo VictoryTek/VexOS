@@ -41,7 +41,7 @@ A service whose port another program holds does not start. `systemctl status <un
 
 While AdGuard Home is enabled:
 
-- systemd-resolved does not listen on 127.0.0.53, and `/etc/resolv.conf` names the network's DNS servers.
-- The DNS of Podman's container networks listens on 5453, and containers are redirected to it. Containers that were running when AdGuard Home was enabled keep port 53: reboot once.
+- systemd-resolved does not listen on 127.0.0.53, and `/etc/resolv.conf` names the network's DNS servers. Most programs still ask resolved, through glibc. One that reads `resolv.conf` itself, such as `dig` or a program built with Go's own resolver, asks those servers in turn: it does not follow per-connection rules such as a VPN's or Tailscale's own names, and with the VPN's kill switch in the way it waits for the ones that are blocked.
+- The DNS of Podman's container networks listens on 5453, and containers are redirected to it. Containers that are running while AdGuard Home is enabled or disabled keep the old port, and after disabling it they cannot resolve names: reboot once after either.
 - A program that wants port 53 on one address does not get it, such as libvirt's `default` network.
 - While the [VPN](adr/0037-vpn.md) is connected, clients on the LAN are still answered, and the queries to Quad9 or the name servers leave through the tunnel.
