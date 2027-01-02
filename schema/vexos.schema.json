@@ -1419,6 +1419,60 @@
       },
       "required": [],
       "type": "object"
+    },
+    "vpn": {
+      "additionalProperties": false,
+      "properties": {
+        "autoConnect": {
+          "description": "Connect the VPN at boot.",
+          "type": "boolean"
+        },
+        "credentialsFile": {
+          "description": "Path of a file holding the PIA username on line 1 and the password on line 2. `vex vpn-login` writes the default one. Another path, such as a sops secret under /run/secrets, is yours to manage, and signing in from the app is then off.",
+          "not": {
+            "pattern": "^(?:/(etc/nixos|nix/store)(/.*)?|.*//.*|.*/[.][.]?(/.*)?|.*/)$"
+          },
+          "pattern": "^(?:/.+)$",
+          "type": "string"
+        },
+        "enable": {
+          "description": "Private Internet Access VPN (WireGuard, with OpenVPN as backup) with an nftables kill switch and, with `display` on, the vex-vpn app and tray icon. The primary user connects and changes region without a password. PIA tunnels only IPv4, so while it is connected or the kill switch is on, no IPv6 leaves the machine except inside Tailscale. Needs a PIA account: `vex vpn-login` stores it.",
+          "type": "boolean"
+        },
+        "killSwitch": {
+          "additionalProperties": false,
+          "properties": {
+            "allowLan": {
+              "description": "With the kill switch on, still reach the local network (private, link-local and multicast addresses), except its DNS.",
+              "type": "boolean"
+            },
+            "mode": {
+              "description": "Kill switch, which blocks internet traffic outside the tunnel. `manual` starts off at boot and the primary user turns it on and off. `always` is on before the network comes up, and turning it off asks for a password and lasts until the next boot, rebuild or NetworkManager restart. `off` installs none. A rebuild that must download something fails while it blocks and the VPN is down.",
+              "enum": [
+                "off",
+                "manual",
+                "always"
+              ]
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "protocol": {
+          "description": "Tunnel protocol until `vex vpn-protocol` or the app chooses another.",
+          "enum": [
+            "wireguard",
+            "openvpn"
+          ]
+        },
+        "region": {
+          "description": "PIA region id until `vex vpn-region` or the app chooses another; `auto` takes the fastest.",
+          "pattern": "^(?:[a-z0-9_-]+)$",
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
     }
   },
   "required": [

@@ -18,6 +18,7 @@
   gliff,
   nix-flatpak,
   vextheater,
+  vex-vpn,
 }:
 let
   inherit (pkgs) lib;
@@ -68,7 +69,7 @@ let
   );
 
   # The flake inputs an evaluation of either release reads.
-  inputs = pkgs.writeText "update-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff} ${nix-flatpak} ${vextheater} ${vextheater.inputs.flake-utils} ${vextheater.inputs.flake-utils.inputs.systems}";
+  inputs = pkgs.writeText "update-inputs" "${self} ${pkgs.path} ${sops-nix} ${gliff} ${nix-flatpak} ${vextheater} ${vextheater.inputs.flake-utils} ${vextheater.inputs.flake-utils.inputs.systems} ${vex-vpn} ${vex-vpn.inputs.crane}";
 
   disko = import "${pkgs.disko}/share/disko/cli.nix" {
     inherit pkgs;

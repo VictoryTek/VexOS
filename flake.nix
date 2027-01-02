@@ -15,6 +15,11 @@
 
   inputs.nix-flatpak.url = "github:gmodena/nix-flatpak";
 
+  inputs.vex-vpn = {
+    url = "github:VictoryTek/vex-vpn";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
+
   inputs.vextheater = {
     url = "github:VictoryTek/VexTheater";
     inputs.nixpkgs.follows = "nixpkgs";
@@ -28,6 +33,7 @@
       gliff,
       nix-flatpak,
       vextheater,
+      vex-vpn,
     }:
     let
       system = "x86_64-linux";
@@ -39,6 +45,7 @@
           gliff
           nix-flatpak
           vextheater
+          vex-vpn
           ;
       };
       vexctl = pkgs.callPackage ./vexctl/package.nix { };
@@ -114,6 +121,7 @@
         // vexos.developmentChecks
         // vexos.virtualizationChecks
         // vexos.print3dChecks
+        // vexos.vpnChecks
         // vexos.shareGidChecks
         // vexos.secretPathChecks
         // vexos.serviceMountChecks
@@ -157,6 +165,7 @@
           vm-development = import ./tests/vm/development.nix { inherit pkgs vexos; };
           vm-virtualization = import ./tests/vm/virtualization.nix { inherit pkgs vexos; };
           vm-htpc = import ./tests/vm/htpc.nix { inherit pkgs vexos; };
+          vm-vpn = import ./tests/vm/vpn.nix { inherit pkgs vexos; };
           vm-server = import ./tests/vm/server.nix { inherit pkgs vexos; };
           vm-services = import ./tests/vm/services.nix { inherit pkgs vexos; };
           vm-secrets = import ./tests/vm/secrets.nix { inherit pkgs vexos; };
@@ -173,6 +182,7 @@
                   gliff
                   nix-flatpak
                   vextheater
+                  vex-vpn
                   ;
               };
             in
@@ -188,6 +198,7 @@
                   gliff
                   nix-flatpak
                   vextheater
+                  vex-vpn
                   ;
               };
             };
@@ -203,6 +214,7 @@
                   gliff
                   nix-flatpak
                   vextheater
+                  vex-vpn
                   installer
                   role
                   ;

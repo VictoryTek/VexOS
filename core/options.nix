@@ -215,6 +215,59 @@ in
       description = "3D printing: Blender and OrcaSlicer from Flathub, and SolidCraft parametric CAD. All are Flatpaks, so it needs `display` and `flatpak.enable` on. Turning it off uninstalls them while `flatpak.enable` stays on, also a system-wide copy you installed yourself before.";
     };
 
+    vpn = {
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Private Internet Access VPN (WireGuard, with OpenVPN as backup) with an nftables kill switch and, with `display` on, the vex-vpn app and tray icon. The primary user connects and changes region without a password. PIA tunnels only IPv4, so while it is connected or the kill switch is on, no IPv6 leaves the machine except inside Tailscale. Needs a PIA account: `vex vpn-login` stores it.";
+      };
+
+      protocol = mkOption {
+        type = types.enum [
+          "wireguard"
+          "openvpn"
+        ];
+        default = "wireguard";
+        description = "Tunnel protocol until `vex vpn-protocol` or the app chooses another.";
+      };
+
+      region = mkOption {
+        type = types.strMatching "[a-z0-9_-]+";
+        default = "auto";
+        description = "PIA region id until `vex vpn-region` or the app chooses another; `auto` takes the fastest.";
+      };
+
+      autoConnect = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Connect the VPN at boot.";
+      };
+
+      credentialsFile = mkOption {
+        type = secretFile "/.+";
+        default = "/var/lib/vexos-vpn/credentials";
+        description = "Path of a file holding the PIA username on line 1 and the password on line 2. `vex vpn-login` writes the default one. Another path, such as a sops secret under /run/secrets, is yours to manage, and signing in from the app is then off.";
+      };
+
+      killSwitch = {
+        mode = mkOption {
+          type = types.enum [
+            "off"
+            "manual"
+            "always"
+          ];
+          default = "manual";
+          description = "Kill switch, which blocks internet traffic outside the tunnel. `manual` starts off at boot and the primary user turns it on and off. `always` is on before the network comes up, and turning it off asks for a password and lasts until the next boot, rebuild or NetworkManager restart. `off` installs none. A rebuild that must download something fails while it blocks and the VPN is down.";
+        };
+
+        allowLan = mkOption {
+          type = types.bool;
+          default = true;
+          description = "With the kill switch on, still reach the local network (private, link-local and multicast addresses), except its DNS.";
+        };
+      };
+    };
+
     gliff.enable = mkOption {
       type = types.bool;
       default = true;

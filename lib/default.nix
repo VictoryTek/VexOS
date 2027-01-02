@@ -5,6 +5,7 @@
   gliff,
   nix-flatpak,
   vextheater,
+  vex-vpn,
 }:
 let
   inherit (nixpkgs) lib;
@@ -52,6 +53,7 @@ let
       gliff.nixosModules.default
       nix-flatpak.nixosModules.nix-flatpak
       vextheater.nixosModules.default
+      vex-vpn.nixosModules.default
     ]
     ++ lib.optional (hostDir != null && builtins.pathExists secrets) {
       sops.defaultSopsFile = secrets;
@@ -666,6 +668,88 @@ let
       }
     );
 
+  # The VPN feature: the units, the app only on a display, and the network
+  # settings of a machine without it left alone (docs/adr/0037-vpn.md).
+  vpnChecks =
+    let
+      system =
+        state:
+        (mkVexosSystem {
+          hardware = ../tests/stub-hardware.nix;
+          state = minimalState (state.role or "desktop") // state;
+        }).config;
+      failed =
+        {
+          state,
+          on,
+          app,
+          killswitch,
+        }:
+        let
+          c = system state;
+          wrong =
+            what: got: want:
+            lib.optional (got != want) "${what} is ${builtins.toJSON got}";
+          services = c.systemd.services;
+        in
+        # Fails on a system that does not build.
+        builtins.seq c.system.build.toplevel.drvPath (
+          wrong "the tunnel unit" (services ? vexos-vpn) on
+          ++ wrong "the kill switch unit" (services ? vexos-killswitch) killswitch
+          ++ wrong "the app" c.programs.vex-vpn.enable app
+          # Tailscale loosens it too, so only a machine with the VPN is held to it.
+          ++ lib.optional (
+            on && c.networking.firewall.checkReversePath != "loose"
+          ) "reverse-path filtering is strict"
+        );
+      check =
+        name: case:
+        let
+          wrong = failed case;
+        in
+        lib.nameValuePair "vpn-${name}" (
+          if wrong == [ ] then
+            nixpkgs.legacyPackages.x86_64-linux.runCommand "vpn-${name}" { } "touch $out"
+          else
+            throw "vpn, ${name}: ${lib.concatStringsSep ", " wrong}"
+        );
+    in
+    lib.listToAttrs (
+      lib.mapAttrsToList check {
+        desktop = {
+          state.vpn.enable = true;
+          on = true;
+          app = true;
+          killswitch = true;
+        };
+        headless = {
+          state = {
+            role = "server";
+            display = false;
+            vpn.enable = true;
+          };
+          on = true;
+          app = false;
+          killswitch = true;
+        };
+        no-killswitch = {
+          state.vpn = {
+            enable = true;
+            killSwitch.mode = "off";
+          };
+          on = true;
+          app = true;
+          killswitch = false;
+        };
+        off = {
+          state = { };
+          on = false;
+          app = false;
+          killswitch = false;
+        };
+      }
+    );
+
   # Every service builds next to a desktop session, which configures some of the
   # same daemons, such as Samba for the file manager.
   serviceDisplayChecks =
@@ -993,6 +1077,7 @@ in
     developmentChecks
     virtualizationChecks
     print3dChecks
+    vpnChecks
     shareGidChecks
     secretPathChecks
     serviceMountChecks

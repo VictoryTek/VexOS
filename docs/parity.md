@@ -110,7 +110,7 @@ The proposal requires a machine-readable report as well as the preview. The prop
 | Static IP | `just static-ip` | Change | Delivered | `network.staticWired` configures IPv4 with DHCP fallback. |
 | SMB/NFS share discovery in Files | `network-desktop.nix` | Change | Delivered | With a display. SMB1 stays off. |
 | Remote NAS mounts (NFS/CIFS) | `storage-remote.nix`, `scripts/attach-remote-storage.sh`, `scripts/detach-remote-storage.sh`, `scripts/list-remote-storage.sh`, `just remote-storage` | Change | Delivered | `storage.remote` declares automounts. CIFS credentials stay in a runtime file. |
-| PIA VPN + kill switch + vex-vpn GUI | `vpn.nix`, `pkgs/vexos-vpn`, `just vpn`, `just kill-switch`, `vex-vpn` input | Keep | Pending [#22](https://github.com/VictoryTek/VexOS/issues/22) | |
+| PIA VPN + kill switch + vex-vpn GUI | `vpn.nix`, `pkgs/vexos-vpn`, `just vpn`, `just kill-switch`, `vex-vpn` input | Change | Delivered | Opt-in `vpn.enable`; the app follows `display` ([ADR 0037](adr/0037-vpn.md)). The kill switch also covers established and forwarded traffic. Untried with a real PIA account. |
 | gliff remote desktop (on by default) | `gliff.nix`, `gliff` input | Keep | Delivered | Requires a display. SSH password login disables automatic unlock ([ADR 0024](adr/0024-gliff-remote-desktop.md)). |
 
 ## 6. Desktop
@@ -285,7 +285,7 @@ The predecessor uses `vexos.server.<name>.enable`. [ADR 0017](adr/0017-service-c
 
 ## 10. Flake inputs
 
-The five direct inputs in [flake.nix](../flake.nix) are listed first. Adding any input requires a decision record. A pending integration does not imply approval of its predecessor’s input.
+The six direct inputs in [flake.nix](../flake.nix) are listed first. Adding any input requires a decision record. A pending integration does not imply approval of its predecessor’s input.
 
 | Input | Decision | Status | Use or open question |
 |---|---|---|---|
@@ -294,13 +294,13 @@ The five direct inputs in [flake.nix](../flake.nix) are listed first. Adding any
 | `gliff` | Keep | Delivered | Remote desktop (ADR 0024). |
 | `nix-flatpak` | Change | Delivered | Declarative application management (ADR 0025). |
 | `vextheater` | Keep | Delivered | HTPC launcher (ADR 0027). Pin update tracked by [#116](https://github.com/VictoryTek/VexOS/issues/116). |
+| `vex-vpn` | Keep | Delivered | VPN app ([ADR 0037](adr/0037-vpn.md)). |
 | `disko` | Change | Delivered | The installer uses the package from nixpkgs (ADR 0018). |
 | `home-manager` | Drop | Dropped | System dconf and NixOS modules cover user settings (ADRs 0023 and 0026). |
 | `noctalia`, `dms` | Drop | Dropped | GNOME is the sole desktop (ADR 0023). |
 | `nixpkgs-unstable` | Decide | Pending [#8](https://github.com/VictoryTek/VexOS/issues/8) | Absent. Reassess the need for a second package set with PaperMC ([#38](https://github.com/VictoryTek/VexOS/issues/38)); development does without one ([ADR 0034](adr/0034-development.md)). |
 | `impermanence` | Decide | Pending [#28](https://github.com/VictoryTek/VexOS/issues/28) | Ephemeral persistence. |
 | `up`, `vexportal` | Decide | Pending [#40](https://github.com/VictoryTek/VexOS/issues/40) | Compatible GUI releases. |
-| `vex-vpn` | Decide | Pending [#22](https://github.com/VictoryTek/VexOS/issues/22) | VPN integration. |
 | `vexos-ai` | Decide | Pending [#93](https://github.com/VictoryTek/VexOS/issues/93) | Assistant and diagnostics. |
 | `skills` | Decide | Pending [#94](https://github.com/VictoryTek/VexOS/issues/94) | Agent skills source. |
 | `vexboard`, `proxmox-nixos` | Decide | Pending [#38](https://github.com/VictoryTek/VexOS/issues/38) | Server integrations. Proxmox cache policy is separate ([#66](https://github.com/VictoryTek/VexOS/issues/66)). |

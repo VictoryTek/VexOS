@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../schema/vexos.schema.json",
+  "version": 2,
+  "stateVersion": "26.11",
+  "hostName": "vexos-vpn",
+  "role": "desktop",
+  "gpu": "amd",
+  "platform": "metal",
+  "vpn": {
+    "enable": true,
+    "autoConnect": true,
+    "killSwitch": { "mode": "always" }
+  },
+  "user": { "name": "vex" }
+}
