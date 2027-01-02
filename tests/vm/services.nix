@@ -808,7 +808,8 @@ pkgs.testers.runNixOSTest (
           assert code("-H 'Authorization: Token scrutiny-default-admin-token' http://127.0.0.1:8086/api/v2/buckets") == "401"
 
       with subtest("the collector runs, and a disk it reports is listed"):
-          server.succeed("timeout 120 systemctl start scrutiny-collector.service")
+          # The first run comes by itself.
+          server.wait_until_succeeds("journalctl -u scrutiny-collector | grep 'Finished Scrutiny Collector'", timeout=300)
           # The VM has no disk with SMART data: one is made up, as a collector sends it.
           client.succeed(
               "echo '" + json.dumps({"data": [{"scrutiny_uuid": disk, "wwn": "0x5000cca264eb01d7", "device_name": "sdz", "model_name": "Made up", "serial_number": "TEST1", "device_protocol": "ATA", "capacity": 1000}]}) + "' > register.json"

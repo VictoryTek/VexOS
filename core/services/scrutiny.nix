@@ -47,6 +47,7 @@ in
     # The module brings InfluxDB, the collector, its daily timer and smartd.
     services.scrutiny = {
       enable = true;
+      openFirewall = true;
       settings.web.listen.port = port;
       settings.web.influxdb.host = "127.0.0.1";
     };
@@ -77,7 +78,5 @@ in
     };
     # The first results, without waiting for the daily run.
     systemd.timers.scrutiny-collector.timerConfig.OnActiveSec = "1min";
-
-    networking.firewall.allowedTCPPorts = [ port ];
   };
 }
