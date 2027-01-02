@@ -95,8 +95,8 @@ jobs:
       - name: Build the system
         run: nix build --print-build-logs .#nixosConfigurations.${{ matrix.fixture }}.config.system.build.toplevel
 
-  # One runner per test: they run side by side, and each has the runner's whole
-  # disk and memory. They need no evaluation first, so they start early.
+  # One runner per test, and per part of a test made of several: they run side
+  # by side, and each has the runner's whole disk and memory. They need no evaluation first, so they start early.
   vm-test:
     name: VM test ${{ matrix.check }}
     needs: static
@@ -118,8 +118,11 @@ jobs:
           - checks.x86_64-linux.vm-mergerfs
           - checks.x86_64-linux.vm-nas-sync
           - checks.x86_64-linux.vm-secrets
-          - checks.x86_64-linux.vm-installer
-          - checks.x86_64-linux.vm-upgrade
+          - checks.x86_64-linux.vm-installer.entries.desktop
+          - checks.x86_64-linux.vm-installer.entries.htpc
+          - checks.x86_64-linux.vm-installer.entries.server
+          - checks.x86_64-linux.vm-upgrade.entries.bootstrap
+          - checks.x86_64-linux.vm-upgrade.entries.updater
     steps:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -128,10 +131,7 @@ jobs:
       - name: KVM available
         run: test -w /dev/kvm && ls -l /dev/kvm
       - name: Run the test
-        # The installer and upgrade tests hold VMs of up to 6 GiB; one at a time.
-        env:
-          JOBS: ${{ (endsWith(matrix.check, 'installer') || endsWith(matrix.check, 'upgrade')) && '1' || 'auto' }}
-        run: nix build --max-jobs "$JOBS" --print-build-logs ".#${{ matrix.check }}"
+        run: nix build --print-build-logs ".#${{ matrix.check }}"
 
   blast-radius:
     name: Blast radius
