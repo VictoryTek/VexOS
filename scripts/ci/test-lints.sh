@@ -207,4 +207,45 @@ docs_git switch -qc merged
 docs_git merge -q --no-edit pr
 docs_case "code the base also changed" run "$(docs_git rev-parse HEAD^1)" pr
 
+# CI skips a build or VM test when unchanged.sh accepts it, so it must reject
+# everything that could change the result.
+same="$work/same"
+mkdir -p "$same/.github/workflows"
+same_git() { git -C "$same" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+same_git init -q
+cat >"$same/flake.nix" <<'FLAKE'
+{
+  outputs = _: {
+    x = derivation {
+      name = "x";
+      system = "x86_64-linux";
+      builder = "/bin/sh";
+      input = builtins.readFile ./code;
+    };
+  };
+}
+FLAKE
+# same_case WHAT WANT FILE [ATTR]: commits a change to FILE; unchanged.sh must
+# then give WANT (skip or run).
+same_case() {
+  local got=run
+  echo "$1" >>"$same/$3"
+  same_git add -A
+  same_git commit -qm "$1"
+  if "$repo/scripts/ci/unchanged.sh" "${4:-x}" HEAD^1 HEAD "$same" >/dev/null 2>&1; then got=skip; fi
+  if [[ $got == "$2" ]]; then
+    echo "test-lints: unchanged on $1 says $2, as expected"
+  else
+    echo "test-lints: unchanged on $1 says $got but must say $2" >&2
+    status=1
+  fi
+}
+echo one >"$same/code"
+same_git add -A
+same_git commit -qm base
+same_case "a file the build does not read" skip notes.md
+same_case "a file the build reads" run code
+same_case "an attribute that does not evaluate" run notes.md missing
+same_case "the CI workflow" run .github/workflows/ci.yml
+
 exit "$status"

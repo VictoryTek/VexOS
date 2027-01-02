@@ -14,6 +14,8 @@ Each role has a VM test. A feature lands with a VM test that exercises it. The i
 
 A pull request that changes only files under `docs/` or ending in `.md` skips the VM tests (`scripts/ci/docs-only.sh`). Release tags and manual runs always run them.
 
+A pull request skips a fixture build or VM test whose derivation equals the base branch's (`scripts/ci/unchanged.sh`): the base's own pull request, or the nightly run, already built it.
+
 A push to `main` skips the fixture builds and VM tests, which its pull request ran; a nightly run does them all on `main`. So a break that only appears once two pull requests meet shows up within a day, not at once.
 
 ## Consequences
