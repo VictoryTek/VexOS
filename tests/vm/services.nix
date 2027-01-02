@@ -65,15 +65,32 @@ pkgs.testers.runNixOSTest (
       # The VM has no internet: a name of its own stands in for recursion.
       specialisation.unbound.configuration = {
         vexos.services.unbound.enable = true;
-        services.unbound.settings.server.local-data = [ ''"app.lan. A 10.1.2.3"'' ];
+        services.unbound.settings.server.local-data = [ ''"app.example. A 10.1.2.3"'' ];
       };
       specialisation.adguard.configuration.vexos.services.adguard.enable = true;
       specialisation.adguard-unbound.configuration = {
         vexos.services.adguard.enable = true;
         vexos.services.unbound.enable = true;
         services.unbound.settings.server.local-data = [
-          ''"app.lan. A 10.1.2.3"''
-          ''"ads.lan. A 10.1.2.4"''
+          ''"app.example. A 10.1.2.3"''
+          ''"ads.example. A 10.1.2.4"''
+        ];
+      };
+      # The VM has no internet: the block list is a file, with no default to fetch.
+      specialisation.pihole.configuration = {
+        vexos.services.pihole.enable = true;
+        vexos.services.unbound.enable = true;
+        services.unbound.settings.server.local-data = [
+          ''"app.example. A 10.1.2.3"''
+          ''"ads.example. A 10.1.2.4"''
+        ];
+        environment.etc."pihole-test-list".text = "0.0.0.0 ads.example\n";
+        services.pihole-ftl.lists = [ { url = "file:///etc/pihole-test-list"; } ];
+        # Pi-hole reads its lists only once these resolve.
+        networking.hosts."127.0.0.1" = [
+          "raw.githubusercontent.com"
+          "github.com"
+          "ftl.pi-hole.net"
         ];
       };
       # A data disk that is not there.
@@ -510,12 +527,12 @@ pkgs.testers.runNixOSTest (
       unbound_on = "/run/booted-system/specialisation/unbound/bin/switch-to-configuration test"
 
       def dig(port, options=""):
-          return client.succeed(f"dig +time=5 +tries=1 -p {port} {options} @{address} app.lan A")
+          return client.succeed(f"dig +time=5 +tries=1 -p {port} {options} @{address} app.example A")
 
       with subtest("Unbound is off by default"):
           server.succeed(off)
           server.fail("systemctl cat unbound.service")
-          client.fail(f"dig +time=3 +tries=1 -p 5335 @{address} app.lan A")
+          client.fail(f"dig +time=3 +tries=1 -p 5335 @{address} app.example A")
 
       with subtest("enabled: Unbound answers another machine on port 5335 and opens nothing else"):
           before = listeners()
@@ -531,7 +548,7 @@ pkgs.testers.runNixOSTest (
       with subtest("a public address is refused"):
           server.succeed("ip addr add 203.0.113.1/24 dev eth1")
           client.succeed("ip addr add 203.0.113.2/24 dev eth1")
-          answer = client.succeed("dig +time=5 +tries=1 -b 203.0.113.2 -p 5335 @203.0.113.1 app.lan A")
+          answer = client.succeed("dig +time=5 +tries=1 -b 203.0.113.2 -p 5335 @203.0.113.1 app.example A")
           assert "status: REFUSED" in answer and "10.1.2.3" not in answer, answer
           server.succeed("ip addr del 203.0.113.1/24 dev eth1")
           client.succeed("ip addr del 203.0.113.2/24 dev eth1")
@@ -565,13 +582,13 @@ pkgs.testers.runNixOSTest (
           return client.succeed(f"curl -sf --max-time 30 -u admin:{password}{post} http://{address}:3080/control/{path}")
 
       def blocked():
-          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} ads.lan A | grep -x 0.0.0.0", timeout=60)
+          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} ads.example A | grep -x 0.0.0.0", timeout=60)
 
       with subtest("AdGuard Home is off by default"):
           server.succeed(off)
           server.fail("systemctl cat adguardhome.service")
           server.fail("test -e /var/lib/private/AdGuardHome")
-          client.fail(f"dig +time=3 +tries=1 @{address} app.lan A")
+          client.fail(f"dig +time=3 +tries=1 @{address} app.example A")
           server.succeed("grep -q '^nameserver 127.0.0.53$' /etc/resolv.conf")
           check_port_closed(3080)
 
@@ -583,8 +600,8 @@ pkgs.testers.runNixOSTest (
           before = listeners()
           server.succeed(adguard_on)
           server.wait_for_unit("adguardhome.service")
-          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} app.lan A | grep -x 10.1.2.3", timeout=300)
-          assert query("app.lan", "+tcp") == "10.1.2.3"
+          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} app.example A | grep -x 10.1.2.3", timeout=300)
+          assert query("app.example", "+tcp") == "10.1.2.3"
           new = public_ports(listeners() - before)
           assert new == {53, 3080, 5335}, new
           # resolved has left port 53, and the machine still has a DNS server.
@@ -604,14 +621,14 @@ pkgs.testers.runNixOSTest (
           assert json.loads(control(password, "status"))["running"]
           filters = json.loads(control(password, "filtering/status"))["filters"]
           assert [f["name"] for f in filters] == ["AdGuard DNS filter"], filters
-          assert query("ads.lan") == "10.1.2.4"
-          control(password, "filtering/set_rules", {"rules": ["||ads.lan^"]})
+          assert query("ads.example") == "10.1.2.4"
+          control(password, "filtering/set_rules", {"rules": ["||ads.example^"]})
           blocked()
 
       with subtest("a public address gets no answer from AdGuard Home"):
           server.succeed("ip addr add 203.0.113.1/24 dev eth1")
           client.succeed("ip addr add 203.0.113.2/24 dev eth1")
-          answer = client.execute("dig +time=3 +tries=1 -b 203.0.113.2 @203.0.113.1 app.lan A")[1]
+          answer = client.execute("dig +time=3 +tries=1 -b 203.0.113.2 @203.0.113.1 app.example A")[1]
           assert "10.1.2.3" not in answer, answer
           server.succeed("ip addr del 203.0.113.1/24 dev eth1")
           client.succeed("ip addr del 203.0.113.2/24 dev eth1")
@@ -641,9 +658,65 @@ pkgs.testers.runNixOSTest (
           # The switch may report the unit that failed.
           server.execute(adguard_alone)
           server.wait_until_succeeds("journalctl -u adguardhome | grep 'address already in use'", timeout=120)
-          client.fail(f"dig +time=3 +tries=1 @{address} ads.lan A")
+          client.fail(f"dig +time=3 +tries=1 @{address} ads.example A")
           server.succeed(off)
           server.succeed("systemctl stop holder")
+
+      pihole_on = "/run/booted-system/specialisation/pihole/bin/switch-to-configuration test"
+
+      def pihole_api(path, session=None, body=None):
+          header = f" -H 'X-FTL-SID: {session}'" if session else ""
+          post = f" -H 'content-type: application/json' -d '{json.dumps(body)}'" if body else ""
+          return json.loads(client.succeed(f"curl -sf --max-time 30{header}{post} http://{address}:8053/api/{path}"))
+
+      with subtest("Pi-hole is off by default"):
+          server.succeed(off)
+          server.fail("systemctl cat pihole-ftl.service")
+          server.fail("test -e /var/lib/pihole")
+          check_port_closed(8053)
+
+      with subtest("enabled: DNS and the web interface answer on the LAN, and a listed name is blocked"):
+          before = listeners()
+          server.succeed(pihole_on)
+          server.wait_for_unit("pihole-ftl.service")
+          blocked()
+          assert query("app.example") == "10.1.2.3"
+          assert query("app.example", "+tcp") == "10.1.2.3"
+          new = public_ports(listeners() - before)
+          assert new == {53, 8053, 5335}, new
+          server.fail("ss -lunH | grep -q ':123 '")
+
+      with subtest("the login is the password made on the machine"):
+          password = server.succeed("cut -d= -f2- /var/lib/pihole/web-password.env").strip()
+          assert len(password) >= 20, len(password)
+          client.fail(f"curl -sf --max-time 30 http://{address}:8053/api/stats/summary")
+          client.fail(f"curl -sf --max-time 30 -H 'content-type: application/json' -d '{{\"password\":\"wrong\"}}' http://{address}:8053/api/auth")
+          session = pihole_api("auth", body={"password": password})["session"]["sid"]
+          assert pihole_api("stats/summary", session)["queries"]["total"] > 0
+          pihole_api("domains/deny/exact", session, {"domain": "app.example"})
+          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} app.example A | grep -x 0.0.0.0", timeout=60)
+
+      with subtest("a public address gets no answer from Pi-hole"):
+          server.succeed("ip addr add 203.0.113.1/24 dev eth1")
+          client.succeed("ip addr add 203.0.113.2/24 dev eth1")
+          client.fail("dig +time=3 +tries=1 -b 203.0.113.2 @203.0.113.1 ads.example A")
+          server.succeed("ip addr del 203.0.113.1/24 dev eth1")
+          client.succeed("ip addr del 203.0.113.2/24 dev eth1")
+
+      with subtest("disabled: no listener, closed ports, data kept"):
+          server.succeed(off)
+          server.fail("systemctl cat pihole-ftl.service")
+          server.fail("ss -lntuH | awk '{print $5}' | grep -v '^127' | grep -qE ':(53|8053)$'")
+          server.succeed("test -s /var/lib/pihole/gravity.db")
+          client.fail(f"dig +time=3 +tries=1 @{address} ads.example A")
+          check_port_closed(8053)
+
+      with subtest("enabled again: the password and the denied name are still there"):
+          server.succeed(pihole_on)
+          server.wait_for_unit("pihole-ftl.service")
+          client.wait_until_succeeds(f"dig +time=5 +tries=1 +short @{address} app.example A | grep -x 0.0.0.0", timeout=300)
+          assert pihole_api("auth", body={"password": password})["session"]["valid"]
+          server.succeed(off)
     '';
   }
 )

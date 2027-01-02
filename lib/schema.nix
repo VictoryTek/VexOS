@@ -138,6 +138,9 @@ body
       properties.display.const = true;
       properties.flatpak.properties.enable.const = true;
     })
+    (whenSet [ "services" "adguard" "enable" ] [ true ] {
+      properties.services.properties.pihole.properties.enable.const = false;
+    })
     (whenSet [ "platform" ] [ "qemu" ] {
       properties.hardware.properties.asus.properties.enable.const = false;
     })

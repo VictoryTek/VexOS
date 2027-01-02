@@ -40,6 +40,7 @@
     ./services/dockhand.nix
     ./services/jellyfin.nix
     ./services/nginx-proxy-manager.nix
+    ./services/pihole.nix
     ./services/unbound.nix
     ./services/uptime-kuma.nix
     ./system.nix

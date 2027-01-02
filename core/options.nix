@@ -605,6 +605,12 @@ in
         description = "Run Nginx Proxy Manager, a reverse proxy with a web interface, on ports 80 and 443, with the interface on port 81. It has no login at first: until you create the administrator on port 81, anyone on the network who opens the page can create it and take over the proxy. The proxy can forward to any service on the machine, including one that listens only on the machine itself. The port of a stream stays closed until you open it in the firewall. It also uses port 3000, which the firewall keeps closed.";
       };
 
+      pihole.enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Run Pi-hole, a DNS server that blocks ads and trackers, on port 53, with a web interface on port 8053. Not together with AdGuard Home. The password is made at the first start: `sudo cat /var/lib/pihole/web-password.env`. It answers this machine and private network addresses. It asks Unbound when that is enabled, and Quad9 otherwise. Its settings come from VexOS and cannot be changed in the interface; lists and domains can. This machine and the others keep their DNS settings until you point them here (docs/dns.md).";
+      };
+
       unbound.enable = mkOption {
         type = types.bool;
         default = false;
