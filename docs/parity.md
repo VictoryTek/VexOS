@@ -110,7 +110,7 @@ The proposal requires a machine-readable report as well as the preview. The prop
 | Static IP | `just static-ip` | Change | Delivered | `network.staticWired` configures IPv4 with DHCP fallback. |
 | SMB/NFS share discovery in Files | `network-desktop.nix` | Change | Delivered | With a display. SMB1 stays off. |
 | Remote NAS mounts (NFS/CIFS) | `storage-remote.nix`, `scripts/attach-remote-storage.sh`, `scripts/detach-remote-storage.sh`, `scripts/list-remote-storage.sh`, `just remote-storage` | Change | Delivered | `storage.remote` declares automounts. CIFS credentials stay in a runtime file. |
-| PIA VPN + kill switch + vex-vpn GUI | `vpn.nix`, `pkgs/vexos-vpn`, `just vpn`, `just kill-switch`, `vex-vpn` input | Change | Delivered | Opt-in `vpn.enable`; the app follows `display` ([ADR 0037](adr/0037-vpn.md)). The kill switch also covers established and forwarded traffic. Untried with a real PIA account; OpenVPN untested. |
+| PIA VPN + kill switch + vex-vpn GUI | `vpn.nix`, `pkgs/vexos-vpn`, `just vpn`, `just kill-switch`, `vex-vpn` input | Change | Delivered | Opt-in `vpn.enable`; the app follows `display` ([ADR 0037](adr/0037-vpn.md)). The kill switch also covers established and forwarded traffic. Untried with a real PIA account. |
 | gliff remote desktop (on by default) | `gliff.nix`, `gliff` input | Keep | Delivered | Requires a display. SSH password login disables automatic unlock ([ADR 0024](adr/0024-gliff-remote-desktop.md)). |
 
 ## 6. Desktop

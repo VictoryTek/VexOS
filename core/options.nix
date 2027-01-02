@@ -219,7 +219,7 @@ in
       enable = mkOption {
         type = types.bool;
         default = false;
-        description = "Private Internet Access VPN (WireGuard, with OpenVPN as backup) with an nftables kill switch and, with `display` on, the vex-vpn app and tray icon. The primary user connects and changes region without a password. It turns IPv6 off, because PIA tunnels only IPv4. Needs a PIA account: `vex vpn-login` stores it.";
+        description = "Private Internet Access VPN (WireGuard, with OpenVPN as backup) with an nftables kill switch and, with `display` on, the vex-vpn app and tray icon. The primary user connects and changes region without a password. PIA tunnels only IPv4, so no IPv6 leaves the machine while it is connected or the kill switch is on. Needs a PIA account: `vex vpn-login` stores it.";
       };
 
       protocol = mkOption {

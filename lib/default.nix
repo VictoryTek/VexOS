@@ -697,7 +697,6 @@ let
           wrong "the tunnel unit" (services ? vexos-vpn) on
           ++ wrong "the kill switch unit" (services ? vexos-killswitch) killswitch
           ++ wrong "the app" c.programs.vex-vpn.enable app
-          ++ wrong "IPv6" c.networking.enableIPv6 (!on)
           # Tailscale loosens it too, so only a machine with the VPN is held to it.
           ++ lib.optional (
             on && c.networking.firewall.checkReversePath != "loose"

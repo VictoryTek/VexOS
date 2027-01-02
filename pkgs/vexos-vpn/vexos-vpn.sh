@@ -205,7 +205,8 @@ routing_up() {  # $1 = interface
   resolvectl default-route "$1" yes || return 1
   # While the tunnel is up, no DNS may leave by any other interface — even
   # with the kill switch off (otherwise resolved would also query the
-  # router's resolver in parallel).
+  # router's resolver in parallel). No IPv6 leaves either: the tunnel carries
+  # only IPv4, and NetworkManager turns IPv6 on for each connection it brings up.
   nft -f - <<EOF
 table inet $DNS_TABLE
 delete table inet $DNS_TABLE
@@ -214,8 +215,13 @@ table inet $DNS_TABLE {
     type filter hook output priority filter; policy accept;
     oifname { "$1", "tailscale0" } accept
     oif lo accept
+    meta nfproto ipv6 drop
     udp dport { 53, 853 } drop
     tcp dport { 53, 853 } drop
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    oifname != "tailscale0" meta nfproto ipv6 drop
   }
 }
 EOF
@@ -320,6 +326,7 @@ pull-filter ignore "redirect-gateway"
 pull-filter ignore "dhcp-option"
 ping 10
 ping-restart 60
+remap-usr1 SIGTERM
 reneg-sec 0
 disable-occ
 verb 3
@@ -333,10 +340,9 @@ EOF
     sleep 1
   done
   ip -4 address show dev "$OVPN_IF" 2>/dev/null | grep -q 'inet ' || { log "openvpn: no tunnel address from $cn"; return 1; }
-  # OpenVPN keeps the token in memory for ping-restart reconnects, so the file can
-  # go. (OpenVPN deliberately stays root — no `user nobody` —
-  # because a reconnect re-creates its socket and must set SO_MARK again, which
-  # needs CAP_NET_ADMIN; unmarked packets would be dropped by the kill switch.)
+  # OpenVPN has read the token. It stays root (no `user nobody`) for the mark on
+  # its socket; `remap-usr1` above makes it exit where it would reconnect in
+  # place, which can replace the device and its route, so the daemon starts over.
   rm -f "$RUN_DIR/ovpn-auth"
   routing_up "$OVPN_IF" || return 1
   status_write server_cn="$cn" endpoint_ip="$ip" interface="$OVPN_IF"
@@ -457,7 +463,7 @@ cmd_region() {
   local id=${1:-}
   [ -n "$id" ] || die "usage: vexos-vpn region <id|auto>"
   [[ "$id" =~ ^[a-z0-9_-]+$ ]] || die "invalid region id '$id'"
-  # Unprivileged callers (users group) go through the polkit-allowed template
+  # Unprivileged callers (the primary user) go through the polkit-allowed template
   # unit, which re-runs this command as root.
   if [ "$(id -u)" -ne 0 ]; then exec systemctl start "vexos-vpn-region@$id.service"; fi
   if [ "$id" != auto ]; then
@@ -548,7 +554,7 @@ vexos-vpn — PIA VPN (WireGuard / OpenVPN) with kill switch
   vexos-vpn region <id|auto>         choose a region (auto = fastest)
   vexos-vpn protocol <wireguard|openvpn>
   (status/up/down/region/protocol/killswitch work without sudo for the
-   users group; turning the kill switch off asks for a password when it is
+   primary user; turning the kill switch off asks for a password when it is
    in "always" mode)
   vexos-vpn login [--stdin]          store PIA credentials (root-only file) [root]
   vexos-vpn logout                   remove stored credentials, disconnect   [root]

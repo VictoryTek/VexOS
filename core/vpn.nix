@@ -58,6 +58,9 @@ let
         ${tailnetRule}
         ct direction reply accept
         oifname ${tunnels} accept
+        # Containers and virtual machines on this machine.
+        oifname "podman*" accept
+        oifname "virbr*" accept
 
         meta mark ${fwmark} ip daddr @pia_servers accept
         meta skuid 0 ip daddr @pia_servers tcp dport { 443, 1337 } accept
@@ -120,9 +123,6 @@ in
           KILLSWITCH_MODE=${lib.escapeShellArg cfg.killSwitch.mode}
           AUTOCONNECT=${lib.boolToString cfg.autoConnect}
         '';
-
-        # PIA tunnels IPv4 only, so IPv6 would go round it.
-        networking.enableIPv6 = false;
 
         # The tunnel server's replies arrive on the network card while the route
         # back to it leads into the tunnel, which strict filtering drops.

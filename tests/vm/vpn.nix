@@ -1,7 +1,6 @@
 # The VPN feature on a headless server against a stand-in for PIA: sign-in,
 # connect through the kill switch, tunnel loss, reconnect and turning it off
 # (docs/adr/0037-vpn.md). The app is built with the desktop-vpn fixture.
-# OpenVPN, the backup protocol, is not run.
 { pkgs, vexos }:
 let
   inherit (pkgs) lib;
@@ -19,7 +18,7 @@ let
     openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=test CA" \
       -keyout ca.key -out ca.crt
     openssl req -newkey rsa:2048 -nodes -subj "/CN=pia" -keyout server.key -out server.csr
-    printf 'subjectAltName=DNS:serverlist.piaservers.net,DNS:meta-test,DNS:wg-test\n' >ext
+    printf 'subjectAltName=DNS:serverlist.piaservers.net,DNS:meta-test,DNS:wg-test\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' >ext
     openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 36500 \
       -extfile ext -out server.crt
   '';
@@ -62,6 +61,27 @@ pkgs.testers.runNixOSTest {
             "203.0.113.1"
             "203.0.113.10"
           ];
+      # The OpenVPN end: any login, as PIA's takes the token.
+      services.openvpn.servers.pia.config = ''
+        local 203.0.113.1
+        port 8080
+        proto udp
+        dev tun-pia
+        dev-type tun
+        topology subnet
+        server 10.8.0.0 255.255.255.0
+        ca ${certs}/ca.crt
+        cert ${certs}/server.crt
+        key ${certs}/server.key
+        dh none
+        auth sha256
+        data-ciphers AES-256-GCM
+        verify-client-cert none
+        username-as-common-name
+        script-security 2
+        auth-user-pass-verify ${pkgs.coreutils}/bin/true via-env
+        explicit-exit-notify 1
+      '';
       services.dnsmasq = {
         enable = true;
         resolveLocalQueries = false;
@@ -111,9 +131,6 @@ pkgs.testers.runNixOSTest {
       pkgs.python3
     ];
     users.users.other.isNormalUser = true;
-    # The test driver's IPv6 address cannot be set while IPv6 is still off after
-    # the VPN is turned off, which lasts until a reboot.
-    networking.interfaces.eth1.ipv6.addresses = lib.mkOverride 40 [ ];
     specialisation.off.configuration.vexos.vpn.enable = lib.mkOverride 40 false;
     virtualisation.memorySize = 2048;
   };
@@ -122,6 +139,7 @@ pkgs.testers.runNixOSTest {
     { nodes, ... }:
     let
       gateway = nodes.internet.networking.primaryIPAddress;
+      gateway6 = nodes.internet.networking.primaryIPv6Address;
       lan = nodes.machine.networking.primaryIPAddress;
     in
     ''
@@ -132,6 +150,8 @@ pkgs.testers.runNixOSTest {
       machine.wait_for_unit("multi-user.target")
 
       public = "curl -s --max-time 5 http://203.0.113.10/"
+      # The internet node's address on the test network, outside any tunnel.
+      ping6 = "ping -6 -c1 -W2 ${gateway6}"
 
       def user(command, name="vex"):
           return machine.succeed(f"su - {name} -c '{command}'")
@@ -154,7 +174,7 @@ pkgs.testers.runNixOSTest {
           machine.fail(public)
           assert machine.succeed("curl -s --max-time 5 http://${gateway}/") == "${lan}"
           machine.fail("dig +time=2 +tries=1 @${gateway} inside.test")
-          assert machine.succeed("sysctl -n net.ipv6.conf.all.disable_ipv6").strip() == "1"
+          machine.fail(ping6)
 
       with subtest("signing in stores the login for root alone"):
           machine.succeed("printf 'p1234567\\npia-secret\\n' | vexos-vpn login --stdin")
@@ -239,6 +259,27 @@ pkgs.testers.runNixOSTest {
           machine.wait_until_succeeds(f"{public} | grep -x 10.9.0.2", timeout=90)
           machine.succeed("systemctl stop sender")
           outside()
+
+      with subtest("connected without the kill switch, no IPv6 leaves"):
+          machine.succeed("systemctl stop vexos-killswitch.service")
+          machine.fail(ping6)
+          user("vexos-vpn down")
+          machine.wait_until_succeeds(ping6, timeout=30)
+          machine.succeed("systemctl start vexos-killswitch.service")
+
+      with subtest("OpenVPN connects, and starts over when its server does"):
+          user("vexos-vpn protocol openvpn")
+          user("vexos-vpn up")
+          connected()
+          machine.wait_until_succeeds(f"{public} | grep '^10\\.8\\.'", timeout=30)
+          internet.succeed("systemctl restart openvpn-pia.service")
+          machine.wait_until_succeeds(
+              "journalctl -u vexos-vpn | grep 'openvpn exited'", timeout=90
+          )
+          connected()
+          machine.wait_until_succeeds(f"{public} | grep '^10\\.8\\.'", timeout=60)
+          user("vexos-vpn protocol wireguard")
+          connected()
 
       with subtest("disconnected, the kill switch still holds"):
           user("vexos-vpn down")
